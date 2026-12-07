@@ -13,7 +13,7 @@ use crate::application::ports::{Installed, InventoryStore};
 use super::files;
 use crate::domain::inventory::{
     AudiocppFields, Backend, BackendKind, BackendSource, FlagValue, Flags, Gateway, Inventory,
-    InventoryParts, Model, UnsupportedVersion,
+    InventoryParts, Model, SdFields, SdOutput, UnsupportedVersion,
 };
 use crate::domain::text::{is_control_or_separator, unicode_escape};
 
@@ -201,6 +201,13 @@ pub fn parse(text: &str) -> Result<Inventory> {
                     session_options,
                     voices: model.voices,
                 },
+                sd: SdFields {
+                    output: model.output.map(|output| match output {
+                        OutputDto::Image => SdOutput::Image,
+                        OutputDto::Video => SdOutput::Video,
+                    }),
+                    image_input: model.image_input,
+                },
             })
         })
         .collect::<Result<Vec<_>>>()?;
@@ -306,6 +313,15 @@ struct ModelDto {
     #[serde(default)]
     session_options: BTreeMap<String, toml::Value>,
     voices: Option<PathBuf>,
+    output: Option<OutputDto>,
+    image_input: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum OutputDto {
+    Image,
+    Video,
 }
 
 #[cfg(test)]
@@ -479,6 +495,44 @@ mod tests {
         assert_eq!(
             inventory.backends()[0].source,
             BackendSource::Image("ghcr.io/ggml-org/llama.cpp:server-cuda13".into())
+        );
+    }
+
+    #[test]
+    fn an_sd_server_model_tells_what_it_takes_and_makes() {
+        let text = r#"
+            version = 1
+            models_dir = "/models"
+
+            [[backends]]
+            id = "sd-native"
+            kind = "sd-server"
+            source = { build = "stable-diffusion.cpp" }
+
+            [[models]]
+            id = "ltx"
+            backend = "sd-native"
+            dir = "video/ltx"
+            files = { diffusion-model = "ltx.safetensors" }
+            output = "video"
+            image_input = false
+            vram_mib = 23513
+        "#;
+        let sd = |text: &str| parse(text).unwrap().models()[0].sd;
+        assert_eq!(
+            sd(text),
+            SdFields {
+                output: Some(SdOutput::Video),
+                image_input: Some(false),
+            }
+        );
+        let image = text.replace(r#"output = "video""#, r#"output = "image""#);
+        assert_eq!(sd(&image).output, Some(SdOutput::Image));
+        let unknown = text.replace(r#"output = "video""#, r#"output = "audio""#);
+        let message = format!("{:#}", parse(&unknown).unwrap_err());
+        assert!(
+            message.contains("unknown variant `audio`, expected `image` or `video`"),
+            "{message}"
         );
     }
 

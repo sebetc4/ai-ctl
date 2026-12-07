@@ -200,6 +200,8 @@ pub struct Model {
     pub preload: bool,
     /// What an audiocpp_server model's configuration says of it.
     pub audiocpp: AudiocppFields,
+    /// What an sd-server model takes and makes.
+    pub sd: SdFields,
 }
 
 /// The fields of an audiocpp_server model beside its files, which its
@@ -221,12 +223,31 @@ pub struct AudiocppFields {
     pub voices: Option<PathBuf>,
 }
 
+/// What an sd-server model takes and makes, which its files do not tell;
+/// neither field applies to another kind.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SdFields {
+    /// What it generates; an image when absent.
+    pub output: Option<SdOutput>,
+    /// Whether a request may give it images, an image model's references or
+    /// a video model's first frame; it may when absent.
+    pub image_input: Option<bool>,
+}
+
+/// What an sd-server model generates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SdOutput {
+    Image,
+    Video,
+}
+
 /// What a model reads or writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Modality {
     Text,
     Image,
     Audio,
+    Video,
 }
 
 impl Modality {
@@ -236,6 +257,7 @@ impl Modality {
             Modality::Text => "text",
             Modality::Image => "image",
             Modality::Audio => "audio",
+            Modality::Video => "video",
         }
     }
 }
@@ -467,11 +489,12 @@ impl Inventory {
 
     /// What `model`, served by a backend of `kind`, can do: every
     /// llama-server model calls tools, and reads images when it has an
-    /// `mmproj` file; sd-server takes reference images as well as a prompt.
+    /// `mmproj` file; sd-server takes images as well as a prompt and makes an
+    /// image, unless the model says otherwise.
     /// `None` for an audiocpp_server model whose task is neither `asr` nor
     /// `tts`, which the inventory cannot tell more of.
     pub fn capabilities(&self, kind: BackendKind, model: &Model) -> Option<Capabilities> {
-        use Modality::{Audio, Image, Text};
+        use Modality::{Audio, Image, Text, Video};
         let declared = |input, output| Capabilities {
             input,
             output,
@@ -490,7 +513,16 @@ impl Inventory {
                 context: model.ctx_size.map(|ctx| self.request_window(model, ctx)),
             },
             BackendKind::WhisperServer => declared(&[Audio], &[Text]),
-            BackendKind::SdServer => declared(&[Text, Image], &[Image]),
+            BackendKind::SdServer => declared(
+                match model.sd.image_input {
+                    Some(false) => &[Text],
+                    _ => &[Text, Image],
+                },
+                match model.sd.output {
+                    Some(SdOutput::Video) => &[Video],
+                    _ => &[Image],
+                },
+            ),
             BackendKind::AudiocppServer => match model.audiocpp.task.as_deref() {
                 Some("asr") => declared(&[Audio], &[Text]),
                 Some("tts") => declared(&[Text], &[Audio]),
@@ -659,6 +691,7 @@ fn check_model(parts: &InventoryParts, model: &Model, errors: &mut Vec<Inventory
 
     let kind = backend.kind;
     check_audiocpp(model, kind, errors);
+    check_sd(model, kind, errors);
     match (kind, model.ctx_size) {
         (BackendKind::LlamaServer, None | Some(0)) => {
             errors.push(InventoryError::MissingContextSize(id.clone()));
@@ -756,6 +789,25 @@ fn check_audiocpp(model: &Model, kind: BackendKind, errors: &mut Vec<InventoryEr
     for (field, _) in set.into_iter().filter(|&(_, set)| set) {
         errors.push(InventoryError::NotForKind {
             model: id.clone(),
+            field,
+            kind,
+        });
+    }
+}
+
+/// What a model takes and makes is told of sd-server's alone: the other
+/// kinds' files or task say it.
+fn check_sd(model: &Model, kind: BackendKind, errors: &mut Vec<InventoryError>) {
+    if kind == BackendKind::SdServer {
+        return;
+    }
+    let set = [
+        ("output", model.sd.output.is_some()),
+        ("image_input", model.sd.image_input.is_some()),
+    ];
+    for (field, _) in set.into_iter().filter(|&(_, set)| set) {
+        errors.push(InventoryError::NotForKind {
+            model: model.id.clone(),
             field,
             kind,
         });
@@ -864,6 +916,7 @@ mod tests {
             ttl: Some(1800),
             preload: true,
             audiocpp: Default::default(),
+            sd: Default::default(),
         }
     }
 
@@ -1089,6 +1142,7 @@ mod tests {
             ttl: None,
             preload: false,
             audiocpp: Default::default(),
+            sd: Default::default(),
         }
     }
 
@@ -1308,6 +1362,50 @@ mod tests {
         assert_eq!(
             capabilities_of(&inventory, "flux-3-image-klein"),
             declared(&[Modality::Text, Modality::Image], &[Modality::Image])
+        );
+    }
+
+    #[test]
+    fn an_sd_server_model_declares_the_video_it_makes_and_the_images_it_takes() {
+        let told = |sd: SdFields| {
+            let mut parts = audio_and_image();
+            parts.models[2].sd = sd;
+            capabilities_of(&Inventory::new(parts).unwrap(), "flux-3-image-klein")
+        };
+        use Modality::{Image, Text, Video};
+        let sd = |output, image_input| SdFields {
+            output,
+            image_input,
+        };
+        assert_eq!(
+            told(sd(Some(SdOutput::Image), Some(true))),
+            declared(&[Text, Image], &[Image])
+        );
+        assert_eq!(told(sd(None, Some(false))), declared(&[Text], &[Image]));
+        assert_eq!(
+            told(sd(Some(SdOutput::Video), None)),
+            declared(&[Text, Image], &[Video])
+        );
+        assert_eq!(
+            told(sd(Some(SdOutput::Video), Some(false))),
+            declared(&[Text], &[Video])
+        );
+    }
+
+    #[test]
+    fn what_a_model_takes_and_makes_is_told_of_sd_server_alone() {
+        let mut parts = audio_and_image();
+        parts.models[1].sd = SdFields {
+            output: Some(SdOutput::Video),
+            image_input: Some(false),
+        };
+        assert_eq!(
+            errors(parts),
+            ["output", "image_input"].map(|field| InventoryError::NotForKind {
+                model: "whisper-large-v3-turbo".into(),
+                field,
+                kind: BackendKind::WhisperServer,
+            })
         );
     }
 

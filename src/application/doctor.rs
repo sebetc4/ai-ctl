@@ -2173,6 +2173,7 @@ mod tests {
             vram_mib: 6025,
             ttl: None,
             preload: false,
+            sd: Default::default(),
             audiocpp: AudiocppFields {
                 family: Some("qwen3_tts".into()),
                 voices: Some("voices".into()),
@@ -2374,6 +2375,7 @@ mod tests {
             ttl: None,
             preload: false,
             audiocpp: AudiocppFields::default(),
+            sd: Default::default(),
         });
         parts
     }

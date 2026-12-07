@@ -903,6 +903,7 @@ pub mod testing {
                 ttl: Some(1800),
                 preload: true,
                 audiocpp: Default::default(),
+                sd: Default::default(),
             },
             source: Source::Image {
                 reference: "ghcr.io/ggml-org/llama.cpp:server-cuda-b11538".into(),

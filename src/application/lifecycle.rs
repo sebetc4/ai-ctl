@@ -1164,6 +1164,7 @@ mod tests {
             vram_mib: 6200,
             ttl: None,
             preload: false,
+            sd: Default::default(),
             audiocpp: AudiocppFields {
                 family: Some("qwen3_tts".into()),
                 ..AudiocppFields::default()

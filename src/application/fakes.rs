@@ -516,6 +516,7 @@ pub fn model() -> Model {
         ttl: Some(1800),
         preload: true,
         audiocpp: Default::default(),
+        sd: Default::default(),
     }
 }
 

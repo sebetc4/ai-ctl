@@ -66,6 +66,19 @@ const API_KEYS_REASON: &[&str] = &[
     "sd-server reads it from the file `up` keeps it in.",
 ];
 
+/// The paths under `/upstream/<model>` that start no stopped model:
+/// sd-server's jobs, then llama-swap's default, which the list replaces.
+const IGNORED_PATHS: &[&str] = &[
+    "^/sdcpp/v1/jobs/",
+    r".*\.(js|json|css|png|gif|jpg|jpeg|ico|txt)$",
+];
+
+/// Why a job's route starts no model, written beside `ignorePaths`.
+const IGNORED_PATHS_REASON: &[&str] = &[
+    "A job ends with its server: polling it once the server is stopped answers 409,",
+    "where starting the model again would evict another to find no job.",
+];
+
 /// The key as the configuration reads it from llama-swap's environment.
 fn key_macro() -> String {
     format!("${{env.{API_KEY_VARIABLE}}}")
@@ -186,6 +199,8 @@ pub struct GatewayConfig {
     pub pool: Pool,
     /// The models loaded when the gateway starts.
     pub preload: Vec<String>,
+    /// Whether a model's server runs jobs a client polls, as sd-server does.
+    pub runs_jobs: bool,
 }
 
 /// Why the inventory cannot be written as a configuration.
@@ -255,10 +270,16 @@ pub fn generate(
         .filter(|model| model.preload)
         .map(|model| model.id.clone())
         .collect();
+    let runs_jobs = inventory.models().iter().any(|model| {
+        inventory
+            .backend(&model.backend)
+            .is_some_and(|backend| backend.kind == BackendKind::SdServer)
+    });
     Ok(GatewayConfig {
         models,
         pool,
         preload,
+        runs_jobs,
     })
 }
 
@@ -624,6 +645,16 @@ impl GatewayConfig {
         if !self.models.is_empty() {
             write_routing(&mut out, self.pool);
         }
+        if self.runs_jobs {
+            out.push('\n');
+            for line in IGNORED_PATHS_REASON {
+                let _ = writeln!(out, "# {line}");
+            }
+            out.push_str("upstream:\n  ignorePaths:\n");
+            for path in IGNORED_PATHS {
+                let _ = writeln!(out, "    - {}", quoted(path));
+            }
+        }
         if !self.preload.is_empty() {
             out.push_str("\nhooks:\n  on_startup:\n    preload:\n");
             for id in &self.preload {
@@ -775,7 +806,7 @@ fn shell_word(word: &str) -> String {
 mod tests {
     use super::*;
     use crate::domain::inventory::{
-        AudiocppFields, Backend, BackendSource, Gateway, InventoryParts,
+        AudiocppFields, Backend, BackendSource, Gateway, InventoryParts, SdOutput,
     };
 
     fn native() -> Backend {
@@ -816,6 +847,7 @@ mod tests {
             ttl: Some(1800),
             preload: false,
             audiocpp: Default::default(),
+            sd: Default::default(),
         }
     }
 
@@ -1140,6 +1172,7 @@ mod tests {
             ttl: Some(600),
             preload: false,
             audiocpp: Default::default(),
+            sd: Default::default(),
         }
     }
 
@@ -1350,6 +1383,33 @@ mod tests {
             "--model /ai/models/image/flux-3-image-klein/sd.safetensors"
         );
         assert!(!lines.iter().any(|line| line.starts_with("--flash-attn")));
+    }
+
+    #[test]
+    fn a_video_model_is_declared_as_one() {
+        let (mut parts, runtimes) = audio_and_image();
+        parts.models[1].sd.output = Some(SdOutput::Video);
+        let yaml = generated_with((parts, runtimes)).unwrap().to_yaml();
+        assert!(
+            yaml.contains("      in: [\"text\", \"image\"]\n      out: [\"video\"]\n"),
+            "{yaml}"
+        );
+    }
+
+    #[test]
+    fn a_poll_of_a_lost_job_starts_no_model() {
+        let yaml = generated_with(audio_and_image()).unwrap().to_yaml();
+        // llama-swap's own pattern stays: the list replaces its default.
+        assert!(
+            yaml.contains(
+                "\nupstream:\n  ignorePaths:\n    - \"^/sdcpp/v1/jobs/\"\n    \
+                 - \".*\\\\.(js|json|css|png|gif|jpg|jpeg|ico|txt)$\"\n"
+            ),
+            "{yaml}"
+        );
+        // None of these paths is another server's.
+        let chat = generated(parts()).unwrap().to_yaml();
+        assert!(!chat.contains("ignorePaths"), "{chat}");
     }
 
     #[test]

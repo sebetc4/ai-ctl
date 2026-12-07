@@ -509,6 +509,7 @@ fn setup(json: SetupJson) -> Result<Setup> {
             preload: model.preload,
             // The bench runs llama-server models, which have none.
             audiocpp: Default::default(),
+            sd: Default::default(),
         },
         source: match json.source {
             SourceJson::Build { build } => Source::Build(self::build(build)?),

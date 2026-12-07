@@ -415,6 +415,13 @@ routing:
         pools:
           vram: 23051
 
+# A job ends with its server: polling it once the server is stopped answers 409,
+# where starting the model again would evict another to find no job.
+upstream:
+  ignorePaths:
+    - "^/sdcpp/v1/jobs/"
+    - ".*\\.(js|json|css|png|gif|jpg|jpeg|ico|txt)$"
+
 hooks:
   on_startup:
     preload:
