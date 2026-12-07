@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ai_ctl::domain::gateway_config::{self, Runtime};
+use ai_ctl::domain::gateway_config::{self, Runtime, ServerFiles};
 use ai_ctl::domain::inventory::{BackendSource, Inventory};
 use ai_ctl::infrastructure::inventory_file::{SHIPPED, parse, render};
 
@@ -58,15 +58,17 @@ fn runtimes(inventory: &Inventory) -> BTreeMap<String, Runtime> {
         .collect()
 }
 
+fn server_files() -> ServerFiles<'static> {
+    ServerFiles {
+        dir: Path::new(GATEWAY_DIR),
+        api_key: Path::new("/home/user/.local/state/ai-ctl/api-key"),
+    }
+}
+
 fn yaml(inventory: &Inventory) -> String {
-    gateway_config::generate(
-        inventory,
-        &runtimes(inventory),
-        GPU_MIB,
-        Path::new(GATEWAY_DIR),
-    )
-    .unwrap()
-    .to_yaml()
+    gateway_config::generate(inventory, &runtimes(inventory), GPU_MIB, server_files())
+        .unwrap()
+        .to_yaml()
 }
 
 /// Compares `actual` with the snapshot `name`, or rewrites the snapshot when
@@ -137,14 +139,10 @@ fn a_line_separator_in_a_flag_cannot_add_a_model() {
         ),
     );
     let inventory = inventory(&text);
-    let message = gateway_config::generate(
-        &inventory,
-        &runtimes(&inventory),
-        GPU_MIB,
-        Path::new(GATEWAY_DIR),
-    )
-    .unwrap_err()
-    .to_string();
+    let message =
+        gateway_config::generate(&inventory, &runtimes(&inventory), GPU_MIB, server_files())
+            .unwrap_err()
+            .to_string();
     assert!(
         message.ends_with("contains a control character or a line separator"),
         "{message}"

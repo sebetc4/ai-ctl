@@ -1,9 +1,9 @@
 diff --git a/examples/server/main.cpp b/examples/server/main.cpp
-index 249b66b..1efb934 100644
+index eefa34a..d9f6a6c 100644
 --- a/examples/server/main.cpp
 +++ b/examples/server/main.cpp
-@@ -173,6 +173,13 @@ int main(int argc, const char** argv) {
-     register_sdcpp_api_endpoints(svr, runtime);
+@@ -159,6 +159,13 @@ int main(int argc, const char** argv) {
+     register_dgl_endpoints(svr, runtime);
      register_model_endpoints(svr, runtime);
  
 +    // ai-ctl: bind as llama-server does, SO_REUSEADDR alone, so that a port

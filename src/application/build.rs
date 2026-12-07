@@ -1954,15 +1954,24 @@ mod tests {
             ..b11538()
         };
         let all = [
-            "api-key.patch",
             "listen-failure.patch",
             "reuse-address.patch",
+            "wait-for-job.patch",
+            "z-image-parts.patch",
         ];
         assert_eq!(unlike_recipe(sd_cpp, &built(&all)), None);
         assert_eq!(
-            unlike_recipe(sd_cpp, &built(&["old.patch", "api-key.patch"])).as_deref(),
+            unlike_recipe(
+                sd_cpp,
+                &built(&[
+                    "api-key.patch",
+                    "listen-failure.patch",
+                    "reuse-address.patch"
+                ])
+            )
+            .as_deref(),
             Some(
-                "b11538 was built without listen-failure.patch, reuse-address.patch, which its \
+                "b11538 was built without wait-for-job.patch, z-image-parts.patch, which its \
                  recipe applies"
             )
         );
@@ -2058,7 +2067,11 @@ mod tests {
         let build = Build {
             project: "stable-diffusion.cpp".into(),
             cmake_flags: flags,
-            patches: vec!["api-key.patch".into(), "reuse-address.patch".into()],
+            patches: vec![
+                "reuse-address.patch".into(),
+                "wait-for-job.patch".into(),
+                "z-image-parts.patch".into(),
+            ],
             ..b11538()
         };
         assert_eq!(
@@ -2711,7 +2724,7 @@ mod tests {
             inventory: &FakeInventory(Ok(Some(inventory("/ai/models")))),
             builds: store,
             gpu: &FakeGpu(Probed::Found(gpu())),
-            files_dir: Path::new(crate::application::fakes::GATEWAY_DIR),
+            server_files: crate::application::fakes::server_files(),
         }
         .generate()
         .unwrap()

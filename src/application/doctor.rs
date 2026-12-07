@@ -114,7 +114,7 @@ impl Doctor<'_> {
             inventory: self.inventory,
             builds: self.builds,
             gpu: self.gpu,
-            files_dir: self.gateway.files_dir(),
+            server_files: self.gateway.server_files(),
         }
     }
 
@@ -1086,7 +1086,7 @@ mod tests {
                 inventory: &installed(),
                 builds: &FakeBuilds::current_b11538(),
                 gpu: &FakeGpu(side.gpu.clone()),
-                files_dir: Path::new(crate::application::fakes::GATEWAY_DIR),
+                server_files: crate::application::fakes::server_files(),
             }
             .generate()
             .unwrap()
@@ -2592,7 +2592,7 @@ mod tests {
             inventory: &store,
             builds: &builds,
             gpu: &FakeGpu(side.gpu.clone()),
-            files_dir: Path::new(crate::application::fakes::GATEWAY_DIR),
+            server_files: crate::application::fakes::server_files(),
         }
         .generate()
         .unwrap()
@@ -3026,7 +3026,7 @@ mod tests {
                 inventory: &side.inventory,
                 builds: &FakeBuilds::current_b11538(),
                 gpu: &FakeGpu(side.gpu.clone()),
-                files_dir: Path::new(crate::application::fakes::GATEWAY_DIR),
+                server_files: crate::application::fakes::server_files(),
             },
             releases: &side.releases,
             gateway: &side.gateway,

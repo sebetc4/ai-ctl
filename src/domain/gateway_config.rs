@@ -23,10 +23,15 @@ use super::text::{is_control_or_separator, joined};
 pub const PORT: &str = "${PORT}";
 /// The address a backend listens on: loopback, behind the gateway.
 const HOST: &str = "127.0.0.1";
-/// Every server's readiness endpoint, which ai-ctl's patches leave open to
-/// the gateway's check, sent without the key: llama-server answers 503
-/// while the model loads, the others answer once it is loaded.
+/// The readiness endpoint of every server but sd-server, which ai-ctl's
+/// patches leave open to the gateway's check, sent without the key:
+/// llama-server answers 503 while the model loads, the others answer once
+/// it is loaded.
 const HEALTH: &str = "/health";
+/// sd-server's readiness endpoint, its index, the one route it answers
+/// without the key. It answers before any weight is read: the first
+/// request loads them.
+const SD_INDEX: &str = "/";
 /// The route whisper-server transcribes on, OpenAI's, which the gateway
 /// forwards under its own path.
 const TRANSCRIPTIONS: &str = "/v1/audio/transcriptions";
@@ -44,7 +49,7 @@ pub const GPU_DEVICE: &str = "nvidia.com/gpu=all";
 /// set by `up`; llama-swap refuses to start without it.
 pub const API_KEY_VARIABLE: &str = "AI_CTL_API_KEY";
 /// The variable llama-server reads its API key from, as `--api-key`, and
-/// ai-ctl's patches make the other servers read.
+/// ai-ctl's patches make whisper-server and audiocpp_server read.
 const KEY_VARIABLE: &str = "LLAMA_API_KEY";
 
 /// What llama-swap writes to its standard output, which `up` sends to the
@@ -57,7 +62,8 @@ const LOG_TO_STDOUT: &str = "# The gateway's log keeps the models' output too: l
 /// written beside its `apiKeys`.
 const API_KEYS_REASON: &[&str] = &[
     "Every request but /health needs ai-ctl's API key, which `ai-ctl up` passes to",
-    "llama-swap in its environment, and llama-swap to each backend in its own.",
+    "llama-swap in its environment, and llama-swap to each backend in its own;",
+    "sd-server reads it from the file `up` keeps it in.",
 ];
 
 /// The key as the configuration reads it from llama-swap's environment.
@@ -136,6 +142,16 @@ pub struct ModelEntry {
     pub capabilities: Option<Capabilities>,
 }
 
+/// Where the files the models' servers read are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ServerFiles<'a> {
+    /// The gateway's directory, under which `up` writes those the
+    /// configuration holds.
+    pub dir: &'a Path,
+    /// The file that keeps ai-ctl's API key.
+    pub api_key: &'a Path,
+}
+
 /// A file a model's server reads, written beside the gateway's
 /// configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -204,14 +220,14 @@ pub struct InvalidConfig(pub Vec<ConfigError>);
 
 /// Generates the configuration of `inventory` for a GPU of `gpu_mib` usable
 /// MiB, each backend running the program `runtimes` gives for its ID. Only
-/// the backends a model uses need one. The files a server reads go in
-/// `files_dir`. Every value the configuration cannot hold is listed in one
-/// error.
+/// the backends a model uses need one. The files a server reads are where
+/// `server_files` says. Every value the configuration cannot hold is listed
+/// in one error.
 pub fn generate(
     inventory: &Inventory,
     runtimes: &BTreeMap<String, Runtime>,
     gpu_mib: u64,
-    files_dir: &Path,
+    server_files: ServerFiles,
 ) -> Result<GatewayConfig, InvalidConfig> {
     let pool = Pool {
         gpu_mib,
@@ -221,7 +237,7 @@ pub fn generate(
     let models = inventory
         .models()
         .iter()
-        .filter_map(|model| entry(inventory, model, runtimes, files_dir, pool, &errors))
+        .filter_map(|model| entry(inventory, model, runtimes, server_files, pool, &errors))
         .collect();
     let mut errors = errors.into_inner();
     if pool.limit_mib() == 0 {
@@ -253,7 +269,7 @@ fn entry(
     inventory: &Inventory,
     model: &Model,
     runtimes: &BTreeMap<String, Runtime>,
-    files_dir: &Path,
+    server_files: ServerFiles,
     pool: Pool,
     errors: &RefCell<Vec<ConfigError>>,
 ) -> Option<ModelEntry> {
@@ -275,9 +291,12 @@ fn entry(
     let (arguments, file) = match kind {
         BackendKind::LlamaServer => (llama_server(inventory, model, text), None),
         BackendKind::WhisperServer => (whisper_server(inventory, model, text), None),
-        BackendKind::SdServer => (sd_server(inventory, model, text), None),
+        BackendKind::SdServer => {
+            let arguments = sd_server(inventory, model, text, server_files.api_key);
+            (arguments, None)
+        }
         BackendKind::AudiocppServer => {
-            let (arguments, file) = audiocpp_server(inventory, model, text, files_dir);
+            let (arguments, file) = audiocpp_server(inventory, model, text, server_files.dir);
             (arguments, Some(file))
         }
     };
@@ -298,11 +317,18 @@ fn entry(
         cmd: CommandLine(lines),
         cmd_stop,
         proxy: format!("http://{HOST}:{PORT}"),
-        check_endpoint: HEALTH,
+        check_endpoint: match kind {
+            BackendKind::SdServer => SD_INDEX,
+            _ => HEALTH,
+        },
         ttl: model.ttl,
         disable_keep_alives: kind == BackendKind::LlamaServer,
-        // The backend's server reads the gateway's key from its environment.
-        env: vec![format!("{KEY_VARIABLE}={}", key_macro())],
+        // sd-server reads the gateway's key from its file, the others from
+        // their environment.
+        env: match kind {
+            BackendKind::SdServer => Vec::new(),
+            _ => vec![format!("{KEY_VARIABLE}={}", key_macro())],
+        },
         file,
         vram_mib: model.vram_mib,
         capacity_mib: u64::from(model.vram_mib).min(pool.limit_mib()),
@@ -380,15 +406,16 @@ fn whisper_server(inventory: &Inventory, model: &Model, text: Text) -> Vec<Vec<S
     lines
 }
 
-/// sd-server's arguments: loopback and `${PORT}`, its weights loaded before
-/// it answers, so that ready means loaded and the VRAM llama-swap sees is
-/// the model's; then the model's files and the kind's default flags
-/// overlaid with its own.
-fn sd_server(inventory: &Inventory, model: &Model, text: Text) -> Vec<Vec<String>> {
+/// sd-server's arguments: loopback and `${PORT}`, its weights read whole at
+/// the first request rather than each on its first use, the key from the
+/// file `api_key`, without which the server does not start; then the
+/// model's files and the kind's default flags overlaid with its own.
+fn sd_server(inventory: &Inventory, model: &Model, text: Text, api_key: &Path) -> Vec<Vec<String>> {
     let mut lines = vec![
         vec!["--listen-ip".to_owned(), HOST.to_owned()],
         vec!["--listen-port".to_owned(), PORT.to_owned()],
         vec!["--eager-load".to_owned()],
+        vec!["--api-key-file".to_owned(), text.path(api_key)],
     ];
     lines.extend(files(inventory, BackendKind::SdServer, model, text));
     lines.extend(flags(inventory, BackendKind::SdServer, model, text));
@@ -835,12 +862,19 @@ mod tests {
     /// Where the files the servers read go.
     const FILES: &str = "/state/gateway/files";
 
+    fn server_files() -> ServerFiles<'static> {
+        ServerFiles {
+            dir: Path::new(FILES),
+            api_key: Path::new("/state/api-key"),
+        }
+    }
+
     fn generated(parts: InventoryParts) -> Result<GatewayConfig, Vec<ConfigError>> {
         generate(
             &Inventory::new(parts).unwrap(),
             &runtimes(),
             GPU_MIB,
-            Path::new(FILES),
+            server_files(),
         )
         .map_err(|invalid| invalid.0)
     }
@@ -965,7 +999,7 @@ mod tests {
             &Inventory::new(parts).unwrap(),
             &runtimes,
             GPU_MIB,
-            Path::new(FILES),
+            server_files(),
         )
         .unwrap();
         assert!(lines(&config.models[0]).contains(&pinned.to_owned()));
@@ -1222,7 +1256,7 @@ mod tests {
             &Inventory::new(parts).unwrap(),
             &runtimes,
             GPU_MIB,
-            Path::new(FILES),
+            server_files(),
         )
         .map_err(|invalid| invalid.0)
     }
@@ -1278,7 +1312,7 @@ mod tests {
     }
 
     #[test]
-    fn an_sd_server_model_loads_its_weights_before_it_is_ready() {
+    fn an_sd_server_model_takes_the_key_from_its_file() {
         let config = generated_with(audio_and_image()).unwrap();
         let entry = &config.models[1];
         assert_eq!(entry.id, "flux-3-image-klein");
@@ -1289,6 +1323,7 @@ mod tests {
                 "--listen-ip 127.0.0.1",
                 "--listen-port ${PORT}",
                 "--eager-load",
+                "--api-key-file /state/api-key",
                 "--diffusion-model /ai/models/image/flux-3-image-klein/model.safetensors",
                 "--llm /ai/models/image/flux-3-image-klein/Qwen3VL-4B-Instruct-Q8_0.gguf",
                 "--vae /ai/models/image/flux-3-image-klein/ae.safetensors",
@@ -1297,9 +1332,10 @@ mod tests {
                 "--steps 16",
             ]
         );
-        assert_eq!(entry.check_endpoint, "/health");
+        // The one route it answers without the key; it has no `/health`.
+        assert_eq!(entry.check_endpoint, "/");
         assert!(!entry.disable_keep_alives);
-        assert_eq!(entry.env, ["LLAMA_API_KEY=${env.AI_CTL_API_KEY}"]);
+        assert!(entry.env.is_empty());
         // A whole checkpoint comes first too, and the defaults of llama-server
         // reach no other kind.
         let (mut parts, runtimes) = audio_and_image();
@@ -1310,7 +1346,7 @@ mod tests {
         let config = generated_with((parts, runtimes)).unwrap();
         let lines = lines(&config.models[1]);
         assert_eq!(
-            lines[4],
+            lines[5],
             "--model /ai/models/image/flux-3-image-klein/sd.safetensors"
         );
         assert!(!lines.iter().any(|line| line.starts_with("--flash-attn")));
@@ -1503,7 +1539,10 @@ mod tests {
             &Inventory::new(parts).unwrap(),
             &runtimes,
             GPU_MIB,
-            Path::new("/state/${x}"),
+            ServerFiles {
+                dir: Path::new("/state/${x}"),
+                ..server_files()
+            },
         )
         .unwrap_err()
         .0;
@@ -1565,7 +1604,7 @@ mod tests {
     fn a_backend_without_a_runtime_is_an_error() {
         let inventory = Inventory::new(parts()).unwrap();
         assert_eq!(
-            generate(&inventory, &BTreeMap::new(), GPU_MIB, Path::new(FILES)),
+            generate(&inventory, &BTreeMap::new(), GPU_MIB, server_files()),
             Err(InvalidConfig(vec![ConfigError::Unresolved(
                 "llama-native".into()
             )]))
@@ -1602,7 +1641,8 @@ mod tests {
 logToStdout: "proxy,upstream"
 
 # Every request but /health needs ai-ctl's API key, which `ai-ctl up` passes to
-# llama-swap in its environment, and llama-swap to each backend in its own.
+# llama-swap in its environment, and llama-swap to each backend in its own;
+# sd-server reads it from the file `up` keeps it in.
 apiKeys: ["${env.AI_CTL_API_KEY}"]
 
 models:
@@ -1841,7 +1881,7 @@ routing:
             &Inventory::new(parts()).unwrap(),
             &runtimes,
             GPU_MIB,
-            Path::new(FILES),
+            server_files(),
         )
         .unwrap();
         assert!(starts_program(&config.to_yaml(), Path::new(spaced)));
@@ -1893,7 +1933,7 @@ routing:
                 &Inventory::new(parts()).unwrap(),
                 &runtimes,
                 GPU_MIB,
-                Path::new(FILES)
+                server_files()
             ),
             Err(InvalidConfig(vec![ConfigError::NonUtf8Path {
                 model: "qwen".into(),

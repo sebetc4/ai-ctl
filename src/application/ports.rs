@@ -12,7 +12,7 @@ use anyhow::{Result, bail};
 use crate::domain::bench::{GpuReading, Message, Run, Sample, Scenario, SpecCounters};
 use crate::domain::build::{Build, BuildId, CommitId};
 use crate::domain::gateway::{Release, Sha256};
-use crate::domain::gateway_config::ConfigFile;
+use crate::domain::gateway_config::{ConfigFile, ServerFiles};
 use crate::domain::inventory::Inventory;
 use crate::domain::machine::{
     CdiSpec, CudaRepository, CudaToolkit, Gpu, HostCompiler, Probed, Tool, Version,
@@ -388,8 +388,8 @@ pub trait GatewayProcess {
     fn forget(&self) -> Result<()>;
     /// The configuration the gateway was last started with.
     fn config(&self) -> Result<Option<String>>;
-    /// The gateway's directory, under which go the files its models read.
-    fn files_dir(&self) -> &Path;
+    /// Where the files its models' servers read are.
+    fn server_files(&self) -> ServerFiles<'_>;
     /// Writes `config` and `files`, then starts `binary` on it, listening on
     /// `listen`, detached from the terminal, its output in a new log; and
     /// records it.

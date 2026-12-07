@@ -68,7 +68,7 @@ impl Services {
             inventory: self.inventory.as_ref(),
             builds: self.builds.as_ref(),
             gpu: self.gpu.as_ref(),
-            files_dir: self.gateway.files_dir(),
+            server_files: self.gateway.server_files(),
         }
     }
 }

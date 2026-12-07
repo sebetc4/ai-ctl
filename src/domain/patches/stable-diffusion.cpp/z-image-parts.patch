@@ -1,0 +1,19 @@
+diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
+index de63c5d..eda22b3 100644
+--- a/src/model/diffusion/z_image.hpp
++++ b/src/model/diffusion/z_image.hpp
+@@ -69,8 +69,12 @@ namespace ZImage {
+                     config.hidden_size  = tensor_storage.ne[1];
+                 } else if (ends_with(name, "layers.0.attention.q_norm.weight") && tensor_storage.n_dims == 1) {
+                     detected_head_dim = tensor_storage.ne[0];
+-                } else if (ends_with(name, "layers.0.attention.qkv.weight") && tensor_storage.n_dims == 2) {
+-                    detected_qkv_dim = tensor_storage.ne[1];
++                } else if ((ends_with(name, "layers.0.attention.qkv.weight") ||
++                            ends_with(name, "layers.0.attention.qkv.weight.1") ||
++                            ends_with(name, "layers.0.attention.qkv.weight.2")) &&
++                           tensor_storage.n_dims == 2) {
++                    // ai-ctl: diffusers weights come as three parts, q, k and v, whose sum is the qkv dimension.
++                    detected_qkv_dim += tensor_storage.ne[1];
+                 } else if (ends_with(name, "final_layer.linear.weight") && tensor_storage.n_dims == 2) {
+                     int64_t patch_area  = config.patch_size * config.patch_size;
+                     config.out_channels = tensor_storage.ne[1] / patch_area;

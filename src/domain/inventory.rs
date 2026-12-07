@@ -56,10 +56,10 @@ impl BackendKind {
     }
 
     /// Flags ai-ctl or the gateway sets itself, which no flag table may set.
-    /// The gateway gives llama-server its API key; another one, given by a
-    /// flag, would open it to a second key and show on its command line. The
-    /// other servers take the key from their environment alone, by ai-ctl's
-    /// patches.
+    /// The gateway gives llama-server and sd-server its API key; another one,
+    /// given by a flag, would open them to a second key, `--api-key` showing
+    /// it on their command line. The other servers take the key from their
+    /// environment alone, by ai-ctl's patches.
     fn reserved_flags(self) -> &'static [&'static str] {
         match self {
             BackendKind::LlamaServer => &[
@@ -76,8 +76,8 @@ impl BackendKind {
             BackendKind::WhisperServer => {
                 &["host", "port", "model", "inference-path", "request-path"]
             }
-            // Without `--eager-load`, the server is ready before its weights
-            // are loaded. `--model-dir` would give its model routes files to
+            // Without `--eager-load`, each weight is read on its first use,
+            // during the generation. `--model-dir` would give its jobs files to
             // load in place of the model's, outside its VRAM budget.
             BackendKind::SdServer => &[
                 "listen-ip",
@@ -86,6 +86,8 @@ impl BackendKind {
                 "model",
                 "diffusion-model",
                 "model-dir",
+                "api-key",
+                "api-key-file",
             ],
             // The server takes its models from the configuration ai-ctl
             // writes, its UI off, and reads `--ui` wherever it stands.
@@ -1325,6 +1327,8 @@ mod tests {
                     "model",
                     "diffusion-model",
                     "model-dir",
+                    "api-key",
+                    "api-key-file",
                 ],
             ),
             (

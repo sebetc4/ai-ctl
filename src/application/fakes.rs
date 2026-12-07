@@ -17,7 +17,7 @@ use crate::domain::bench::{
 };
 use crate::domain::build::{Build, BuildId, CommitId};
 use crate::domain::gateway::{PINNED, Release, Sha256};
-use crate::domain::gateway_config::{CONTAINER_PREFIX, ConfigFile};
+use crate::domain::gateway_config::{CONTAINER_PREFIX, ConfigFile, ServerFiles};
 use crate::domain::inventory::{
     Backend, BackendKind, BackendSource, Gateway, Inventory, InventoryParts, Model,
     UnsupportedVersion,
@@ -690,6 +690,14 @@ pub struct FakeGateway {
 /// The fake gateway's directory.
 pub const GATEWAY_DIR: &str = "/state/gateway";
 
+/// Where [`FakeGateway`] says the files its models' servers read are.
+pub fn server_files() -> ServerFiles<'static> {
+    ServerFiles {
+        dir: Path::new(GATEWAY_DIR),
+        api_key: Path::new("/state/api-key"),
+    }
+}
+
 impl FakeGateway {
     /// Whether the signals sent so far ended the gateway.
     pub fn stopped(&self) -> bool {
@@ -778,8 +786,8 @@ impl GatewayProcess for FakeGateway {
         );
         Ok(self.config.borrow().clone())
     }
-    fn files_dir(&self) -> &Path {
-        Path::new(GATEWAY_DIR)
+    fn server_files(&self) -> ServerFiles<'_> {
+        server_files()
     }
 
     fn start(

@@ -1,0 +1,44 @@
+diff --git a/examples/server/routes_sdcpp.cpp b/examples/server/routes_sdcpp.cpp
+index 54a039b..6c68d27 100644
+--- a/examples/server/routes_sdcpp.cpp
++++ b/examples/server/routes_sdcpp.cpp
+@@ -1,5 +1,7 @@
+ #include "routes.h"
+ 
++#include <chrono>
++#include <thread>
+ #include <algorithm>
+ #include <cmath>
+ #include <filesystem>
+@@ -559,6 +561,31 @@ static void submit_generation_job(ServerRuntime& runtime, const httplib::Request
+         }
+         manager.cv.notify_one();
+ 
++        // ai-ctl: `?wait=true` answers once the job has ended, with the job and its result. The
++        // gateway counts the requests in flight, and stops for another model a server that has
++        // none, its job with it. A client that leaves cancels its job.
++        if (req.get_param_value("wait") == "true") {
++            while (true) {
++                {
++                    std::lock_guard<std::mutex> lock(manager.mutex);
++                    if (job->status != AsyncJobStatus::Queued && job->status != AsyncJobStatus::Generating) {
++                        res.status = 200;
++                        res.set_content(make_async_job_json(manager, *job).dump(), "application/json");
++                        return;
++                    }
++                    if (req.is_connection_closed()) {
++                        if (job->status == AsyncJobStatus::Queued) {
++                            cancel_queued_job(manager, *job);
++                        } else {
++                            job->cancel_requested.store(true);
++                        }
++                        return;
++                    }
++                }
++                std::this_thread::sleep_for(std::chrono::milliseconds(100));
++            }
++        }
++
+         json out;
+         out["id"]       = job->id;
+         out["kind"]     = async_job_kind_name(job->kind);

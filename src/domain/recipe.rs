@@ -237,9 +237,12 @@ pub const WHISPER_CPP: Recipe = Recipe {
 /// CUDA kernels are built with: the fork's own from `master-1024`, then the
 /// project's, in `thirdparty/`, a release holding one or the other. WebP and
 /// WebM are off, and the web frontend, which `pnpm install` would fetch at
-/// build time, is not built. Its patches make it require the gateway's key, end a
-/// failed `listen` with an error, where it exits 0 without a word, and bind
-/// as llama-server does, refusing a port another server listens on.
+/// build time, is not built. Its patches end a failed `listen` with an error,
+/// where it exits 0 without a word; bind as llama-server does, refusing a
+/// port another server listens on; let a request wait for its job's result,
+/// which the gateway would otherwise stop for another model's; and load
+/// Z-Image's weights as their publisher splits them. The server takes the
+/// gateway's key by an option of its own.
 pub const STABLE_DIFFUSION_CPP: Recipe = Recipe {
     project: "stable-diffusion.cpp",
     repository: "https://github.com/leejet/stable-diffusion.cpp.git",
@@ -251,16 +254,20 @@ pub const STABLE_DIFFUSION_CPP: Recipe = Recipe {
     ],
     patches: &[
         Patch {
-            name: "api-key.patch",
-            diff: include_str!("patches/stable-diffusion.cpp/api-key.patch"),
-        },
-        Patch {
             name: "listen-failure.patch",
             diff: include_str!("patches/stable-diffusion.cpp/listen-failure.patch"),
         },
         Patch {
             name: "reuse-address.patch",
             diff: include_str!("patches/stable-diffusion.cpp/reuse-address.patch"),
+        },
+        Patch {
+            name: "wait-for-job.patch",
+            diff: include_str!("patches/stable-diffusion.cpp/wait-for-job.patch"),
+        },
+        Patch {
+            name: "z-image-parts.patch",
+            diff: include_str!("patches/stable-diffusion.cpp/z-image-parts.patch"),
         },
     ],
     cmake_flags: &[
@@ -404,9 +411,10 @@ mod tests {
         assert_eq!(
             patches,
             [
-                "api-key.patch",
                 "listen-failure.patch",
-                "reuse-address.patch"
+                "reuse-address.patch",
+                "wait-for-job.patch",
+                "z-image-parts.patch"
             ]
         );
     }

@@ -6,7 +6,8 @@
 logToStdout: "proxy,upstream"
 
 # Every request but /health needs ai-ctl's API key, which `ai-ctl up` passes to
-# llama-swap in its environment, and llama-swap to each backend in its own.
+# llama-swap in its environment, and llama-swap to each backend in its own;
+# sd-server reads it from the file `up` keeps it in.
 apiKeys: ["${env.AI_CTL_API_KEY}"]
 
 models:
@@ -333,6 +334,7 @@ models:
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
       --eager-load
+      --api-key-file /home/user/.local/state/ai-ctl/api-key
       --diffusion-model /ai/models/image/flux-3-image-klein/model.safetensors
       --llm /ai/models/image/flux-3-image-klein/Qwen3VL-4B-Instruct-Q8_0.gguf
       --vae /ai/models/image/flux-3-image-klein/ae.safetensors
@@ -341,9 +343,7 @@ models:
       --sampling-method euler
       --steps 16
     proxy: "http://127.0.0.1:${PORT}"
-    checkEndpoint: "/health"
-    env:
-      - "LLAMA_API_KEY=${env.AI_CTL_API_KEY}"
+    checkEndpoint: "/"
     ttl: 1800
     capabilities:
       in: ["text", "image"]
@@ -357,6 +357,7 @@ models:
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
       --eager-load
+      --api-key-file /home/user/.local/state/ai-ctl/api-key
       --diffusion-model /ai/models/image/qwen-image-2.1/qwen_image_2.1-Q8_0.gguf
       --llm /ai/models/image/qwen-image-2.1/Qwen3VL-8B-Instruct-Q8_0.gguf
       --llm_vision /ai/models/image/qwen-image-2.1/mmproj-Qwen3VL-8B-Instruct-F16.gguf
@@ -365,9 +366,7 @@ models:
       --offload-to-cpu
       --sampling-method euler
     proxy: "http://127.0.0.1:${PORT}"
-    checkEndpoint: "/health"
-    env:
-      - "LLAMA_API_KEY=${env.AI_CTL_API_KEY}"
+    checkEndpoint: "/"
     ttl: 1800
     capabilities:
       in: ["text", "image"]
@@ -383,6 +382,7 @@ models:
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
       --eager-load
+      --api-key-file /home/user/.local/state/ai-ctl/api-key
       --diffusion-model /ai/models/image/fibo-2.0-dev/transformer/diffusion_pytorch_model.safetensors.index.json
       --llm /ai/models/image/fibo-2.0-dev/Qwen3VL-4B-Instruct-Q8_0.gguf
       --llm_vision /ai/models/image/fibo-2.0-dev/mmproj-Qwen3VL-4B-Instruct-F16.gguf
@@ -393,9 +393,7 @@ models:
       --sampling-method euler
       --steps 50
     proxy: "http://127.0.0.1:${PORT}"
-    checkEndpoint: "/health"
-    env:
-      - "LLAMA_API_KEY=${env.AI_CTL_API_KEY}"
+    checkEndpoint: "/"
     ttl: 1800
     capabilities:
       in: ["text", "image"]

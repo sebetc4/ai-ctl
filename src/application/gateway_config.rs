@@ -4,12 +4,11 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddr;
-use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, bail};
 
 use crate::domain::build::Build;
-use crate::domain::gateway_config::{self, GatewayConfig, Runtime};
+use crate::domain::gateway_config::{self, GatewayConfig, Runtime, ServerFiles};
 use crate::domain::inventory::{Backend, BackendSource, Inventory};
 use crate::domain::machine::{Gpu, Probed};
 
@@ -49,9 +48,8 @@ pub struct Configurator<'a> {
     pub inventory: &'a dyn InventoryStore,
     pub builds: &'a dyn BuildStore,
     pub gpu: &'a dyn GpuProbe,
-    /// Where the files the models' servers read go: the gateway's
-    /// directory.
-    pub files_dir: &'a Path,
+    /// Where the files the models' servers read are.
+    pub server_files: ServerFiles<'a>,
 }
 
 /// The installed inventory, or the error that says how to install one.
@@ -77,13 +75,13 @@ impl Configurator<'_> {
     /// on them never loads NVML.
     pub fn prepare(&self) -> Result<Prepared> {
         let resolved = self.resolve()?;
-        size(resolved, &self.gpu.gpu(), self.files_dir)
+        size(resolved, &self.gpu.gpu(), self.server_files)
     }
 
     /// [`Self::prepare`], on a reading of the GPU the caller has taken.
     pub fn prepare_on(&self, gpu: &Probed<Gpu>) -> Result<Prepared> {
         let resolved = self.resolve()?;
-        size(resolved, gpu, self.files_dir)
+        size(resolved, gpu, self.server_files)
     }
 
     /// The installed inventory, and the runtime of every backend a model
@@ -142,14 +140,14 @@ impl Configurator<'_> {
 }
 
 /// The configuration of what `resolved` holds, sized to `gpu`.
-fn size(resolved: Resolved, gpu: &Probed<Gpu>, files_dir: &Path) -> Result<Prepared> {
+fn size(resolved: Resolved, gpu: &Probed<Gpu>, server_files: ServerFiles) -> Result<Prepared> {
     let Resolved {
         inventory,
         runtimes,
         builds,
     } = resolved;
     let gpu = found_gpu(gpu).context("cannot size the models to the GPU's memory")?;
-    let config = gateway_config::generate(&inventory, &runtimes, gpu.usable_mib(), files_dir)
+    let config = gateway_config::generate(&inventory, &runtimes, gpu.usable_mib(), server_files)
         .context("cannot configure the gateway")?;
     let images: BTreeSet<&String> = runtimes
         .values()
@@ -191,7 +189,7 @@ mod tests {
             inventory: &inventory,
             builds,
             gpu: &FakeGpu(gpu),
-            files_dir: Path::new(crate::application::fakes::GATEWAY_DIR),
+            server_files: crate::application::fakes::server_files(),
         }
         .generate()
     }
@@ -272,7 +270,7 @@ mod tests {
                 inventory: &inventory,
                 builds,
                 gpu: &gpu,
-                files_dir: Path::new(crate::application::fakes::GATEWAY_DIR),
+                server_files: crate::application::fakes::server_files(),
             };
             let _ = configurator.prepare();
             gpu.reads.get()
@@ -376,7 +374,7 @@ mod tests {
             inventory: &FakeInventory(Ok(Some(Inventory::new(parts).unwrap()))),
             builds: &FakeBuilds::current_b11538(),
             gpu: &FakeGpu(Probed::Found(gpu())),
-            files_dir: Path::new(crate::application::fakes::GATEWAY_DIR),
+            server_files: crate::application::fakes::server_files(),
         }
         .prepare()
         .unwrap();
@@ -393,7 +391,7 @@ mod tests {
             inventory: &FakeInventory(Ok(Some(inventory("/models")))),
             builds: &FakeBuilds::current_b11538(),
             gpu: &FakeGpu(Probed::Found(gpu())),
-            files_dir: Path::new(crate::application::fakes::GATEWAY_DIR),
+            server_files: crate::application::fakes::server_files(),
         }
         .prepare()
         .unwrap();

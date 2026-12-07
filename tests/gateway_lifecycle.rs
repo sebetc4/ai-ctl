@@ -211,7 +211,7 @@ fn scenario() -> Result<Option<String>> {
             inventory: &inventory,
             builds: &builds,
             gpu: &gpu,
-            files_dir: gateway.files_dir(),
+            server_files: gateway.server_files(),
         },
         releases: &releases,
         gateway: &gateway,

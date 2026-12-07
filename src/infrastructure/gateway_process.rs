@@ -23,7 +23,7 @@ use crate::application::ports::{
     GatewayProcess, GatewayRecord, Liveness, PortCheck, ProcessStat, ProcessTable, Signal,
     StartedGateway,
 };
-use crate::domain::gateway_config::{API_KEY_VARIABLE, ConfigFile};
+use crate::domain::gateway_config::{API_KEY_VARIABLE, ConfigFile, ServerFiles};
 
 use super::api_key::KeyFile;
 use super::command;
@@ -63,7 +63,7 @@ impl LocalGateway {
     }
 
     /// Writes a file a model reads, by a rename, creating its directory; the
-    /// configuration puts each such file under [`GatewayProcess::files_dir`].
+    /// configuration puts each such file under [`GatewayProcess::server_files`].
     fn write_file(&self, file: &ConfigFile) -> Result<()> {
         let path = &file.path;
         let parent = path
@@ -185,8 +185,11 @@ impl GatewayProcess for LocalGateway {
         files::read_if_present(&path)
     }
 
-    fn files_dir(&self) -> &Path {
-        &self.dir
+    fn server_files(&self) -> ServerFiles<'_> {
+        ServerFiles {
+            dir: &self.dir,
+            api_key: self.key.path(),
+        }
     }
 
     fn start(
@@ -953,12 +956,30 @@ mod tests {
     }
 
     #[test]
+    fn the_key_file_the_servers_read_is_the_one_start_creates() {
+        let root = tempfile::tempdir().unwrap();
+        let gateway = gateway(root.path());
+        let binary = root.path().join("llama-swap");
+        command::script(&binary, &format!("printf %s \"${API_KEY_VARIABLE}\""));
+        let listen = "127.0.0.1:8080".parse().unwrap();
+
+        let mut started = gateway.start(&binary, "", &[], listen).unwrap();
+        assert_eq!(wait(started.as_mut()), "exit status: 0");
+        let key = fs::read_to_string(gateway.server_files().api_key).unwrap();
+        assert_eq!(fs::read_to_string(gateway.log()).unwrap(), key.trim_end());
+    }
+
+    #[test]
     fn start_writes_the_files_the_models_read_before_the_gateway_starts() {
         let root = tempfile::tempdir().unwrap();
         let gateway = gateway(root.path());
         // The gateway prints the file its model reads.
         let binary = root.path().join("llama-swap");
-        let path = gateway.files_dir().join("audiocpp").join("qwen3-tts.json");
+        let path = gateway
+            .server_files()
+            .dir
+            .join("audiocpp")
+            .join("qwen3-tts.json");
         command::script(&binary, &format!("cat {}", path.display()));
         let file = ConfigFile {
             path: path.clone(),
@@ -985,7 +1006,11 @@ mod tests {
         let binary = root.path().join("llama-swap");
         command::script(&binary, "touch started");
         // A directory in the file's place: the rename onto it fails.
-        let path = gateway.files_dir().join("audiocpp").join("qwen3-tts.json");
+        let path = gateway
+            .server_files()
+            .dir
+            .join("audiocpp")
+            .join("qwen3-tts.json");
         fs::create_dir_all(path.join("x")).unwrap();
         let file = ConfigFile {
             path: path.clone(),
@@ -1014,7 +1039,7 @@ mod tests {
         let binary = root.path().join("llama-swap");
         command::script(&binary, "touch started");
         // A directory in the configuration's place: the rename onto it fails.
-        let config = gateway.files_dir().join(CONFIG);
+        let config = gateway.server_files().dir.join(CONFIG);
         fs::create_dir_all(config.join("x")).unwrap();
         let listen = "127.0.0.1:8080".parse().unwrap();
         let message = format!(

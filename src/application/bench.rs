@@ -1068,7 +1068,7 @@ mod tests {
                 inventory: &self.inventory,
                 builds: &self.builds,
                 gpu: &self.gpu,
-                files_dir: std::path::Path::new(crate::application::fakes::GATEWAY_DIR),
+                server_files: crate::application::fakes::server_files(),
             }
         }
 
