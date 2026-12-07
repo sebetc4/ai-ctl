@@ -1181,7 +1181,8 @@ mod tests {
             check.remedy.as_deref(),
             Some(
                 "`ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` at the \
-                 newest release if the project withdrew v1.0.0"
+                 newest release if the project withdrew v1.0.0 or its \
+                 recipe's patches no longer apply to it"
             )
         );
     }
@@ -1239,7 +1240,8 @@ mod tests {
             whisper.remedy.as_deref(),
             Some(
                 "`ai-ctl build whisper.cpp --ref v1.9.5 --force`, or `ai-ctl build whisper.cpp` at \
-                 the newest release if the project withdrew v1.9.5"
+                 the newest release if the project withdrew v1.9.5 or its \
+                 recipe's patches no longer apply to it"
             )
         );
         assert_eq!(check(&report, "llama.cpp").status, Status::Ok);
@@ -1276,7 +1278,8 @@ mod tests {
             whisper.remedy.as_deref(),
             Some(
                 "`ai-ctl build whisper.cpp --ref v1.9.5 --force`, or `ai-ctl build whisper.cpp` at \
-                 the newest release if the project withdrew v1.9.5"
+                 the newest release if the project withdrew v1.9.5 or its \
+                 recipe's patches no longer apply to it"
             )
         );
     }
@@ -1303,7 +1306,8 @@ mod tests {
             check.remedy.as_deref(),
             Some(
                 "`ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` at the \
-                 newest release if the project withdrew v1.0.0"
+                 newest release if the project withdrew v1.0.0 or its \
+                 recipe's patches no longer apply to it"
             )
         );
     }
@@ -1333,7 +1337,7 @@ mod tests {
             Some(
                 "`ai-ctl build llama.cpp --ref d628a98f0912345678901234567890abcdef0123 --force`, \
                  or `ai-ctl build llama.cpp` at the newest release if the project withdrew \
-                 d628a98f09"
+                 d628a98f09 or its recipe's patches no longer apply to it"
             )
         );
     }
@@ -1360,7 +1364,8 @@ mod tests {
             check.remedy.as_deref(),
             Some(
                 "`ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` at the \
-                 newest release if the project withdrew v1.0.0"
+                 newest release if the project withdrew v1.0.0 or its \
+                 recipe's patches no longer apply to it"
             )
         );
         // Without the inventory running it, the same build only warns.
@@ -1447,7 +1452,8 @@ mod tests {
             check.remedy.as_deref(),
             Some(
                 "`ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` at the \
-                 newest release if the project withdrew v1.0.0"
+                 newest release if the project withdrew v1.0.0 or its \
+                 recipe's patches no longer apply to it"
             )
         );
     }
@@ -1468,7 +1474,8 @@ mod tests {
             check.remedy.as_deref(),
             Some(
                 "`ai-ctl build llama.cpp --ref d628a98f09 --force`, or `ai-ctl build llama.cpp` at \
-                 the newest release if the project withdrew d628a98f09; give `--ref` the full \
+                 the newest release if the project withdrew d628a98f09 or its \
+                 recipe's patches no longer apply to it; give `--ref` the full \
                  commit d628a98f09 starts with once ai-ctl's clone of llama.cpp no longer holds \
                  it"
             )
@@ -1479,7 +1486,8 @@ mod tests {
     fn failing_build_stores_fail_the_build_check_with_a_remedy() {
         let build = "ai-ctl build llama.cpp";
         let rebuild = "`ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` \
-                       at the newest release if the project withdrew v1.0.0";
+                       at the newest release if the project withdrew v1.0.0 or its \
+                       recipe's patches no longer apply to it";
         let cases = [
             (
                 FakeBuilds {

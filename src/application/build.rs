@@ -547,12 +547,13 @@ pub enum Current {
 /// How to build `project`'s current build `id` again from `reference`, its
 /// release or, for a build named after its commit, its full commit: that
 /// release or that commit, under the release's id once a release tags the
-/// commit, or the newest release when the project withdrew the release,
-/// whose tag the fetch drops.
+/// commit, or the newest release when that one cannot be built again: the
+/// project withdrew it, its tag dropped by the fetch, or the recipe's
+/// patches, rebased since onto a newer release, no longer apply to it.
 pub(crate) fn rebuild_remedy(project: &str, id: &BuildId, reference: &str) -> String {
     format!(
         "`ai-ctl build {project} --ref {reference} --force`, or `ai-ctl build {project}` at the \
-         newest release if the project withdrew {id}"
+         newest release if the project withdrew {id} or its recipe's patches no longer apply to it"
     )
 }
 
@@ -2325,7 +2326,8 @@ mod tests {
             message(unreadable.installed("llama.cpp")),
             "the current build of llama.cpp, d628a98f09, cannot be read: no build.json; run \
              `ai-ctl build llama.cpp --ref d628a98f09 --force`, or `ai-ctl build llama.cpp` at \
-             the newest release if the project withdrew d628a98f09; give `--ref` the full commit \
+             the newest release if the project withdrew d628a98f09 or its \
+             recipe's patches no longer apply to it; give `--ref` the full commit \
              d628a98f09 starts with once ai-ctl's clone of llama.cpp no longer holds it"
         );
     }
@@ -2352,7 +2354,8 @@ mod tests {
             message(unreadable.installed("llama.cpp")),
             "the current build of llama.cpp, v1.0.0, cannot be read: no build.json; run `ai-ctl \
              build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` at the newest \
-             release if the project withdrew v1.0.0"
+             release if the project withdrew v1.0.0 or its \
+             recipe's patches no longer apply to it"
         );
     }
 
@@ -2417,7 +2420,8 @@ mod tests {
                  llama.cpp`",
                 "the current build of llama.cpp, v1.0.0, cannot be read: no build.json; run \
                  `ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` at \
-                 the newest release if the project withdrew v1.0.0",
+                 the newest release if the project withdrew v1.0.0 or its \
+                 recipe's patches no longer apply to it",
             ]
         );
 
@@ -3171,7 +3175,8 @@ mod tests {
                 &unreadable,
                 "the current build of llama.cpp, v0.9.0, cannot be read: cannot read build.json; \
                  run `ai-ctl build llama.cpp --ref v0.9.0 --force`, or `ai-ctl build llama.cpp` \
-                 at the newest release if the project withdrew v0.9.0",
+                 at the newest release if the project withdrew v0.9.0 or its \
+                 recipe's patches no longer apply to it",
             ),
             (
                 &link_fails,

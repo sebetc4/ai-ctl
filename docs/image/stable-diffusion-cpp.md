@@ -27,7 +27,11 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
   #2541 lower MiniMax-H3's VRAM. `ai-ctl build stable-diffusion.cpp` built it on 2026-12-07 in
   468 steps and 9 min 52 s, its four patches applied (§2, [security.md §7](../security.md#7-what-ai-ctl-runs)), into a 126.2 MB `sd-server` whose
   `--version` prints `stable-diffusion.cpp version master-1203-da1c031+, commit da1c031`. A build
-  of an earlier release lacks two of those patches, and `ai-ctl up` refuses it.
+  of an earlier release lacks two of those patches, and `ai-ctl up` refuses it. Its own release
+  cannot be built again: `reuse-address.patch` and `wait-for-job.patch` do not apply to
+  `master-1098-b521db4` (2026-12-07). This release is built in its place by
+  `ai-ctl build stable-diffusion.cpp --ref master-1203-da1c031`, which names `ai-ctl build use`
+  where it is installed already, and the newest one by `ai-ctl build stable-diffusion.cpp`.
 - **Submodules.** There are four:
   - `ggml` comes from `https://github.com/leejet/ggml.git`, a fork, on its branch `sd.cpp`
     (`dc998771`, 2026-10-17, ggml 0.27.0);

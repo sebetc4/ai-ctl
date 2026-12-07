@@ -437,7 +437,8 @@ mod tests {
             "backend `whisper`, which `qwen3.8-27b` uses: whisper.cpp v1.9.5 was built without \
              reuse-address.patch, which its recipe applies; build it again with \
              `ai-ctl build whisper.cpp --ref v1.9.5 --force`, or `ai-ctl build \
-             whisper.cpp` at the newest release if the project withdrew v1.9.5"
+             whisper.cpp` at the newest release if the project withdrew v1.9.5 or its \
+             recipe's patches no longer apply to it"
         );
         assert!(
             generate(
@@ -445,6 +446,51 @@ mod tests {
                 &built(&["api-key.patch", "reuse-address.patch"]),
             )
             .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_build_of_a_release_the_recipes_patches_left_is_sent_to_the_newest_release() {
+        // The build ai-ctl 0.3.1 left current: its release, master-1098, no
+        // longer takes the recipe's patches, rebased since onto master-1203,
+        // so that building it again stops on the first one refused.
+        let mut parts = inventory_parts("/models");
+        parts.backends = vec![Backend {
+            id: "sd".into(),
+            kind: BackendKind::SdServer,
+            source: BackendSource::Build("stable-diffusion.cpp".into()),
+        }];
+        parts.models[0].backend = "sd".into();
+        parts.models[0].ctx_size = None;
+        let installed = Inventory::new(parts).unwrap();
+        let master_1098 = BuildId::parse("master-1098-b521db4").unwrap();
+        let builds = FakeBuilds {
+            builds: vec![Build {
+                project: "stable-diffusion.cpp".into(),
+                cmake_flags: crate::application::fakes::recipe_flags(
+                    &crate::domain::recipe::STABLE_DIFFUSION_CPP,
+                ),
+                id: master_1098.clone(),
+                patches: [
+                    "api-key.patch",
+                    "listen-failure.patch",
+                    "reuse-address.patch",
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                ..b11538()
+            }],
+            other_currents: BTreeMap::from([("stable-diffusion.cpp".to_owned(), master_1098)]),
+            ..FakeBuilds::default()
+        };
+        assert_eq!(
+            message(generate(FakeInventory(Ok(Some(installed))), &builds)),
+            "backend `sd`, which `qwen3.8-27b` uses: stable-diffusion.cpp master-1098-b521db4 \
+             was built without wait-for-job.patch, z-image-parts.patch, which its recipe \
+             applies; build it again with `ai-ctl build stable-diffusion.cpp --ref \
+             master-1098-b521db4 --force`, or `ai-ctl build stable-diffusion.cpp` at the newest \
+             release if the project withdrew master-1098-b521db4 or its recipe's patches no \
+             longer apply to it"
         );
     }
 
@@ -468,7 +514,8 @@ mod tests {
             "backend `llama-native`, which `qwen3.8-27b` uses: llama.cpp v1.0.0 was built \
              without LLAMA_USE_PREBUILT_UI=OFF, which its recipe sets; build it again with \
              `ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` at the \
-             newest release if the project withdrew v1.0.0"
+             newest release if the project withdrew v1.0.0 or its \
+             recipe's patches no longer apply to it"
         );
     }
 
@@ -501,7 +548,7 @@ mod tests {
              without LLAMA_USE_PREBUILT_UI=OFF, which its recipe sets; build it again with \
              `ai-ctl build llama.cpp --ref d628a98f0912345678901234567890abcdef0123 --force`, \
              or `ai-ctl build llama.cpp` at the newest release if the project withdrew \
-             d628a98f09"
+             d628a98f09 or its recipe's patches no longer apply to it"
         );
     }
 

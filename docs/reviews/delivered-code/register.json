@@ -149,6 +149,26 @@
       "review": "2026-11-25-review-skill-v3-closing-pass",
       "finding": 5,
       "reason": "below the floor on older code: stable-diffusion.cpp's native key check (c33eebc, released as master-1131) bears on the next build of stable-diffusion.cpp, which reads it then, rebases or drops api-key.patch and reserves sd-server's new flags; its PROBE not run, on the user's word of 2026-11-26"
+    },
+    {
+      "fingerprint": "refactoring | src/domain/patches/stable-diffusion.cpp/wait-for-job.patch | top level",
+      "axis": "refactoring",
+      "effect": "maintenance",
+      "title": "the wait patch repeats the cancel route's choice between a queued and a running job",
+      "state": "kept",
+      "review": "2026-12-07-image-video-models-phase-2",
+      "finding": 9,
+      "reason": "its fix is none: sharing the choice with the cancel route takes a new function in sd-server and a second hunk, a larger patch to rebase at each release for five lines; the cancel route is read again when the patch is rebased"
+    },
+    {
+      "fingerprint": "conventions | docs/commands.md + src/domain/gateway_config.rs + src/domain/recipe.rs + src/infrastructure/inventory_file.rs | ModelDto + STABLE_DIFFUSION_CPP + entry + top level",
+      "axis": "conventions",
+      "effect": "maintenance",
+      "title": "the first two commits changed the code and left its documents to the third",
+      "state": "kept",
+      "review": "2026-12-07-image-video-models-phase-2",
+      "finding": 26,
+      "reason": "its fix is none: the three commits are made; each later commit carries its documents"
     }
   ]
 }
