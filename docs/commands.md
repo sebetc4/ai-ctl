@@ -402,12 +402,16 @@ defaults and its flags. ai-ctl adds to each kind's command:
 |---|---|
 | `llama-server` | `--alias <model>`, `--metrics`, and the model's `--ctx-size` |
 | `whisper-server` | `--inference-path /v1/audio/transcriptions`, the route llama-swap forwards; `--language auto`, unless a table sets `language` |
-| `sd-server` | `--eager-load`, so that its health check answers once its weights are loaded |
+| `sd-server` | `--eager-load`, so that its first request reads every weight at once, not each on its first use; `--api-key-file <file>`, the file `up` keeps the key in |
 | `audiocpp_server` | `--config <file>` and `--no-ui`: the file is the JSON `up` writes, `~/.local/state/ai-ctl/gateway/audiocpp/<model>.json`, with the model's `family`, `task`, `mode`, path, `session_options` and voices, loaded at start; the entry carries its content as a comment |
 
-Each entry's readiness check is its server's `/health`. The key reaches each server as
-`LLAMA_API_KEY` in its environment, never in the file
-([security.md §3](security.md#3-the-api-key)). Each entry takes its model's `vram_mib` from the
+Each entry's readiness check is its server's `/health`, and `/` for `sd-server`, which has no
+other route open without the key. The key reaches each server as `LLAMA_API_KEY` in its
+environment, never in the file; `sd-server` reads it from the key file
+([security.md §3](security.md#3-the-api-key)). When the inventory holds an `sd-server` model, the
+configuration also sets llama-swap's `upstream.ignorePaths`, so that the poll of a job, `GET
+/upstream/<model>/sdcpp/v1/jobs/<id>`, never starts a stopped model
+([stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)). Each entry takes its model's `vram_mib` from the
 `capacity` router's one pool, the GPU's usable memory less the inventory's `vram_margin_mib`, and
 llama-swap runs models of any kind together while their budgets fit in it; a model whose budget
 exceeds the pool takes all of it, and runs alone

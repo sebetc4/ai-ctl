@@ -45,9 +45,10 @@ What follows from it:
   ([stack.md §7](../stack.md#7-client-configuration)).
 - **A resident process exists**, holding no VRAM: llama-swap, between `ai-ctl up` and
   `ai-ctl down`.
-- **Most switches are swaps.** The chat and image models need 19926 to 23859 MiB each
-  ([below](#the-backends)): the 27B and each image model run alone, the 35B beside whisper
-  large-v3-turbo alone, and the speech models share the GPU with one another. A sentence read
+- **Most switches are swaps.** The chat models need 19926 and 21422 MiB, the image and video
+  models 12093 to 23937 MiB ([below](#the-backends)): the 27B and most image and video models run
+  alone, the 35B beside whisper large-v3-turbo alone, and the speech models share the GPU with one
+  another. A sentence read
   aloud or an image asked from a chat evicts the chat model, which loads again for the next message
   ([openwebui.md](../openwebui.md)). The agents' client batches work by domain.
 
@@ -63,7 +64,7 @@ backends, each with several models; each model's `vram_mib` is its peak measured
 | LLM | llama.cpp (`llama-server`), [stack.md](../stack.md) | GGUF inference, OpenAI and Anthropic APIs | 19926 and 21422 MiB for the 35B and the 27B, measured on 2026-11-14 at v1.0.0 built with CUDA 13.5: the 27B runs alone, the 35B beside whisper large-v3-turbo alone |
 | Speech-to-text | whisper.cpp (`whisper-server`), [audio/whisper-cpp.md](../audio/whisper-cpp.md) | ggml; `/v1/audio/transcriptions` | 2213 and 3895 MiB for large-v3-turbo and large-v3 |
 | Speech, all tasks | audio.cpp (`audiocpp_server`), [audio/audio-cpp.md](../audio/audio-cpp.md) | ggml; TTS, voice cloning, ASR (110+ model families); `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/tasks/run` | 5550 MiB for Qwen3-ASR, 5530 to 12610 MiB for the five TTS models, measured on 2026-11-16 at v0.9.5 built with CUDA 13.5, the cloning ones with the voice library's longest reference, 38.56 s |
-| Image | stable-diffusion.cpp (`sd-server`), [image/stable-diffusion-cpp.md](../image/stable-diffusion-cpp.md) | ggml; `/v1/images/generations`, `/v1/images/edits` | 21909 to 23859 MiB for the three models, measured on 2026-11-14 at `master-1098-b521db4` built with CUDA 13.5, each the peak of the largest request it serves, their weights in RAM (16 to 21 GiB): each runs alone |
+| Image and video | stable-diffusion.cpp (`sd-server`), [image/stable-diffusion-cpp.md](../image/stable-diffusion-cpp.md) | ggml; `/v1/images/generations`, `/v1/images/edits`, and its own jobs for videos | 12093 to 23937 MiB for the 16 image and three video models, measured in 2026-12 at `master-1203-da1c031`, each the highest peak its requests reached, their weights in RAM (2 to 33 GiB): each runs alone but Anima Turbo, HiDream-O1-Image Dev and Z-Image Turbo, which leave room for a speech model |
 
 The clients are OpenCode, OpenWebUI, scripts, and Claude Code's agents through the agents'
 client. Several backends default to port 8080; behind llama-swap each gets its own (below).
@@ -103,15 +104,23 @@ of `capabilities-status-and-updates`).
 | `audiocpp_server`, `task = "asr"` | audio | text | — | — |
 | `audiocpp_server`, `task = "tts"` | text | audio | — | — |
 | `audiocpp_server`, another task or none | nothing declared | | | |
-| `sd-server` | text, image | image | — | — |
+| `sd-server` | text, image; text alone with `image_input = false` | image; video with `output = "video"` | — | — |
 
 - **What a client reads.** llama-swap renders them as `architecture.input_modalities` and
   `output_modalities`, a `capabilities` map derived from them — `vision` for an image in,
   `audio_transcriptions`, `audio_speech`, `image_generation` for text in and an image out,
   `image_to_image`, `function_calling` for `tools` — and `context_length` from `context`. An
-  image model takes reference images (`POST /v1/images/edits`), so it carries `vision` too: a
+  image model that takes reference images (`POST /v1/images/edits`) carries `vision` too: a
   client tells an image model from a chat model by `output_modalities` or `image_generation`,
   never by `vision`.
+- **What an `sd-server` model takes and makes**, which its files do not tell, by two fields of
+  its own in the inventory: `output`, `"image"` when absent or `"video"`, and `image_input`,
+  true when absent, false for a model that takes no reference image nor first frame. Another
+  kind's model that sets one is refused. A video model shows `output_modalities: ["video"]`
+  and `modality: "text+image->video"`; llama-swap has no flag for video among its
+  `capabilities`, which hold `vision` alone for it, so the modalities are what a client reads.
+  An image model with `image_input = false` shows `modality: "text->image"` and
+  `image_generation` alone.
 - **`context`, the window of one request**: `ctx_size`, divided by `parallel` when the slots do
   not share a unified KV cache (`kv-unified`), and at most `kv-unified-per-slot` when set. With no
   `parallel`, llama-server takes four slots and unifies their cache, which leaves each request the
@@ -136,6 +145,9 @@ of `capabilities-status-and-updates`).
 Checked through the gateway on v271 on 2026-11-09, the twelve models unloaded and the 27B
 starting, and on v273 on 2026-11-17, thirteen models and the 27B loaded: each `sd-server` model showed `image` in `output_modalities` and `image_generation`,
 each chat model `vision` and `function_calling` with its window, and no `image_generation`.
+On v277 on 2026-12-07: LTX-2.5 distilled, declared `output = "video"`, and Z-Image Turbo,
+declared `image_input = false`, showed what the entry above says, the three image models that
+take references `text+image->image` with `image_generation`, `image_to_image` and `vision`.
 
 ---
 

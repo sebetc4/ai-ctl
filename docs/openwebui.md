@@ -11,7 +11,7 @@ labels below, in its English and French interfaces, are unchanged.
 What OpenWebUI sends to each server, and how each fits, is in the server's document:
 [whisper-cpp.md §5](audio/whisper-cpp.md#5-openwebui),
 [audio-cpp.md §6](audio/audio-cpp.md#6-openwebui) and
-[stable-diffusion-cpp.md §5](image/stable-diffusion-cpp.md#5-openwebui).
+[stable-diffusion-cpp.md §4](image/stable-diffusion-cpp.md#4-openwebui).
 
 ---
 
@@ -201,11 +201,12 @@ not fit beside the 27B: the first sentence evicts the 27B and waits for Qwen3-TT
 | **Image Compression Width** (Compression de la largeur de l'image) | `1024` |
 | **Image Compression Height** (Compression de la hauteur de l'image) | `1024` |
 
-- The image size is the size the image models make. At 1024×1024, an image or an edit takes
-  from about 20 s to two minutes, depending on the model; at 2048×2048, from a minute to ten,
-  an edit up to 27 ([stable-diffusion-cpp.md §4](image/stable-diffusion-cpp.md#4-models)). Each
-  image model's budget is set for 4096×4096, so a larger size, asked from the command line or by
-  the chat model, passes; it only takes longer.
+- The image size is the size the image models make. At 1024×1024, an image takes from about
+  3 s to two minutes, depending on the model, its load apart; at 2048×2048, an edit from a
+  little over a minute to five, and longer for Fibo 2.0 Dev
+  ([image/models.md](image/models.md)). Each image model's
+  budget covers the largest size it was measured at, up to 4096×4096, so a larger size, asked
+  from the command line or by the chat model, passes; it only takes longer.
 - The compression is the size of the images you attach. The chat model reads an attached image
   with its projector on the CPU ([stack.md §5](stack.md#5-models)): about 25 s for a 1024×1024
   image, about 4 minutes for a 2048×2048 one or a phone's photo. OpenWebUI compresses an image
@@ -240,7 +241,8 @@ document that describes them.
 |---|---|---|
 | Speech to text | `whisper-large-v3-turbo`, `whisper-large-v3` ([whisper-cpp.md §4](audio/whisper-cpp.md#4-models)) | `qwen3-asr-1.7b` does not fit: it reads WAV only, and OpenWebUI sends MP3 or WebM |
 | Text to speech | `qwen3-tts`, `qwen3-tts-q8`, `fish-s2-pro-q8`, `fish-s2-pro-bf16`, `voxtral-4b-tts` ([audio-cpp.md §5](audio/audio-cpp.md#5-models)) | The first four clone the library's voices; Voxtral speaks its own 20, such as `fr_female` and `fr_male` |
-| Image generation and editing | `flux-3-image-klein`, `qwen-image-2.1`, `fibo-2.0-dev` ([stable-diffusion-cpp.md §4](image/stable-diffusion-cpp.md#4-models)) | Each makes and edits images |
+| Image generation | Any of the 16 image models ([image/models.md §1](image/models.md#1-the-models-served)) | The three video models do not fit: OpenWebUI has no video engine |
+| Image editing | `flux-3-image-klein`, `qwen-image-2.1`, `qwen-image-2.1-turbo`, `fibo-2.0-dev`, `minimax-h3-image`, `p-h3-image` | The models that take an image; Fibo 2.0 Dev edits up to 2016×2016 |
 
 To switch voices, type another voice in **TTS Voice**. A voice added to the library is used
 without restarting anything.

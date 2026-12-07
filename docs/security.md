@@ -55,8 +55,10 @@ the user, which can read everything ai-ctl reads.
   ([stack.md §4.4](stack.md#44-native-build-or-official-image)).
 - **The audio and image backends**, `whisper-server`, `sd-server` and `audiocpp_server`, on the
   same address and ports, from ai-ctl's builds only: an inventory cannot run them from an image.
-  Each requires the key by ai-ctl's patch (§7), every route but `/health` answering 401 without
-  it. ai-ctl passes the loopback address and reserves the flags that move it or the routes:
+  `whisper-server` and `audiocpp_server` require the key by ai-ctl's patches (§7), every route
+  but `/health` answering 401 without it; `sd-server` requires it by an option of its own, which
+  ai-ctl gives the key file (§3), every route but `GET /`. ai-ctl passes the loopback address and
+  reserves the flags that move it or the routes:
   `host`, `port`, `inference-path` and `request-path` for `whisper-server`; `listen-ip` and
   `listen-port` for `sd-server`; `host`, `port`, `config` and the UI's flags for
   `audiocpp_server`, whose configuration ai-ctl writes under
@@ -80,9 +82,10 @@ reaches its backends over TCP only and takes any 200 on `/health` for the backen
 would not help: a configured port is as easy to find as the default, by reading the configuration
 or by scanning loopback. The audio and image servers are exposed the same way. Each exits 1 with
 a message on a taken port: `whisper-server` and `sd-server` by ai-ctl's patches (§7),
-`audiocpp_server` by its own code. Each binds only once its model is loaded, which gives a
-squatter the whole load. What protects the backends is who else can run a process on the machine:
-this one has one login account.
+`audiocpp_server` by its own code. `whisper-server` and `audiocpp_server` bind only once their
+model is loaded, which gives a squatter the whole load; `sd-server` binds at once and reads its
+weights at its first request. What protects the backends is who else can run a process on the
+machine: this one has one login account.
 
 ---
 
@@ -94,14 +97,19 @@ The first `ai-ctl up` that starts the gateway creates the key: 32 random bytes i
 `~/.local/state/ai-ctl/api-key` (under `$XDG_STATE_HOME` when that is set), mode 0600, written
 whole or not at all. Later runs keep it. `up` passes it to llama-swap in the variable
 `AI_CTL_API_KEY`. The configuration reads it as `apiKeys: ["${env.AI_CTL_API_KEY}"]` and gives it
-to each backend as `LLAMA_API_KEY`, with `--env LLAMA_API_KEY` for a container. Therefore:
+to each backend as `LLAMA_API_KEY`, with `--env LLAMA_API_KEY` for a container; `sd-server`,
+which reads no key from its environment, gets the file's path by its own `--api-key-file`.
+Therefore:
 
 - no configuration, command line or log holds the key: `gateway config` prints the configuration
   as `up` writes it, and `ps` shows no key;
 - a process's environment, `/proc/<pid>/environ`, is readable by its owner only (mode 0400);
 - llama-swap refuses to start without the variable, so a gateway never runs open by mistake;
 - the gateway and its backends keep the key `up` started them with, whatever happens to the file
-  afterwards.
+  afterwards, but a model of `sd-server`, which reads the file each time it starts: started
+  after the file changed, it holds the new key while the gateway holds the old one, until
+  `ai-ctl down` and `ai-ctl up`
+  ([stable-diffusion-cpp.md §3](image/stable-diffusion-cpp.md#3-the-key)).
 
 To change the key, remove the file, then run `ai-ctl down` and `ai-ctl up`; with the gateway down,
 remove the file before `ai-ctl up`. Clients that read the file get the new key the next time they
@@ -118,7 +126,8 @@ every user.
 
 ### What It Guards
 
-Every request to the gateway or to a backend except the health checks and the static files of §2:
+Every request to the gateway or to a backend except the health checks, `sd-server`'s `GET /` and
+the static files of §2:
 chat and completion requests, the audio and image requests, `/upstream/<model>/…`, `/running`,
 `/logs`, `/api/models/unload`, the pause and resume of every model, the event stream, the Help
 agent's `/api/mcp`, the realtime websockets, the web UI, `/metrics`, `/slots` and `/props`, and
@@ -178,8 +187,11 @@ log stream and use the GPU (finding 1 of the review of 2026-10-15).
   the speech in that voice
   ([audio-cpp.md §3](audio/audio-cpp.md#3-serving)); `whisper-server`'s `POST /load` loads a
   model from a path, says when nothing is there, and ends when the file fails to load
-  ([whisper-cpp.md §2](audio/whisper-cpp.md#2-serving)). OpenWebUI's container holds the key
-  (§6): what runs in it can send these requests.
+  ([whisper-cpp.md §2](audio/whisper-cpp.md#2-serving)); a script sent to `sd-server` as a job,
+  `POST /upstream/<model>/sdcpp/v1/dgl/jobs`, reads the images, sounds, videos, `.npy` tensors
+  and media metadata the user can read, and writes under `output` in the gateway's directory
+  alone ([stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)). OpenWebUI's
+  container holds the key (§6): what runs in it can send these requests.
 
 ---
 
@@ -378,12 +390,16 @@ a user needs it.
   start without `LLAMA_API_KEY`. It answers 401 to every request but its health check that sends
   neither `Authorization: Bearer <key>` nor `X-Api-Key: <key>`, and it no longer sends
   `Access-Control-Allow-Origin: *`, which let any page read its answers.
-- stable-diffusion.cpp's `api-key.patch` does the same for `sd-server`
-  ([stable-diffusion-cpp.md §3](image/stable-diffusion-cpp.md#3-the-key)), whose check replaces the
-  handler that echoed any `Origin` with credentials allowed; its health check is a `GET /health` the
-  patch adds, so that `/v1/models` stays guarded. Its `listen-failure.patch` makes a port it cannot
-  bind end the server with 1 and a message, where it exited 0 without a word, so that llama-swap
-  sees the failure.
+- stable-diffusion.cpp needs no patch for the key: since `master-1196`, `sd-server` requires it
+  by its own `--api-key-file`, answers 403 to a foreign origin and leaves `GET /` alone open
+  ([stable-diffusion-cpp.md §3](image/stable-diffusion-cpp.md#3-the-key)). Its
+  `listen-failure.patch` makes a port it cannot bind end the server with 1 and a message, where
+  it exited 0 without a word, so that llama-swap sees the failure. Its `wait-for-job.patch`
+  lets a submission answer once its job has ended, `?wait=true` on a route the key already
+  guards, so that the gateway sees the model busy for the whole of a video; the held request
+  takes one of the server's threads, and its client's leaving cancels the job. Its
+  `z-image-parts.patch` loads Z-Image's attention weights as their publisher splits them, in
+  three parts where the loader read the first alone.
 - audio.cpp's `api-key.patch` does the same for `audiocpp_server`
   ([audio-cpp.md §4](audio/audio-cpp.md#4-the-key)), at the top of the dispatch both its runtimes
   share, `GET /health` exempt. The server ran a `text/plain` `POST`, which a page sends without a
@@ -509,6 +525,9 @@ and the configuration directory keep the umask's mode: they hold no secret.
 - llama-swap v277's `internal/server/auth.go`, its refusal of Basic credentials across sites,
   read on 2026-11-28, and the probes that day on v273 and v277 (roadmap `release-0-3-1`,
   phase 3).
+- Phase 2 of roadmap `image-video-models`, 2026-12-07: `sd-server`'s own key probed on the build
+  ai-ctl made of `master-1203-da1c031`, and its DGL jobs read in that release's source, then
+  probed.
 - llama-server `b11538`: `tools/server/server-http.cpp` for the public routes, `common/arg.cpp`
   for where the key is read from, `tools/server/server.cpp` for the CORS warning.
 - [release.md](release.md), for ai-ctl's own release: the workflow's run by hand on GitHub on

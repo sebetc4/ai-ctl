@@ -362,6 +362,22 @@ mod tests {
                 "flux-3-image-klein",
                 "qwen-image-2.1",
                 "fibo-2.0-dev",
+                "minimax-h3-image",
+                "qwen-image-2.1-turbo",
+                "krea-2-turbo",
+                "ideogram-4",
+                "z-image-turbo",
+                "ernie-image-turbo",
+                "hidream-o1-image-dev",
+                "p-h3-image",
+                "moss-image-sft",
+                "iris-3b-turbo",
+                "sensenova-u1.5",
+                "z-image-l2p",
+                "anima-turbo",
+                "hyperflow-h3-flash-fl2va",
+                "ltx-2.5-distilled",
+                "lingbot-video-dense",
             ]
         );
         let backends: Vec<&str> = inventory.backends().iter().map(|b| b.id.as_str()).collect();

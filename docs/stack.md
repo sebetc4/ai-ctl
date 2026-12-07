@@ -210,8 +210,14 @@ accuracy at the same size): sizes measured before that date should be checked ag
   text-to-speech, image generation; failing that, from the engine project's own conversions
   (`ggerganov/whisper.cpp`, `audio-cpp/audio.cpp-gguf`, `leejet/…`). A repackaging by a third
   party, such as Comfy-Org, is admitted only for a file the publisher does not offer in a format
-  the engine reads, named file by file; none is admitted today. An LLM used as an image model's
-  text encoder comes as a GGUF from its publisher or from Unsloth (user's decision, 2026-10-20).
+  the engine reads, named file by file: today Comfy-Org's MiniMax-H3 video VAE,
+  `vae/minimax_h3_video_vae_fp16.safetensors`, which HyperFlow H3 Flash loads (user's word,
+  2026-12-05). A file converted here by the engine's own converter from the publisher's file,
+  such as stable-diffusion.cpp's `sd-cli -M convert`, counts as the publisher's (user's word,
+  2026-12-05); six image and video files are so converted
+  ([image/models.md §3](image/models.md#3-downloads)). An LLM used as an image
+  model's text encoder comes as a GGUF from its publisher or from Unsloth (user's decision,
+  2026-10-20).
   Set aside: no third party at all, which seemed to rule out Qwen-Image 2.1 until
   stable-diffusion.cpp was found to load Qwen's own diffusers VAE (probed 2026-10-20 at
   `master-975-95b3090`); Comfy-Org as a general source. A publisher's format the engine does not

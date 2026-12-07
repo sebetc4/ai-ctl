@@ -348,32 +348,41 @@ model = "Fish-Audio-S2-Pro-GGUF/fish-audio-s2-pro-bf16.gguf"
 
 
 # ---------------------------------------------------------------------
-#  Image generation, under stable-diffusion.cpp
-#  (docs/image/stable-diffusion-cpp.md §4, which gives each file's
-#  download: a model's files come from several repositories, so no
-#  `repo` is set). sd-server loads the weights before it reports ready.
-#  Each model keeps its weights in RAM, 16 to 21 GiB, and the GPU takes
-#  them at each step for 1 to 4 % more time: the VAE then has the GPU to
-#  itself and decodes an image whole up to 2048x2048, in tiles above.
-#  Each budget is the peak of a 4096x4096 image, the largest size
-#  sd-server makes, or of an edit when higher, so that a request of any
-#  size passes. Measured on 2026-11-14 through the gateway, every other
-#  model unloaded (stable-diffusion.cpp master-1098-b521db4, CUDA 13.5).
+#  Image and video generation, under stable-diffusion.cpp
+#  (docs/image/models.md, which gives each file's
+#  download and what each model asks of a prompt: a model's files come
+#  from several repositories, so no `repo` is set). Sixteen image models
+#  and three video models, served for their use to choose among them;
+#  each is loaded when a request names it, and runs alone or nearly.
+#  sd-server answers ready before it reads a weight: a model's first
+#  request carries its load, 3 to 35 s. Most keep their weights in RAM,
+#  up to 33 GiB, and the GPU takes them at each step; `max-ram` bounds
+#  what two video models hold there.
+#  Each sampling is its publisher's, read in its code or its card. Each
+#  budget is the highest peak the model's requests reached: the largest
+#  image sd-server makes, 4096x4096, or the largest the model fits, an
+#  edit when higher, the longest and the largest clips. Measured on
+#  2026-12-06 and 2026-12-07, every other model unloaded
+#  (stable-diffusion.cpp master-1203-da1c031, CUDA 13.5).
+#  `image_input = false` tells a model that takes no reference image;
+#  `output = "video"`, one that makes clips, asked by
+#  POST /upstream/<model>/sdcpp/v1/vid_gen?wait=true.
 # ---------------------------------------------------------------------
 
 # The fast one, and the one that follows a layout: about 10 s an image
-# at 1024x1024, 53 s at 2048x2048, 72 s an edit at 2048x2048.
+# at 1024x1024, 51 s at 2048x2048. Its publisher has every prompt
+# rewritten into a full caption first.
 [[models]]
 id = "flux-3-image-klein"
 backend = "sd-native"
 dir = "image/flux-3-image-klein"
-vram_mib = 21909
+vram_mib = 22745
 ttl = 1800
 
 [models.files]
 diffusion-model = "model.safetensors"
 vae = "ae.safetensors"
-llm = "Qwen3VL-4B-Instruct-Q8_0.gguf"
+llm = "Qwen3VL-4B-Instruct-F16.gguf"
 
 [models.flags]
 offload-to-cpu = true
@@ -381,15 +390,14 @@ cfg-scale = 1.0
 sampling-method = "euler"
 steps = 16
 
-# Another style, legible text: about 30 s an image at 1024x1024, 3
-# minutes at 2048x2048, 8 an edit at 2048x2048. An edit tries to keep the
-# reference's prefix cache in VRAM and fills the GPU before releasing it:
-# its budget is that peak.
+# Another style, legible text: 35 to 48 s an image at 1024x1024, 40
+# steps without guidance, as its publisher runs it. An edit tries to
+# keep the reference's prefix cache in VRAM: its budget is that peak.
 [[models]]
 id = "qwen-image-2.1"
 backend = "sd-native"
 dir = "image/qwen-image-2.1"
-vram_mib = 23771
+vram_mib = 23273
 ttl = 1800
 
 [models.files]
@@ -400,17 +408,19 @@ llm_vision = "mmproj-Qwen3VL-8B-Instruct-F16.gguf"
 
 [models.flags]
 offload-to-cpu = true
-cfg-scale = 6.0
+cfg-scale = 1.0
 sampling-method = "euler"
+steps = 40
 
 # The finest rendering at 50 steps: about two minutes an image at
-# 1024x1024, 10 at 2048x2048, 27 an edit at 2048x2048. The negative
-# prompt is Bria's for text-to-image, a JSON caption.
+# 1024x1024, 10 at 2048x2048. An edit stays under 2048x2048, which the
+# server refuses. The negative prompt is Bria's for text-to-image, a
+# JSON caption.
 [[models]]
 id = "fibo-2.0-dev"
 backend = "sd-native"
 dir = "image/fibo-2.0-dev"
-vram_mib = 23859
+vram_mib = 23499
 ttl = 1800
 
 [models.files]
@@ -425,3 +435,377 @@ cfg-scale = 5.0
 sampling-method = "euler"
 steps = 50
 negative-prompt = '{"short_description":"","objects":[{"description":"the main subject","texture":"smooth, featureless, plastic-like, airbrushed, no fine surface detail","appearance_details":"soft blurred edges, simplified shapes, no fine detail","skin_tone_and_texture":"waxy airbrushed skin, poreless, plastic smooth"}],"background_setting":"a plain seamless studio backdrop, perfectly smooth gradient, blurred and featureless, no visible texture","lighting":{},"aesthetics":{"artifacts":["oversaturated colours","neon colour cast","overexposed highlights","lens flare","slight blur","motion blur","haze"]},"photographic_characteristics":{"depth_of_field":"shallow, heavy bokeh obscuring most of the frame","focus":"soft, slightly out of focus, lacking fine texture"},"style_medium":"","context":"","artistic_style":""}'
+
+# MiniMax's image model, made for 4096x4096: 6 steps, about 5 s an image
+# at 1024x1024, 19 s at 2048x2048, 99 s at 4096x4096; 32 GiB of RAM.
+[[models]]
+id = "minimax-h3-image"
+backend = "sd-native"
+dir = "image/minimax-h3-image"
+vram_mib = 22821
+ttl = 1800
+
+[models.files]
+diffusion-model = "minimax_h3_image_pruned-Q4_K_M.gguf"
+vae = "vae/diffusion_pytorch_model.safetensors"
+llm = "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
+
+[models.flags]
+offload-to-cpu = true
+diffusion-fa = true
+cfg-scale = 1.0
+steps = 6
+sampling-method = "euler"
+sigmas = "minimax-h3-image"
+rng = "cpu"
+
+# Qwen-Image 2.1 in 8 steps: about 9 s an image at 1024x1024, 47 s at
+# 2048x2048.
+[[models]]
+id = "qwen-image-2.1-turbo"
+backend = "sd-native"
+dir = "image/qwen-image-2.1-turbo"
+vram_mib = 23495
+ttl = 1800
+
+[models.files]
+diffusion-model = "qwen-image-2.1-turbo-Q8_0.gguf"
+vae = "vae/diffusion_pytorch_model.safetensors"
+llm = "Qwen3VL-8B-Instruct-Q8_0.gguf"
+llm_vision = "mmproj-Qwen3VL-8B-Instruct-F16.gguf"
+
+[models.flags]
+offload-to-cpu = true
+cfg-scale = 1.0
+steps = 8
+sampling-method = "euler"
+sigmas = "qwen-image-2.1-turbo"
+
+# Krea 2 in 8 steps, for its aesthetics: about 12 s an image at
+# 1024x1024, 64 s at 2048x2048, its largest size: a larger one ends its
+# server. The simple scheduler gives its publisher's uniform grid.
+[[models]]
+id = "krea-2-turbo"
+backend = "sd-native"
+dir = "image/krea-2-turbo"
+image_input = false
+vram_mib = 23937
+ttl = 1800
+
+[models.files]
+diffusion-model = "krea-2-turbo-Q8_0.gguf"
+vae = "vae/diffusion_pytorch_model.safetensors"
+llm = "Qwen3VL-4B-Instruct-F16.gguf"
+
+[models.flags]
+offload-to-cpu = true
+cfg-scale = 1.0
+steps = 8
+sampling-method = "euler"
+scheduler = "simple"
+
+# Typography and design. Its prompt is a JSON caption written after its
+# publisher's instructions: a plain one paints a refusal. 76 to 93 s an
+# image at 1024x1024 on its publisher's preset, 48 steps, the guidance
+# from 7 to 3 on the last three.
+[[models]]
+id = "ideogram-4"
+backend = "sd-native"
+dir = "image/ideogram-4"
+image_input = false
+vram_mib = 23119
+ttl = 1800
+
+[models.files]
+diffusion-model = "transformer/diffusion_pytorch_model.safetensors"
+uncond-diffusion-model = "unconditional_transformer/diffusion_pytorch_model.safetensors"
+vae = "vae/diffusion_pytorch_model.safetensors"
+llm = "Qwen3VL-8B-Instruct-Q8_0.gguf"
+
+[models.flags]
+offload-to-cpu = true
+cfg-scale = 7.0
+steps = 48
+sampling-method = "euler"
+extra-sample-args = "mu=0.0,std=1.5,guidance_schedule=7x45+3x3"
+
+# Photorealism, English and Chinese text, in 8 steps: about 7 s an image
+# at 1024x1024, 38 s at 2048x2048.
+[[models]]
+id = "z-image-turbo"
+backend = "sd-native"
+dir = "image/z-image-turbo"
+image_input = false
+vram_mib = 19031
+ttl = 1800
+
+[models.files]
+diffusion-model = "z-image-turbo-Q8_0.gguf"
+vae = "ae.safetensors"
+llm = "Qwen3-4B-Q8_0.gguf"
+
+[models.flags]
+offload-to-cpu = true
+cfg-scale = 1.0
+steps = 8
+sampling-method = "euler"
+scheduler = "simple"
+
+# Posters, comics and text-heavy images, in 8 steps: about 10 s an image
+# at 1024x1024, 53 s at 2048x2048.
+[[models]]
+id = "ernie-image-turbo"
+backend = "sd-native"
+dir = "image/ernie-image-turbo"
+image_input = false
+vram_mib = 23519
+ttl = 1800
+
+[models.files]
+diffusion-model = "ernie-image-turbo-BF16.gguf"
+vae = "vae/diffusion_pytorch_model.safetensors"
+llm = "Ministral-3-3B-Instruct-2512-Q8_0.gguf"
+
+[models.flags]
+offload-to-cpu = true
+cfg-scale = 1.0
+steps = 8
+sampling-method = "euler"
+scheduler = "simple"
+
+# One transformer over pixels and text, no VAE: 28 steps, about 21 s an
+# image at 1024x1024, 94 s at 2048x2048, the size its publisher runs it
+# at. Its weights stay on the GPU. The sigmas are its publisher's grid.
+# No image input: on this engine its edit ignores the reference.
+[[models]]
+id = "hidream-o1-image-dev"
+backend = "sd-native"
+dir = "image/hidream-o1-image-dev"
+image_input = false
+vram_mib = 13821
+ttl = 1800
+
+[models.files]
+model = "hidream-o1-image-dev-Q8_0.gguf"
+
+[models.flags]
+cfg-scale = 1.0
+sampling-method = "lcm"
+sigmas = "0.999,0.987,0.974,0.96,0.945,0.929,0.913,0.895,0.877,0.857,0.836,0.814,0.79,0.764,0.737,0.707,0.675,0.64,0.602,0.56,0.515,0.464,0.409,0.347,0.278,0.199,0.11,0.008,0"
+eta = 7.5
+extra-sample-args = "noise_scale_start=7.5,noise_scale_end=7.5,noise_clip_std=2.5"
+
+# MiniMax-H3-Image distilled by Pruna, 8 steps: about 6 s an image at
+# 1024x1024, 19 s at 2048x2048, 42 s at 2912x2912, its publisher's size;
+# 31 GiB of RAM.
+[[models]]
+id = "p-h3-image"
+backend = "sd-native"
+dir = "image/p-h3-image"
+vram_mib = 23565
+ttl = 1800
+
+[models.files]
+diffusion-model = "diffusion_models/p-h3-image_int8_convrot.safetensors"
+llm = "text_encoders/p-h3-image_text_encoder_int8_convrot.safetensors"
+vae = "vae/p-h3-image_vae_bf16.safetensors"
+
+[models.flags]
+offload-to-cpu = true
+cfg-scale = 1.0
+steps = 8
+sampling-method = "euler"
+sigmas = "p-h3-image"
+rng = "cpu"
+
+# Text and objects placed by a JSON layout, by tags or by a plain
+# prompt; 50 steps: about 87 s an image at 1024x1024, 8 minutes at
+# 2048x2048.
+[[models]]
+id = "moss-image-sft"
+backend = "sd-native"
+dir = "image/moss-image-sft"
+image_input = false
+vram_mib = 21815
+ttl = 1800
+
+[models.files]
+diffusion-model = "transformer/diffusion_pytorch_model.safetensors.index.json"
+vae = "vae/diffusion_pytorch_model.safetensors"
+llm = "Qwen3.5-9B-Q4_K_M.gguf"
+tokenizer = "tokenizer/tokenizer.json"
+
+[models.flags]
+offload-to-cpu = true
+cfg-scale = 3.0
+steps = 50
+sampling-method = "euler"
+
+# The fastest: 4 steps over pixels, no VAE, about 3 s an image at
+# 1024x1024. Distilled at seven sizes of about one megapixel; a prompt
+# is cut at 300 tokens. 3072x3072 at most: a larger size ends its
+# server. The sigmas are its publisher's schedule.
+[[models]]
+id = "iris-3b-turbo"
+backend = "sd-native"
+dir = "image/iris-3b"
+image_input = false
+vram_mib = 23089
+ttl = 1800
+
+[models.files]
+diffusion-model = "turbo/model.safetensors"
+llm = "Qwen3VL-4B-Instruct-Q8_0.gguf"
+
+[models.flags]
+cfg-scale = 1.0
+sampling-method = "euler"
+sigmas = "1.0,0.938,0.833,0.625,0.0"
+
+# One model over pixels and text, no VAE, for infographics and text; 50
+# steps: about 26 s an image at 1024x1024, two minutes at 2048x2048. Its
+# weights stay on the GPU. Its convolutions stay in BF16, which CUDA's
+# direct convolution aborts on: off for the diffusion model.
+[[models]]
+id = "sensenova-u1.5"
+backend = "sd-native"
+dir = "image/sensenova-u1.5"
+image_input = false
+vram_mib = 21269
+ttl = 1800
+
+[models.files]
+model = "sensenova-u1.5-Q8_0.gguf"
+
+[models.flags]
+cfg-scale = 4.0
+flow-shift = 3.0
+steps = 50
+sampling-method = "euler"
+rng = "cuda"
+conv-direct = "auto,diffusion=off"
+
+# Z-Image Turbo taken to pixels, no VAE; 30 steps: about a minute an
+# image at 1024x1024, five and a half at 2048x2048, its largest size: a
+# larger one ends its server.
+[[models]]
+id = "z-image-l2p"
+backend = "sd-native"
+dir = "image/z-image-l2p"
+image_input = false
+vram_mib = 23891
+ttl = 1800
+
+[models.files]
+diffusion-model = "z-image-l2p-BF16.gguf"
+llm = "Qwen3-4B-Q8_0.gguf"
+
+[models.flags]
+cfg-scale = 2.0
+steps = 30
+sampling-method = "euler"
+scheduler = "simple"
+
+# Anime and illustration, by tags, by sentences or both; 8 steps: about
+# 4 s an image at 1024x1024, 21 s at 2048x2048. The lightest: whisper
+# large-v3-turbo runs beside it.
+[[models]]
+id = "anima-turbo"
+backend = "sd-native"
+dir = "image/anima"
+image_input = false
+vram_mib = 12093
+ttl = 1800
+
+[models.files]
+diffusion-model = "split_files/diffusion_models/anima-turbo-v1.2b.safetensors"
+llm = "split_files/text_encoders/qwen_3_06b_base.safetensors"
+vae = "split_files/vae/qwen_image_vae.safetensors"
+
+[models.flags]
+offload-to-cpu = true
+cfg-scale = 1.0
+steps = 8
+sampling-method = "euler"
+scheduler = "simple"
+
+# The video model for every use: MiniMax-H3 distilled to 6 steps, from
+# text or from a first frame. 124 frames at 832x480, 5 s of video at 24
+# frames a second, in 74 s; 15 s of video in 6 minutes; 1280x736 in 4
+# minutes, its largest size: 1920x1088 ends its server. Silent: no audio
+# VAE is loaded.
+[[models]]
+id = "hyperflow-h3-flash-fl2va"
+backend = "sd-native"
+dir = "video/hyperflow-h3-flash"
+output = "video"
+vram_mib = 23799
+ttl = 1800
+
+[models.files]
+diffusion-model = "fl2va_gguf/minimax_h3_fl2va_hyperflow_flash_14b-Q8_0.gguf"
+vae = "vae/minimax_h3_video_vae_fp16.safetensors"
+llm = "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
+
+[models.flags]
+offload-to-cpu = true
+max-ram = 28
+cfg-scale = 1.0
+sampling-method = "euler"
+sigmas = "hyperflow-h3-flash-6"
+rng = "cpu"
+fps = 24
+
+# The fastest video model, for particles and creative effects: 8 steps,
+# 121 frames at 832x480 in 25 s from text, 86 s from a still; 1280x736
+# at most. On this engine it often loses the prompt on a clip of 5 s
+# (stable-diffusion.cpp's issue #2220). The sigmas are its publisher's
+# schedule.
+[[models]]
+id = "ltx-2.5-distilled"
+backend = "sd-native"
+dir = "video/ltx-2.5"
+output = "video"
+vram_mib = 23513
+ttl = 1800
+
+[models.files]
+diffusion-model = "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors"
+llm = "text_encoders/gemma4-12b-with-proj-ltx-2.5-Q8_0.gguf"
+vae = "vae/ltx-2.5-video-vae-conv-bf16.safetensors"
+
+[models.flags]
+offload-to-cpu = true
+max-ram = 28
+cfg-scale = 1.0
+sampling-method = "euler"
+sigmas = "1.0,0.99375,0.9875,0.98125,0.975,0.909375,0.725,0.421875,0.0"
+fps = 24
+
+# On trial. 40 steps with guidance: 13 minutes for 121 frames at
+# 832x480; 1280x720 at most. Its prompt is its publisher's structured
+# JSON caption, and a still is given twice, as the first frame and to
+# the text encoder. The negative prompt is the publisher's universal
+# one, without which a clip breaks into colour blots.
+[[models]]
+id = "lingbot-video-dense"
+backend = "sd-native"
+dir = "video/lingbot-video-dense"
+output = "video"
+vram_mib = 21253
+ttl = 1800
+
+[models.files]
+diffusion-model = "transformer/diffusion_pytorch_model.safetensors"
+vae = "vae/diffusion_pytorch_model.safetensors"
+llm = "Qwen3VL-4B-Instruct-Q8_0.gguf"
+llm_vision = "mmproj-Qwen3VL-4B-Instruct-F16.gguf"
+
+[models.flags]
+offload-to-cpu = true
+cfg-scale = 3.0
+steps = 40
+flow-shift = 3.0
+sampling-method = "euler"
+fps = 24
+negative-prompt = '{"universal_negative":{"visual_quality":["low quality","worst quality","blurry","pixelated","jpeg artifacts","low resolution","unstable color","color flicker","underexposed","overexposed","invisible subject","subject hidden in darkness"],"artistic_style":["painting","illustration","drawing","cartoon","3d render","cgi","sketch","digital art"],"composition_and_content":["text","watermark","signature","logo","subtitles","pillarboxed","side bars","portrait image in landscape frame"],"temporal_and_motion_stability":["flickering","jittery","motion blur","temporal inconsistency","warping","morphing","incoherent motion","unnatural movement","static object with sudden jump","frame-to-frame inconsistency"],"material_and_structure":["plastic-like glass","unrealistic texture","deformed bottle","liquid freezing improperly","distorted reflections"]}}'

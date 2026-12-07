@@ -22,8 +22,9 @@ security pass over them.
 **Speech and images done.** The audio-image-backends roadmap, completed
 on 2026-10-30, added three servers built natively and served by the gateway behind its key:
 whisper.cpp and audio.cpp for speech-to-text and text-to-speech, voice cloning included, and
-stable-diffusion.cpp to make and edit images. The shipped inventory serves 13 models on four
-backends, used from OpenWebUI.
+stable-diffusion.cpp to make and edit images. The image-video-models roadmap brought the image
+models to 16 and added three that make videos. The shipped inventory serves 29 models on four
+backends, used from OpenWebUI and the agents' client.
 
 ## Build
 
