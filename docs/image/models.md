@@ -29,10 +29,11 @@ The image models, by the user's mean rank on four of phase 1's prompts at 1024×
 2026-12-06, 1 the best of 16. The time is the median of five prompts at 1024×1024, the RAM the
 server's resident peak, both from phase 1 at `master-1203-da1c031`; FLUX.3 Image Klein, ERNIE-Image
 Turbo and Krea 2 Turbo have since moved to a higher precision (Decisions), their RAM that of
-2026-12-07, their time not taken again; HiDream-O1-Image Dev's time is that of its publisher's
+2026-12-07, ERNIE-Image Turbo's on the tensors of the encoder it has served since 2026-12-09,
+their time not taken again; HiDream-O1-Image Dev's time is that of its publisher's
 grid, one prompt warm through the gateway on 2026-12-07, its 21.2 s in phase 1 having been
 measured on another. A rank marked * was given before the entry's grid or encoder was brought to
-its publisher's on 2026-12-07:
+its publisher's, on 2026-12-07, ERNIE-Image Turbo's encoder on 2026-12-09:
 
 | Model, `id` | Takes | Steps, guidance | One image | VRAM budget | RAM | Rank |
 |---|---|---|---|---|---|---|
@@ -41,7 +42,7 @@ its publisher's on 2026-12-07:
 | Qwen-Image 2.1 Turbo, `qwen-image-2.1-turbo` | text, images | 8, none | 8.6 s | 23495 MiB | 16.7 GiB | 5.25 * |
 | SenseNova U1.5, `sensenova-u1.5` | text | 50, 4.0 | 25.8 s | 21269 MiB | 2.4 GiB | 5.5 |
 | FLUX.3 Image Klein, `flux-3-image-klein` | text, images | 16, none | 9.7 s | 22745 MiB | 19.6 GiB | 6.0 |
-| ERNIE-Image Turbo, `ernie-image-turbo` | text | 8, none | 9.6 s | 23519 MiB | 20.1 GiB | 6.5 * |
+| ERNIE-Image Turbo, `ernie-image-turbo` | text | 8, none | 9.6 s | 23519 MiB | 23.1 GiB | 6.5 * |
 | Iris-3B Turbo, `iris-3b-turbo` | text | 4, none | 2.6 s | 23089 MiB | 2.0 GiB | 7.25 |
 | MiniMax-H3-Image, `minimax-h3-image` | text, images | 6, none | 5.2 s | 22821 MiB | 32.1 GiB | 8.33 |
 | Krea 2 Turbo, `krea-2-turbo` | text | 8, none | 11.9 s | 23937 MiB | 21.9 GiB | 8.75 |
@@ -78,7 +79,8 @@ Each model answered through ai-ctl's gateway on 2026-12-07, on the `sd-server` a
 phase 1's second prompt at 1024×1024, seed 42; for the models that take an image, the edit on a
 fox at 2048×2048 of [first-three-models.md §2](first-three-models.md#2-measures); a 5 s clip at
 832×480. The images of Fibo 2.0 Dev, Qwen-Image 2.1 and HiDream-O1-Image Dev were taken again
-that evening, and those of Qwen-Image 2.1 Turbo and Ideogram 4 on 2026-12-09, the same way: the
+that evening, and those of Qwen-Image 2.1 Turbo, Ideogram 4 and ERNIE-Image Turbo, on its new
+encoder, on 2026-12-09, the same way: the
 first ones, made one after the other at 15:14 to 15:22 UTC on 2026-12-07, took twice phase 1's
 time. MiniMax-H3-Image's time, marked *, is phase 1's load and sampling on the same build, its
 own not taken again: as shipped, the model holds 32 GiB of RAM, more than the machine left beside
@@ -94,7 +96,7 @@ the desktop on 2026-12-09.
 | `krea-2-turbo` | 19.4 s | 14813 MiB | 21.7 GiB | — |
 | `ideogram-4` | 77.6 s | 19105 MiB | 26.1 GiB | — |
 | `z-image-turbo` | 11.3 s | 7381 MiB | 11.4 GiB | — |
-| `ernie-image-turbo` | 21.1 s | 16903 MiB | 19.7 GiB | — |
+| `ernie-image-turbo` | 23.3 s | 16909 MiB | 22.7 GiB | — |
 | `hidream-o1-image-dev` | 10.3 s | 9261 MiB | 2.5 GiB | — |
 | `p-h3-image` | 19.3 s | 21431 MiB | 30.7 GiB | 72.1 s, 23565 MiB |
 | `moss-image-sft` | 92.4 s | 10859 MiB | 15.3 GiB | — |
@@ -151,9 +153,7 @@ checked, at the commits of the table that ends the section:
   beautiful but too sharp to look natural (2026-12-07).
 - **What the entries leave as sd.cpp runs it.** FLUX.3 Image Klein's flow shift stays at 6.93, the
   weights' config, diffusers', ComfyUI's and sd.cpp's, where BFL's own code moved to 16.0 on
-  2026-10-17. ERNIE-Image Turbo's text encoder is Ministral-3-3B-Instruct-2512, where Baidu's is
-  the Base model, which sd.cpp does not load as Baidu publishes it, its tensors named
-  `language_model.model.…`. LTX-2.5 runs one stage of Euler, where Lightricks samples with
+  2026-10-17. LTX-2.5 runs one stage of Euler, where Lightricks samples with
   ancestral Euler in two stages, the second at twice the size through its latent upscaler;
   neither, tried on 2026-12-07, brought the prompt back.
 
@@ -184,7 +184,8 @@ diffusers is `huggingface/diffusers` on GitHub, read at its head of 2026-12-07.
 ## 3. Downloads
 
 The 16 models added to the gateway's three, at the commits read on
-2026-12-05, then the hard links and the six conversions. `SDCLI` is the `sd-cli` of
+2026-12-05, ERNIE-Image Turbo's text encoder at the one read on 2026-12-09, then the hard links
+and the six conversions. `SDCLI` is the `sd-cli` of
 stable-diffusion.cpp `master-1203-da1c031`, built from its sources: ai-ctl installs
 `sd-server` alone. LTX-2.5's repository is gated, as FLUX.3 Image Klein's is.
 
@@ -237,10 +238,12 @@ hf download unsloth/ERNIE-Image-Turbo-GGUF \
   ernie-image-turbo-BF16.gguf \
   --revision a38270280633a5d318a9f51c18ef95eefb07c423 \
   --local-dir "$MODELS_DIR/image/ernie-image-turbo"
-hf download unsloth/Ministral-3-3B-Instruct-2512-GGUF \
-  Ministral-3-3B-Instruct-2512-Q8_0.gguf \
-  --revision 7564922f37fa5bbb62b87f09a55c12f1f91d7a6a \
-  --local-dir "$MODELS_DIR/image/ernie-image-turbo"
+hf download Aratako/Ministral-3-3B-Base-2512-TextOnly \
+  model-00001-of-00002.safetensors \
+  model-00002-of-00002.safetensors \
+  model.safetensors.index.json \
+  --revision 1b0907cf4deabde0ca752883d900a2bd4903db8c \
+  --local-dir "$MODELS_DIR/image/ernie-image-turbo/Ministral-3-3B-Base-2512"
 hf download HiDream-ai/HiDream-O1-Image-Dev \
   chat_template.json \
   config.json \
@@ -380,10 +383,20 @@ done
 Every file was checked as [stack.md §5](../stack.md#where-models-come-from) says, on 2026-12-06:
 each LFS file's SHA-256 equal to the Hub's at the commit above, each small file's git blob SHA-1
 to its `oid`, 86 files and 369.8 GB with MiniMax-H3 FL2VA's, which is not served; `Qwen3-4B-Q8_0.gguf`
-the same way on 2026-12-07, with `ernie-image-turbo-BF16.gguf` and `Qwen3VL-4B-Instruct-F16.gguf`.
+the same way on 2026-12-07, with `ernie-image-turbo-BF16.gguf` and `Qwen3VL-4B-Instruct-F16.gguf`,
+and ERNIE-Image Turbo's three files of its text encoder on 2026-12-09.
 No chat template to compare: sd.cpp reads none from a text
-encoder's GGUF. The six conversions took 12 to 33 s each. HyperFlow H3 Flash's VAE is
-Comfy-Org's, the one third party's file admitted ([stack.md §5](../stack.md#where-models-come-from)).
+encoder's GGUF. The six conversions took 12 to 33 s each.
+
+Two files are a third party's, as [stack.md §5](../stack.md#where-models-come-from) admits them.
+HyperFlow H3 Flash's VAE is Comfy-Org's. ERNIE-Image Turbo's text encoder is
+`Aratako/Ministral-3-3B-Base-2512-TextOnly`: Baidu's encoder, in `text_encoder/` of its
+repository, is Mistral's Ministral-3-3B-Base-2512 unchanged, vision tower included, its tensors
+named `language_model.model.…`, which sd.cpp does not load; Aratako's two shards hold its
+language model alone under the names sd.cpp reads, `model.…`. Each of their 236 tensors was found
+equal to Baidu's, by its type, its shape and the SHA-256 of its bytes, against
+`text_encoder/model.safetensors` at `bc68c81e`, on 2026-12-09. The entry names the shards'
+`model.safetensors.index.json`, which sd.cpp reads.
 
 ## 4. The First Three
 
@@ -392,6 +405,28 @@ download and the measures that set their sampling, sizes and budgets are in
 [first-three-models.md](first-three-models.md).
 
 ## Decisions
+
+### 2026-12-09 — ERNIE-Image Turbo is served on Baidu's text encoder, as Aratako repackages it
+
+Decided by the user on 2026-12-09, in phase 2 of the roadmap `image-video-models`: ERNIE-Image
+Turbo reads the text encoder its publisher ships, Mistral's Ministral-3-3B-Base-2512, in place of
+Unsloth's GGUF of the Instruct model. How the file reaches a machine was the session's call the
+same day, told to the user in the phase's report: Aratako's text-only repackaging, each tensor
+checked equal to Baidu's. It shapes §1's RAM, §3's download and the third party's file §3 and
+[stack.md §5](../stack.md#where-models-come-from) admit.
+
+- Set aside: Unsloth's `Ministral-3-3B-Instruct-2512-Q8_0.gguf`, which the entry served until
+  then, its image missing the laptop the prompt asked for. A script of ai-ctl writing Baidu's file
+  again under the names sd.cpp reads, run on each machine: code and tests to carry for one file.
+  A patch to sd.cpp's loader for the names `language_model.model.…`: a rebuild and a patch to
+  carry at each release.
+- Facts: on 2026-12-07, ERNIE-Image Turbo in BF16 on phase 1's second prompt at 1024×1024, seed
+  42: on the Instruct GGUF 21.1 s, 16903 MiB and 19.7 GiB, no laptop; on Baidu's encoder written
+  again under sd.cpp's names 23.1 s, 16909 MiB and 22.7 GiB, the laptop there; at 4096×4096 the
+  latter held 23.1 GiB of RAM, against 20.1. On 2026-12-09 Aratako's 236 tensors were found equal
+  to Baidu's, and the same request on them gave an image equal pixel for pixel to the rewritten
+  file's, in 23.3 s at the same peaks.
+- Revisit: when sd.cpp loads Baidu's file as published, which takes the third party out.
 
 ### 2026-12-07 — The measures end at 2048×2048, and three entries alone move to a higher precision
 

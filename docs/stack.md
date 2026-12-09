@@ -212,7 +212,8 @@ accuracy at the same size): sizes measured before that date should be checked ag
   party, such as Comfy-Org, is admitted only for a file the publisher does not offer in a format
   the engine reads, named file by file: today Comfy-Org's MiniMax-H3 video VAE,
   `vae/minimax_h3_video_vae_fp16.safetensors`, which HyperFlow H3 Flash loads (user's word,
-  2026-12-05). A file converted here by the engine's own converter from the publisher's file,
+  2026-12-05), and `Aratako/Ministral-3-3B-Base-2512-TextOnly`, ERNIE-Image Turbo's text
+  encoder, its tensors checked equal to Baidu's ([image/models.md §3](image/models.md#3-downloads)). A file converted here by the engine's own converter from the publisher's file,
   such as stable-diffusion.cpp's `sd-cli -M convert`, counts as the publisher's (user's word,
   2026-12-05); six image and video files are so converted
   ([image/models.md §3](image/models.md#3-downloads)). An LLM used as an image

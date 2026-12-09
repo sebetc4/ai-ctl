@@ -565,7 +565,7 @@ ttl = 1800
 [models.files]
 diffusion-model = "ernie-image-turbo-BF16.gguf"
 vae = "vae/diffusion_pytorch_model.safetensors"
-llm = "Ministral-3-3B-Instruct-2512-Q8_0.gguf"
+llm = "Ministral-3-3B-Base-2512/model.safetensors.index.json"
 
 [models.flags]
 offload-to-cpu = true

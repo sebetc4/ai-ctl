@@ -554,7 +554,7 @@ models:
       --eager-load
       --api-key-file /home/user/.local/state/ai-ctl/api-key
       --diffusion-model /ai/models/image/ernie-image-turbo/ernie-image-turbo-BF16.gguf
-      --llm /ai/models/image/ernie-image-turbo/Ministral-3-3B-Instruct-2512-Q8_0.gguf
+      --llm /ai/models/image/ernie-image-turbo/Ministral-3-3B-Base-2512/model.safetensors.index.json
       --vae /ai/models/image/ernie-image-turbo/vae/diffusion_pytorch_model.safetensors
       --cfg-scale 1
       --offload-to-cpu
