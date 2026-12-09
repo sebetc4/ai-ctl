@@ -14,7 +14,7 @@
 #  `true` passes a flag alone.
 # =====================================================================
 
-version = 1
+version = 2
 
 # Model directories below are relative to this one. One directory per
 # model, grouped by use (llm/, stt/, tts/, image/, video/), so every backend

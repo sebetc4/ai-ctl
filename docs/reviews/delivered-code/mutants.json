@@ -61,42 +61,12 @@
       "finding": 52
     },
     {
-      "id": "M7",
-      "kind": "a sort removed",
-      "file": "src/infrastructure/git.rs",
-      "text": "    parents.sort_by_key(|parent| parent.split('/').filter(|part| !part.is_empty()).count());\n",
-      "replacement": "",
-      "test": "infrastructure::git::tests::named_submodules_are_checked_out_at_any_depth_in_any_order",
-      "review": "2026-11-04-audio-image-backends",
-      "finding": 35
-    },
-    {
-      "id": "M8",
-      "kind": "the longest match taken as the first",
-      "file": "src/infrastructure/git.rs",
-      "text": "        .max_by_key(|parent| parent.len())",
-      "replacement": "        .next()",
-      "test": "infrastructure::git::tests::named_submodules_are_checked_out_at_any_depth_in_any_order",
-      "review": "2026-11-04-audio-image-backends",
-      "finding": 35
-    },
-    {
-      "id": "M9",
-      "kind": "a prefix check loosened",
-      "file": "src/infrastructure/git.rs",
-      "text": ".is_some_and(|rest| rest.starts_with('/'))",
-      "replacement": ".is_some_and(|rest| !rest.is_empty())",
-      "test": "infrastructure::git::tests::named_submodules_are_checked_out_at_any_depth_in_any_order",
-      "review": "2026-11-04-audio-image-backends",
-      "finding": 35
-    },
-    {
       "id": "M10",
       "kind": "a guard removed",
       "file": "src/infrastructure/git.rs",
-      "text": "mode.starts_with(\"160000 \") && staged == relative(path)",
-      "replacement": "!mode.is_empty() && staged == relative(path)",
-      "test": "infrastructure::git::tests::named_submodules_are_checked_out_at_any_depth_in_any_order",
+      "text": "mode.starts_with(\"160000 \") && staged == *path",
+      "replacement": "!mode.is_empty() && staged == *path",
+      "test": "infrastructure::git::tests::a_recipes_submodules_are_checked_out_with_the_sources",
       "review": "2026-11-04-audio-image-backends",
       "finding": 35
     },
@@ -414,7 +384,7 @@
       "id": "M42",
       "kind": "an if guard forced false",
       "file": "src/infrastructure/git.rs",
-      "text": "        Err(err) if remove_unborn(&repository, &relatives).unwrap_or(false) => {",
+      "text": "        Err(err) if remove_unborn(dir, &held).unwrap_or(false) => {",
       "replacement": "        Err(err) if false => {",
       "test": "infrastructure::git::tests::a_submodule_whose_first_clone_was_killed_is_checked_out_next_time",
       "review": "2026-11-04-audio-image-backends",
@@ -1089,6 +1059,16 @@
       "test": "domain::inventory::tests::what_a_model_takes_and_makes_is_told_of_sd_server_alone",
       "review": "2026-12-07-image-video-models-phase-2",
       "finding": 8
+    },
+    {
+      "id": "M118",
+      "kind": "the floor taken for an older version",
+      "file": "src/application/doctor.rs",
+      "text": "        .filter(|version| (1..version.reads).contains(&version.found))",
+      "replacement": "        .filter(|version| (0..version.reads).contains(&version.found))",
+      "test": "application::doctor::tests::an_inventory_of_a_newer_version_asks_for_a_newer_ai_ctl",
+      "review": "2026-12-07-image-video-models-phase-2",
+      "finding": 16
     }
   ]
 }

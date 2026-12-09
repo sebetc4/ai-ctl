@@ -869,9 +869,10 @@ mod tests {
         assert_eq!(version(&ggml).as_deref(), Some("1\n"));
         assert_eq!(fs::read_dir(&frontend).unwrap().count(), 0);
 
-        // A submodule the release lacks is skipped, beside one it holds.
+        // A submodule the release lacks is skipped, beside one it holds, and
+        // so is a path the release holds as a file.
         let with_absent = Recipe {
-            submodules: &["ggml", "webm"],
+            submodules: &["ggml", "webm", ".gitmodules"],
             ..recipe
         };
         let checked_out = sources

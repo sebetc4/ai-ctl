@@ -513,6 +513,15 @@ impl Doctor<'_> {
                     )),
                 )]
             }
+            Err(err) if let Some(reads) = older_version(&err) => vec![Check::fail(
+                NAME,
+                format!("{err:#}"),
+                fix(format!(
+                    "{location} is written for an older ai-ctl: bring it to version {reads} by \
+                     the commands the notes of the release that moved to it give, or move the \
+                     file away and run `{INIT_REMEDY}`"
+                )),
+            )],
             Err(err) => vec![Check::fail(
                 NAME,
                 format!("{err:#}"),
@@ -674,6 +683,14 @@ impl Doctor<'_> {
 /// The command that puts `model`'s files `names` into `dir`, or the whole
 /// repository when `names` is empty. The download is pinned and checked as
 /// docs/stack.md says; ai-ctl itself neither downloads nor verifies a model.
+/// The version this ai-ctl reads, when it refused an inventory written by
+/// an older one; none for the floor, 0, which no ai-ctl writes.
+fn older_version(err: &anyhow::Error) -> Option<u32> {
+    err.downcast_ref::<UnsupportedVersion>()
+        .filter(|version| (1..version.reads).contains(&version.found))
+        .map(|version| version.reads)
+}
+
 fn download(model: &Model, dir: &Path, names: &[String]) -> String {
     match &model.repo {
         Some(repo) => {
@@ -2084,16 +2101,16 @@ mod tests {
     #[test]
     fn an_inventory_of_a_newer_version_asks_for_a_newer_ai_ctl() {
         let version = |found| {
-            let version = UnsupportedVersion { found, reads: 1 };
+            let version = UnsupportedVersion { found, reads: 2 };
             FakeStore(Err(LoadFailure::Version(version)))
         };
-        let report = diagnose(Probed::Found(gpu()), &healthy_host(), version(2));
+        let report = diagnose(Probed::Found(gpu()), &healthy_host(), version(3));
         let inventory = check(&report, "Inventory");
         assert_eq!(inventory.status, Status::Fail);
         assert_eq!(
             inventory.detail,
             "invalid inventory /home/user/.config/ai-ctl/inventory.toml: unsupported inventory \
-             version 2 (this ai-ctl reads version 1)"
+             version 3 (this ai-ctl reads version 2)"
         );
         assert_eq!(
             inventory.remedy.as_deref(),
@@ -2103,7 +2120,21 @@ mod tests {
             )
         );
 
-        // No ai-ctl writes a version below the one this one reads: the file is to fix.
+        // An older ai-ctl's: the notes of the release that changed the
+        // version give the commands that bring it there.
+        let report = diagnose(Probed::Found(gpu()), &healthy_host(), version(1));
+        let inventory = check(&report, "Inventory");
+        assert_eq!(inventory.status, Status::Fail);
+        assert_eq!(
+            inventory.remedy.as_deref(),
+            Some(
+                "/home/user/.config/ai-ctl/inventory.toml is written for an older ai-ctl: bring \
+                 it to version 2 by the commands the notes of the release that moved to it \
+                 give, or move the file away and run `ai-ctl init --models-dir <dir>`"
+            )
+        );
+
+        // No ai-ctl writes a version below the first: the file is to fix.
         let report = diagnose(Probed::Found(gpu()), &healthy_host(), version(0));
         assert_eq!(
             check(&report, "Inventory").remedy.as_deref(),

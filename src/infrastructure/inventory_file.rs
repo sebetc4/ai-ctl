@@ -22,7 +22,7 @@ pub const SHIPPED: &str = include_str!("../../deploy/inventory.toml");
 /// Replaced by the models directory when the shipped inventory is installed.
 const PLACEHOLDER: &str = "${MODELS_DIR}";
 /// The format version this ai-ctl reads.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 /// The installed inventory, at a fixed path.
 pub struct InventoryFile {
@@ -124,8 +124,9 @@ fn dangling_target(path: &Path) -> Result<Option<PathBuf>> {
 
 /// Parses and validates an inventory.
 pub fn parse(text: &str) -> Result<Inventory> {
-    // The version alone first: a later one that adds or renames keys is
-    // told by its number, not refused by the strict parse of this one.
+    // The version alone first: an earlier or a later one, which lacks,
+    // adds or renames keys, is told by its number, not refused by the
+    // strict parse of this one.
     #[derive(Deserialize)]
     struct VersionDto {
         version: u32,
@@ -464,11 +465,11 @@ mod tests {
 
     #[test]
     fn rendering_needs_a_placeholder() {
-        assert!(render("version = 1\n", Path::new("/data")).is_err());
+        assert!(render("version = 2\n", Path::new("/data")).is_err());
     }
 
     const MINIMAL: &str = r#"
-        version = 1
+        version = 2
         models_dir = "/models"
 
         [[backends]]
@@ -517,7 +518,7 @@ mod tests {
     #[test]
     fn an_sd_server_model_tells_what_it_takes_and_makes() {
         let text = r#"
-            version = 1
+            version = 2
             models_dir = "/models"
 
             [[backends]]
@@ -555,7 +556,7 @@ mod tests {
     #[test]
     fn an_audiocpp_server_model_takes_its_own_fields() {
         let text = r#"
-            version = 1
+            version = 2
             models_dir = "/models"
 
             [[backends]]
@@ -614,20 +615,31 @@ mod tests {
 
     #[test]
     fn unknown_versions_are_rejected() {
-        let later = "unsupported inventory version 2 (this ai-ctl reads version 1)";
-        let version_2 = MINIMAL.replace("version = 1", "version = 2");
-        assert_eq!(error(&version_2), later);
+        let later = "unsupported inventory version 3 (this ai-ctl reads version 2)";
+        let version_3 = MINIMAL.replace("version = 2", "version = 3");
+        assert_eq!(error(&version_3), later);
         assert_eq!(
-            parse(&version_2)
+            parse(&version_3)
                 .unwrap_err()
                 .downcast_ref::<UnsupportedVersion>(),
-            Some(&UnsupportedVersion { found: 2, reads: 1 })
+            Some(&UnsupportedVersion { found: 3, reads: 2 })
         );
         // A later version's new or renamed keys do not hide its version.
-        assert_eq!(error(&version_2.replace("vram_mib", "vram_mb")), later);
+        assert_eq!(error(&version_3.replace("vram_mib", "vram_mb")), later);
         assert_eq!(
-            error(&version_2.replace("models_dir", "models_root")),
+            error(&version_3.replace("models_dir", "models_root")),
             later
+        );
+        // An earlier one is refused by its number too, before a key of this
+        // version it lacks or one it held is read.
+        let earlier = "unsupported inventory version 1 (this ai-ctl reads version 2)";
+        let version_1 = MINIMAL.replace("version = 2", "version = 1");
+        assert_eq!(error(&version_1), earlier);
+        assert_eq!(
+            parse(&version_1)
+                .unwrap_err()
+                .downcast_ref::<UnsupportedVersion>(),
+            Some(&UnsupportedVersion { found: 1, reads: 2 })
         );
     }
 
@@ -767,7 +779,7 @@ mod tests {
     fn an_unreadable_inventory_names_its_path() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("inventory.toml");
-        fs::write(&path, "version = 1\n").unwrap();
+        fs::write(&path, "version = 2\n").unwrap();
         let message = format!("{:#}", InventoryFile::new(path).load().unwrap_err());
         assert!(message.starts_with("invalid inventory "), "{message}");
         assert!(message.contains("models_dir"), "{message}");

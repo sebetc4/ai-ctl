@@ -328,7 +328,7 @@ flags and VRAM budgets. ai-ctl generates the gateway configuration from it. The 
 [deploy/inventory.toml](deploy/inventory.toml), explains each setting in its comments.
 
 ```toml
-version = 1
+version = 2
 models_dir = "/home/me/models"     # model directories are relative to it
 
 [gateway]
@@ -371,7 +371,7 @@ cache-type-k = "q8_0"
 
 | Key | Rule |
 |---|---|
-| `version` | `1` |
+| `version` | `2`: an inventory of another version is refused by its number, before any key is read; version 2 adds `output` and `image_input` to the `sd-server` models |
 | `models_dir` | An absolute path |
 | `[defaults.<kind>]` | Flags shared by every model whose backend is of that kind, so native builds and images run with the same settings |
 | `[gateway]` | `listen`, the address of the gateway, on the loopback unless `expose = true`; `vram_margin_mib`, the GPU memory left free when the gateway lets models run together |

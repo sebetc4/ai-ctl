@@ -351,7 +351,7 @@ fn free_port() -> Result<SocketAddr> {
 
 fn inventory_toml(models_dir: &Path, listen: SocketAddr) -> String {
     format!(
-        r#"version = 1
+        r#"version = 2
 models_dir = "{}"
 
 [gateway]
