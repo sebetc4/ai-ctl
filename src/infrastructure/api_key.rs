@@ -35,17 +35,27 @@ impl KeyFile {
         let Some(text) = files::read_if_present(&self.path)? else {
             return Ok(None);
         };
-        let key = text.trim();
+        // sd-server reads the same file, a key a line, less the spaces and
+        // tabs around it and the line's end: the key is what both read.
+        let mut keys = text
+            .split('\n')
+            .map(|line| {
+                line.trim_end_matches([' ', '\t', '\r'])
+                    .trim_start_matches([' ', '\t'])
+            })
+            .filter(|line| !line.is_empty());
         // A header carries it, and llama-server splits a list of keys at
         // commas.
-        if key.is_empty() || !key.chars().all(|c| c.is_ascii_graphic() && c != ',') {
-            return Err(anyhow!(
+        match (keys.next(), keys.next()) {
+            (Some(key), None) if key.chars().all(|c| c.is_ascii_graphic() && c != ',') => {
+                Ok(Some(key.to_owned()))
+            }
+            _ => Err(anyhow!(
                 "{} holds no API key ai-ctl can use; remove it, and the next `ai-ctl up` \
                  that starts the gateway creates a new one",
                 self.path.display()
-            ));
+            )),
         }
-        Ok(Some(key.to_owned()))
     }
 
     /// The key, created first when the file is missing: random bytes in
@@ -158,6 +168,44 @@ mod tests {
         assert_eq!(keys.read_or_create().unwrap(), "sk-mine");
         assert_eq!(keys.read().unwrap().as_deref(), Some("sk-mine"));
         assert_eq!(fs::read_to_string(&path).unwrap(), "sk-mine\n");
+    }
+
+    #[test]
+    fn a_key_sd_server_would_read_otherwise_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state").join("api-key");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        // sd-server reads the same file, a key a line, less the spaces and
+        // tabs around it and the line's end: the key is what both read.
+        for text in [
+            "sk-mine",
+            "sk-mine\r\n",
+            " \tsk-mine \t\n",
+            "\n\nsk-mine\n\n",
+            "sk-mine\n \t\r\n",
+        ] {
+            fs::write(&path, text).unwrap();
+            assert_eq!(
+                key_file(&dir).read().unwrap().as_deref(),
+                Some("sk-mine"),
+                "{text:?}"
+            );
+        }
+        // A form feed, a vertical tab, a no-break space or a carriage return
+        // before the key: sd-server keeps it in its key. A second line is a
+        // second key to it.
+        for text in [
+            "sk-mine\u{c}\n",
+            "\u{b}sk-mine\n",
+            "sk-mine\u{a0}\n",
+            "\rsk-mine\n",
+            "sk-mine\n\u{c}\n",
+            "sk-mine\nsk-other\n",
+        ] {
+            fs::write(&path, text).unwrap();
+            let read = key_file(&dir).read();
+            assert!(read.is_err(), "{text:?} read as {read:?}");
+        }
     }
 
     #[test]

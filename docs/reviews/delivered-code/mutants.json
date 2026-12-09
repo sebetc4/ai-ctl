@@ -1039,6 +1039,36 @@
       "test": "application::build::tests::an_unreadable_build_named_after_its_commit_names_the_full_commit_its_remedy_needs",
       "review": "2026-11-26-review-skill-v3-closing-pass-fixes",
       "finding": 1
+    },
+    {
+      "id": "M113",
+      "kind": "a second key accepted",
+      "file": "src/infrastructure/api_key.rs",
+      "text": "(Some(key), None) if",
+      "replacement": "(Some(key), _) if",
+      "test": "infrastructure::api_key::tests::a_key_sd_server_would_read_otherwise_is_refused",
+      "review": "2026-12-07-image-video-models-phase-2",
+      "finding": 14
+    },
+    {
+      "id": "M114",
+      "kind": "blank lines kept",
+      "file": "src/infrastructure/api_key.rs",
+      "text": "            .filter(|line| !line.is_empty());",
+      "replacement": "            ;",
+      "test": "infrastructure::api_key::tests::a_key_sd_server_would_read_otherwise_is_refused",
+      "review": "2026-12-07-image-video-models-phase-2",
+      "finding": 14
+    },
+    {
+      "id": "M115",
+      "kind": "a carriage return kept",
+      "file": "src/infrastructure/api_key.rs",
+      "text": "line.trim_end_matches([' ', '\\t', '\\r'])",
+      "replacement": "line.trim_end_matches([' ', '\\t'])",
+      "test": "infrastructure::api_key::tests::a_key_sd_server_would_read_otherwise_is_refused",
+      "review": "2026-12-07-image-video-models-phase-2",
+      "finding": 14
     }
   ]
 }

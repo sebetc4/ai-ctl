@@ -151,6 +151,16 @@
       "reason": "below the floor on older code: stable-diffusion.cpp's native key check (c33eebc, released as master-1131) bears on the next build of stable-diffusion.cpp, which reads it then, rebases or drops api-key.patch and reserves sd-server's new flags; its PROBE not run, on the user's word of 2026-11-26"
     },
     {
+      "fingerprint": "dependencies | docs/image/stable-diffusion-cpp.md + src/domain/recipe.rs | STABLE_DIFFUSION_CPP + top level",
+      "axis": "dependencies",
+      "effect": "maintenance",
+      "title": "the recipe leaves `SD_OPENSSL` to the build machine, so sd-server links OpenSSL and holds a model downloader here",
+      "state": "open",
+      "review": "2026-12-07-image-video-models-phase-2",
+      "finding": 5,
+      "reason": "the user's call between SD_OPENSSL on and off needs master-1203 built and proved again with either value, which the release's own build does not wait on: registered until after the release (the session's call, 2026-12-09)"
+    },
+    {
       "fingerprint": "refactoring | src/domain/patches/stable-diffusion.cpp/wait-for-job.patch | top level",
       "axis": "refactoring",
       "effect": "maintenance",

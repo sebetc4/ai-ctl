@@ -1616,6 +1616,56 @@ mod tests {
     }
 
     #[test]
+    fn a_key_file_path_the_yaml_cannot_hold_is_refused() {
+        use std::os::unix::ffi::OsStrExt;
+        // The key file reaches the configuration through `--api-key-file`,
+        // for the sd-server model alone.
+        let generated = |api_key: &Path| {
+            let (parts, runtimes) = audio_and_image();
+            generate(
+                &Inventory::new(parts).unwrap(),
+                &runtimes,
+                GPU_MIB,
+                ServerFiles {
+                    api_key,
+                    ..server_files()
+                },
+            )
+            .map_err(|invalid| invalid.0)
+        };
+        assert_eq!(
+            generated(Path::new("/state/${x}/api-key")),
+            Err(vec![ConfigError::Macro {
+                model: "flux-3-image-klein".into(),
+                text: "/state/${x}/api-key".into(),
+            }])
+        );
+        assert_eq!(
+            generated(Path::new("/state/a\u{2028}  evil:/api-key")),
+            Err(vec![ConfigError::ControlCharacter {
+                model: "flux-3-image-klein".into(),
+                text: "/state/a\u{2028}  evil:/api-key".into(),
+            }])
+        );
+        let odd = PathBuf::from(std::ffi::OsStr::from_bytes(b"/home/s\xe9b/state/api-key"));
+        assert_eq!(
+            generated(&odd),
+            Err(vec![ConfigError::NonUtf8Path {
+                model: "flux-3-image-klein".into(),
+                path: odd.clone(),
+            }])
+        );
+        // A space is quoted for llama-swap's splitter, as a model's file is.
+        let yaml = generated(Path::new("/home/me/AI state/api-key"))
+            .unwrap()
+            .to_yaml();
+        assert!(
+            yaml.contains("\n      --api-key-file '/home/me/AI state/api-key'\n"),
+            "{yaml}"
+        );
+    }
+
+    #[test]
     fn the_message_of_several_errors_sets_them_apart() {
         let error = |text: &str| ConfigError::Macro {
             model: "m".into(),
