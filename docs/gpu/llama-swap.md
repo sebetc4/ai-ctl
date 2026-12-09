@@ -200,18 +200,20 @@ Checked on 2026-10-08 and 2026-10-09:
   each, in units the administrator chooses, and each model's `capacities` in them. Models whose
   requirements fit every pool run together; to start one that does not fit, llama-swap evicts,
   among the running models, those whose `evict_cost` adds up to the least, then the fewest, then
-  by ID, and past 100000 steps of that search keeps a plan that fits. **It measures no VRAM**:
+  by ID, and past 100000 steps of that search keeps a plan that fits. Since v280 (#1419) it
+  looks among the idle models first, a model with no request in flight, and takes a busy one only
+  when the idle ones do not free enough (`internal/router/capacity.go`, read on 2026-12-09). **It measures no VRAM**:
   the requirements are the administrator's, and a model that declares none takes nothing. It
   replaces `groups` and the `matrix`, whose sets list the models allowed together.
 - Per-model `ttl`, `POST /api/models/unload` and `/unload/:model_id`, `/running`, `${PORT}` for
   dynamic ports, `cmd` + `cmdStop` for containers, log streams per model, `/health`.
 - **`hooks.on_startup.preload`** starts the models the inventory marks `preload = true` once the
-  gateway runs, by sending each a `GET /` and taking a status of 400 or more for a failure (v271's
-  `startPreload`, read on 2026-11-12). A llama-server registers `/` only with its web UI, which
-  ai-ctl's build leaves out ([security.md §7](../security.md#build-sources)),
-  so it answers 404 once its model is loaded: the gateway's log reads `failed to preload model
-  <id>: status 404` beside `model loaded`, and the model answers, on v273 and v277 as well
-  (2026-11-17, 2026-11-28).
+  gateway runs, by sending each a `GET /`, and since v280 (#1389) takes the model's state for the
+  outcome: a model not ready after it leaves `failed to preload model <id>: not ready (status <n>)`
+  in the log (`startPreload` in `internal/server/api.go`, read on 2026-12-09). Up to v277 it took
+  the answer's status, and a llama-server, which registers `/` only with the web UI ai-ctl's build
+  leaves out ([security.md §7](../security.md#build-sources)), left `failed to preload model <id>:
+  status 404` beside `model loaded`, the model answering all the same.
 
 The audio and image routes, probed on v263 on 2026-10-20 with a fake upstream that logs each
 request, then with each server behind the gateway:

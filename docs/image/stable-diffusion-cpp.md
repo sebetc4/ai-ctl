@@ -206,7 +206,7 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
   `sd-server --listen-ip 127.0.0.1 --listen-port ${PORT} --eager-load --api-key-file <key file>
   <files> <defaults>`, with a `checkEndpoint` on `/`, the route that needs neither the key nor
   a model loaded (§3). The four probes below are of 2026-10-20; the video's, of 2026-12-07 on
-  llama-swap v277, the release ai-ctl pins.
+  llama-swap v277, and a clip asked the same way through v280 came whole on 2026-12-09.
   - `POST /v1/images/generations` with `model: qwen-image-2.1` answered 200 in 41.1 s, the load
     included, then 36.7 s.
   - Then `model: flux-3-image-klein` answered in 16.9 s: llama-swap stopped Qwen-Image, loaded

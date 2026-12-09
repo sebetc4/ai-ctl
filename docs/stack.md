@@ -397,8 +397,9 @@ default, the same as `fit-target`: a model started beside another finds the memo
 keeps free, and moves no layer to the CPU. Each model takes its `vram_mib` from the pool
 (`capacities.vram`), and llama-swap runs together any models whose budgets fit in it. A model whose
 budget exceeds the pool takes all of it, and runs alone. Evicting a model costs its `vram_mib`
-(`evict_cost`): llama-swap makes room by evicting the running models whose budgets add up to the
-least, which are the quickest to load again. The 27B and the 35B need 41348 MiB together, so they
+(`evict_cost`): llama-swap makes room by evicting, among the idle models when they free enough
+and among all the running ones otherwise, those whose budgets add up to the least, which are the
+quickest to load again. The 27B and the 35B need 41348 MiB together, so they
 never run together; whisper large-v3-turbo fits beside the 35B, 22139 MiB of the pool's 23019, and
 not beside the 27B. A model with no `capacities` would take nothing and start beside any other, so
 ai-ctl writes one for every model; a margin that leaves the pool nothing is refused by `doctor`'s

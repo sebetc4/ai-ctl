@@ -222,7 +222,7 @@ llama.cpp             v0.9.0               newest v1.0.0               behind
 whisper.cpp           v1.9.5               newest v1.9.5               current
 stable-diffusion.cpp  master-1024-77b72a2  newest master-1068-fc350be  behind
 audio.cpp             v0.9.3               newest v0.9.4               behind
-llama-swap            v277                 pinned v277                 current
+llama-swap            v280                 pinned v280                 current
 ```
 
 | Argument | Default | Meaning |
@@ -371,7 +371,7 @@ ai-ctl gateway <install|config>
 ai-ctl gateway install
 ```
 
-Installs the llama-swap release this ai-ctl pins, `v277`, and no other: llama-swap is updated only
+Installs the llama-swap release this ai-ctl pins, `v280`, and no other: llama-swap is updated only
 through ai-ctl's pin, whatever release is current, behind or ahead of it. Downloads the release's
 Linux x86_64 archive from GitHub with `curl`, HTTPS only, checks its SHA-256 against the digest
 ai-ctl carries for it, the only source of trust, unpacks the `llama-swap` binary, runs it
@@ -450,9 +450,9 @@ ai-ctl up
 Writes the generated configuration and starts the current llama-swap on the inventory's `listen`
 address, `127.0.0.1:8080` by default, detached in its own process group, then returns once its
 `/health` answers. It prints the address, the release, the PID, the models with `preload = true`
-the gateway loads in the background, and the log's path. A llama-server model loaded that way
-leaves `failed to preload model <id>: status 404` in the log, its server built without the web
-UI the preload asks for, and runs all the same ([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)). The first `up` creates the API key.
+the gateway loads in the background, and the log's path. A model that did not load that way
+leaves `failed to preload model <id>: not ready` in the log
+([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)). The first `up` creates the API key.
 
 Before starting, `up` pulls the images the models run on, and refuses when:
 

@@ -19,8 +19,8 @@ const PLATFORM: &str = "linux_amd64";
 /// router the generated configuration uses, on top of `disableKeepAlives`
 /// (v263).
 pub const PINNED: Pinned = Pinned {
-    release: Release(277),
-    sha256: "4491652acd9d43c6858a3bdc41a6dfd45b991aef75f654f227da689ff1c08d40",
+    release: Release(280),
+    sha256: "6aa9d1b4bd0d650bf766aaf80ec8c1b8a96f334b7463ab71828ddd5207b7c9b8",
 };
 
 /// The oldest release that reads the configuration ai-ctl writes: v267
@@ -128,7 +128,7 @@ impl fmt::Display for Sha256 {
 }
 
 /// Whether the output of `llama-swap -version` names `release`, as in
-/// `version: v277 (1112737), built at 2026-11-27T04:50:31Z`.
+/// `version: v280 (acb9e0b), built at 2026-12-07T04:25:33Z`.
 pub fn reports(version_output: &str, release: Release) -> bool {
     version_output
         .trim_start()
@@ -141,8 +141,8 @@ pub fn reports(version_output: &str, release: Release) -> bool {
 mod tests {
     use super::*;
 
-    /// The checksums file of v277.
-    const CHECKSUMS: &str = include_str!("../../tests/fixtures/llama-swap-277-checksums.txt");
+    /// The checksums file of v280.
+    const CHECKSUMS: &str = include_str!("../../tests/fixtures/llama-swap-280-checksums.txt");
 
     #[test]
     fn a_release_is_its_tag() {
@@ -204,12 +204,12 @@ mod tests {
 
     #[test]
     fn the_version_output_must_name_the_release() {
-        let output = include_str!("../../tests/fixtures/llama-swap-277-version.txt");
-        assert!(reports(output, Release(277)));
-        assert!(!reports(output, Release(27)));
-        assert!(!reports(output, Release(2770)));
-        assert!(!reports(output, Release(276)));
-        assert!(!reports("", Release(277)));
-        assert!(!reports("v277\n", Release(277)));
+        let output = include_str!("../../tests/fixtures/llama-swap-280-version.txt");
+        assert!(reports(output, Release(280)));
+        assert!(!reports(output, Release(28)));
+        assert!(!reports(output, Release(2800)));
+        assert!(!reports(output, Release(279)));
+        assert!(!reports("", Release(280)));
+        assert!(!reports("v280\n", Release(280)));
     }
 }

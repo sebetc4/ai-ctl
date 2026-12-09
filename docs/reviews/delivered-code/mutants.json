@@ -554,8 +554,8 @@
       "id": "M62",
       "kind": "a digest changed by one digit",
       "file": "src/domain/gateway.rs",
-      "text": "    sha256: \"4491652acd9d43c6858a3bdc41a6dfd45b991aef75f654f227da689ff1c08d40\",",
-      "replacement": "    sha256: \"4491652acd9d43c6858a3bdc41a6dfd45b991aef75f654f227da689ff1c08d41\",",
+      "text": "    sha256: \"6aa9d1b4bd0d650bf766aaf80ec8c1b8a96f334b7463ab71828ddd5207b7c9b8\",",
+      "replacement": "    sha256: \"6aa9d1b4bd0d650bf766aaf80ec8c1b8a96f334b7463ab71828ddd5207b7c9b9\",",
       "test": "domain::gateway::tests::the_pinned_digest_is_the_one_its_release_publishes",
       "review": "2026-11-08-capabilities-status-and-updates-phase-1-after-review",
       "finding": 4
