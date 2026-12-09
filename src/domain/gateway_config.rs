@@ -68,7 +68,9 @@ const API_KEYS_REASON: &[&str] = &[
 ];
 
 /// The paths under `/upstream/<model>` that start no stopped model:
-/// sd-server's jobs, then llama-swap's default, which the list replaces.
+/// sd-server's jobs, then llama-swap's default, which the list replaces:
+/// `DefaultUpstreamIgnorePathsPattern` of its `internal/config/upstream.go`,
+/// read at v277, the pin's renewal reading it again.
 const IGNORED_PATHS: &[&str] = &[
     "^/sdcpp/v1/jobs/",
     r".*\.(js|json|css|png|gif|jpg|jpeg|ico|txt)$",

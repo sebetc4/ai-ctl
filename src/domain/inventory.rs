@@ -786,13 +786,7 @@ fn check_audiocpp(model: &Model, kind: BackendKind, errors: &mut Vec<InventoryEr
         ("session_options", !fields.session_options.is_empty()),
         ("voices", fields.voices.is_some()),
     ];
-    for (field, _) in set.into_iter().filter(|&(_, set)| set) {
-        errors.push(InventoryError::NotForKind {
-            model: id.clone(),
-            field,
-            kind,
-        });
-    }
+    refuse_fields(id, kind, &set, errors);
 }
 
 /// What a model takes and makes is told of sd-server's alone: the other
@@ -805,9 +799,20 @@ fn check_sd(model: &Model, kind: BackendKind, errors: &mut Vec<InventoryError>) 
         ("output", model.sd.output.is_some()),
         ("image_input", model.sd.image_input.is_some()),
     ];
-    for (field, _) in set.into_iter().filter(|&(_, set)| set) {
+    refuse_fields(&model.id, kind, &set, errors);
+}
+
+/// Each field of another kind set on a model of `kind` is an error, in the
+/// table's order.
+fn refuse_fields(
+    model: &str,
+    kind: BackendKind,
+    fields: &[(&'static str, bool)],
+    errors: &mut Vec<InventoryError>,
+) {
+    for &(field, _) in fields.iter().filter(|&&(_, set)| set) {
         errors.push(InventoryError::NotForKind {
-            model: model.id.clone(),
+            model: model.to_owned(),
             field,
             kind,
         });

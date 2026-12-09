@@ -15,9 +15,8 @@ pub struct Recipe {
     /// The git repository the sources are cloned from.
     pub repository: &'static str,
     pub tags: TagPattern,
-    /// The submodules the build needs, by path, a submodule's own by its
-    /// whole path after it: the builder initialises these and no other,
-    /// those a release holds.
+    /// The submodules the build needs, by path: the builder initialises
+    /// these and no other, those a release holds.
     pub submodules: &'static [&'static str],
     /// The changes ai-ctl makes to the sources before it compiles them, in
     /// the order they apply.
@@ -234,8 +233,7 @@ pub const WHISPER_CPP: Recipe = Recipe {
 /// stable-diffusion.cpp: releases are tagged `master-<N>-<hash>` several
 /// times a day; the server is the `sd-server` target, in `examples/server`.
 /// Of its submodules, only its fork of ggml is needed, with the CUTLASS its
-/// CUDA kernels are built with: the fork's own from `master-1024`, then the
-/// project's, in `thirdparty/`, a release holding one or the other. WebP and
+/// CUDA kernels are built with, in `thirdparty/`. WebP and
 /// WebM are off, and the web frontend, which `pnpm install` would fetch at
 /// build time, is not built. Its patches end a failed `listen` with an error,
 /// where it exits 0 without a word; bind as llama-server does, refusing a
@@ -247,11 +245,7 @@ pub const STABLE_DIFFUSION_CPP: Recipe = Recipe {
     project: "stable-diffusion.cpp",
     repository: "https://github.com/leejet/stable-diffusion.cpp.git",
     tags: TagPattern::NumberedWithCommit { prefix: "master-" },
-    submodules: &[
-        "ggml",
-        "ggml/src/ggml-cuda/vendors/cutlass",
-        "thirdparty/cutlass",
-    ],
+    submodules: &["ggml", "thirdparty/cutlass"],
     patches: &[
         Patch {
             name: "listen-failure.patch",
@@ -387,18 +381,11 @@ mod tests {
         assert_eq!(recipe.binary(), "sd-server");
         let tags = include_str!("../../tests/fixtures/stable-diffusion.cpp-git-tag-list.txt");
         assert_eq!(recipe.tags.newest(tags.lines()), Some("master-975-95b3090"));
-        // Its fork of ggml alone, with the CUTLASS ggml builds with from
-        // `master-1024` and the one sd.cpp holds itself by `master-1071`:
-        // the other submodules would add WebP, WebM and a frontend that
-        // `pnpm install` fetches at build time.
-        assert_eq!(
-            recipe.submodules,
-            [
-                "ggml",
-                "ggml/src/ggml-cuda/vendors/cutlass",
-                "thirdparty/cutlass"
-            ]
-        );
+        // Its fork of ggml alone, with the CUTLASS ggml builds with, which
+        // sd.cpp holds itself since `master-1071`: the other submodules
+        // would add WebP, WebM and a frontend that `pnpm install` fetches at
+        // build time.
+        assert_eq!(recipe.submodules, ["ggml", "thirdparty/cutlass"]);
         let version = include_str!("../../tests/fixtures/sd-server-master-975-version.txt");
         assert!(version.contains(recipe.smoke_test.prints));
         let listing = include_str!("../../tests/fixtures/sd-server-master-975-list-devices.txt");

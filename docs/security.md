@@ -349,8 +349,8 @@ newest release tag and compiles that commit. stable-diffusion.cpp's `ggml`
 submodule comes from the repository its `.gitmodules` names at that commit,
 `https://github.com/leejet/ggml.git` at `master-1071-cfdf3cf`, at the commit its tree records, and
 so does NVIDIA's CUTLASS, `https://github.com/NVIDIA/cutlass.git` (`v3.9.2`), whose headers are
-compiled into `sd-server`'s CUDA kernels: a submodule of the project itself, `thirdparty/cutlass`,
-since 2026-11-01, and before that of the fork, `src/ggml-cuda/vendors/cutlass`. No signature is checked; the build's `build.json` records the commit. A tag names whatever the
+compiled into `sd-server`'s CUDA kernels, a submodule of the project itself, `thirdparty/cutlass`.
+No signature is checked; the build's `build.json` records the commit. A tag names whatever the
 repository's owners make it name, and `--ref <commit>` builds exactly the commit given. The build
 runs CMake and the compilers as the user, and its server serves every model.
 

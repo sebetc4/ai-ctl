@@ -226,97 +226,50 @@ impl Sources for GitSources {
 /// Checks out the recipe's submodules at the commits the checkout names,
 /// fetched as the clone is, and leaves in them only what that commit holds.
 /// Their URLs follow the checked-out `.gitmodules`, which a release may
-/// change. A submodule of a submodule, named by its whole path, is checked
-/// out within its parent once the parent is, since git takes from a
-/// repository only its own submodules; one the release does not hold is
-/// skipped.
+/// change; one the release does not hold is skipped.
 fn update_submodules(recipe: &Recipe, dir: &Path) -> Result<()> {
-    let named = recipe.submodules;
-    let mut parents: Vec<&str> = std::iter::once("").chain(named.iter().copied()).collect();
-    parents.sort_by_key(|parent| parent.split('/').filter(|part| !part.is_empty()).count());
-    let mut checked_out = vec![""];
-    for parent in parents {
-        if !checked_out.contains(&parent) {
-            continue;
-        }
-        let children: Vec<&str> = named
-            .iter()
-            .copied()
-            .filter(|path| parent_of(named, path) == parent)
-            .collect();
-        checked_out.extend(update_within(dir, parent, &children)?);
-    }
-    Ok(())
-}
-
-/// The named submodule `path` lies in, or `""` for the clone itself.
-fn parent_of<'a>(named: &[&'a str], path: &str) -> &'a str {
-    named
-        .iter()
-        .copied()
-        .filter(|parent| {
-            path.strip_prefix(parent)
-                .is_some_and(|rest| rest.starts_with('/'))
-        })
-        .max_by_key(|parent| parent.len())
-        .unwrap_or("")
-}
-
-/// Checks out `paths`, the named submodules of the repository at `parent`,
-/// and returns those its commit holds.
-fn update_within<'a>(dir: &Path, parent: &str, paths: &[&'a str]) -> Result<Vec<&'a str>> {
+    let paths = recipe.submodules;
     if paths.is_empty() {
-        return Ok(Vec::new());
+        return Ok(());
     }
-    let repository = dir.join(parent);
-    // Each path starts with `parent/`, as `parent_of` found it.
-    let relative = |path: &'a str| -> &'a str {
-        if parent.is_empty() {
-            path
-        } else {
-            &path[parent.len() + 1..]
-        }
-    };
-    let relatives: Vec<&str> = paths.iter().map(|path| relative(path)).collect();
     let staged = run(git(
-        Some(&repository),
-        [&["ls-files", "--stage", "-z", "--"][..], &relatives].concat(),
+        Some(dir),
+        [&["ls-files", "--stage", "-z", "--"][..], paths].concat(),
     ))
-    .with_context(|| format!("cannot list the submodules of {}", repository.display()))?;
+    .with_context(|| format!("cannot list the submodules of {}", dir.display()))?;
     // A submodule is a `160000` entry; a release may lack one a recipe names.
     let held: Vec<&str> = paths
         .iter()
         .copied()
         .filter(|path| {
             staged.stdout.split('\0').any(|entry| {
-                entry.split_once('\t').is_some_and(|(mode, staged)| {
-                    mode.starts_with("160000 ") && staged == relative(path)
-                })
+                entry
+                    .split_once('\t')
+                    .is_some_and(|(mode, staged)| mode.starts_with("160000 ") && staged == *path)
             })
         })
         .collect();
     // Without a path, `git submodule update --init` takes every submodule.
     if held.is_empty() {
-        return Ok(held);
+        return Ok(());
     }
-    let relatives: Vec<&str> = held.iter().map(|path| relative(path)).collect();
     run(git(
-        Some(&repository),
-        [&["submodule", "--quiet", "sync", "--"][..], &relatives].concat(),
+        Some(dir),
+        [&["submodule", "--quiet", "sync", "--"][..], &held].concat(),
     ))
     .context("cannot set the submodules' URLs")?;
     let update = [
         &["submodule", "--quiet", "update", "--init", "--force"][..],
         &["--filter=blob:none", "--"],
-        &relatives,
+        &held,
     ]
     .concat();
-    let updated = run(git(Some(&repository), &update));
+    let updated = run(git(Some(dir), &update));
     // A clone killed during its first fetch leaves a git directory with no
     // commit, which git takes as cloned: removed, it is cloned again.
     let updated = match updated {
-        Err(err) if remove_unborn(&repository, &relatives).unwrap_or(false) => {
-            run(git(Some(&repository), &update)).map_err(|again| again.context(err))
+        Err(err) if remove_unborn(dir, &held).unwrap_or(false) => {
+            run(git(Some(dir), &update)).map_err(|again| again.context(err))
         }
         updated => updated,
     };
@@ -326,7 +279,7 @@ fn update_within<'a>(dir: &Path, parent: &str, paths: &[&'a str]) -> Result<Vec<
         run(git(Some(&submodule), ["clean", "-ffdxq"]))
             .with_context(|| format!("cannot clean {}", submodule.display()))?;
     }
-    Ok(held)
+    Ok(())
 }
 
 /// Removes the git directory, and the path, of each submodule `relatives`
@@ -927,6 +880,19 @@ mod tests {
             .map_err(|error| format!("{error:#}"));
         assert_eq!(checked_out, Ok(()));
         assert_eq!(version(&ggml).as_deref(), Some("2\n"));
+
+        // A release that lacks every submodule the recipe names gets none,
+        // where git, given no path, would take them all.
+        let all_absent = Recipe {
+            submodules: &["webm"],
+            ..with_absent
+        };
+        let checked_out = sources
+            .checkout(&all_absent, "b2")
+            .map(drop)
+            .map_err(|error| format!("{error:#}"));
+        assert_eq!(checked_out, Ok(()));
+        assert_eq!(fs::read_dir(&frontend).unwrap().count(), 0);
     }
 
     #[test]
@@ -1010,113 +976,6 @@ mod tests {
         assert!(modules.join("HEAD").is_file(), "{message}");
     }
 
-    /// A repository whose submodule `ggml` gains a submodule of its own,
-    /// `vendors/cutlass`, between its releases `b1` and `b2`.
-    fn nested_superproject() -> Upstream {
-        let dir = tempfile::tempdir().unwrap();
-        let repo = |name: &str| dir.path().join(name);
-        let url = |name: &str| format!("file://{}", repo(name).display());
-        let add = [
-            "-c",
-            "protocol.file.allow=always",
-            "submodule",
-            "add",
-            "--quiet",
-        ];
-        for name in ["cutlass", "ggml", "project"] {
-            plain_git(
-                dir.path(),
-                &["init", "--quiet", "--initial-branch=master", name],
-            );
-            plain_git(&repo(name), &["config", "uploadpack.allowFilter", "true"]);
-            plain_git(
-                &repo(name),
-                &["config", "uploadpack.allowAnySHA1InWant", "true"],
-            );
-        }
-        let mut commits = Vec::new();
-        for (name, content) in [("cutlass", "c"), ("ggml", "1")] {
-            fs::write(repo(name).join("version.txt"), format!("{content}\n")).unwrap();
-            plain_git(&repo(name), &["add", "version.txt"]);
-            plain_git(&repo(name), &["commit", "--quiet", "-m", content]);
-            commits.push(plain_git(&repo(name), &["rev-parse", "HEAD"]));
-        }
-        plain_git(
-            &repo("ggml"),
-            &[&add[..], &[&url("cutlass"), "vendors/cutlass"]].concat(),
-        );
-        fs::write(repo("ggml").join("version.txt"), "2\n").unwrap();
-        plain_git(&repo("ggml"), &["commit", "--quiet", "-am", "2"]);
-        commits.push(plain_git(&repo("ggml"), &["rev-parse", "HEAD"]));
-
-        let project = repo("project");
-        let ggml = project.join("ggml");
-        plain_git(&project, &[&add[..], &[&url("ggml"), "ggml"]].concat());
-        plain_git(&ggml, &["checkout", "--quiet", &commits[1]]);
-        plain_git(&project, &["commit", "--quiet", "-am", "b1"]);
-        plain_git(&project, &["tag", "b1"]);
-        plain_git(&ggml, &["checkout", "--quiet", &commits[2]]);
-        plain_git(&project, &["commit", "--quiet", "-am", "b2"]);
-        plain_git(&project, &["tag", "b2"]);
-        Upstream {
-            url: url("project"),
-            dir,
-            commits,
-        }
-    }
-
-    #[test]
-    fn a_submodule_of_a_submodule_is_checked_out_within_it() {
-        let upstream = nested_superproject();
-        let root = tempfile::tempdir().unwrap();
-        let sources = GitSources::new(root.path().to_owned());
-        let only_ggml = Recipe {
-            submodules: &["ggml"],
-            ..recipe(&upstream.url)
-        };
-        sources.fetch(&only_ggml).unwrap();
-        let dir = sources.clone_dir(&only_ggml);
-        let ggml = dir.join("ggml");
-        let cutlass = ggml.join("vendors/cutlass");
-        // A submodule's own submodules are not taken unless named.
-        sources.checkout(&only_ggml, "b2").unwrap();
-        assert_eq!(version(&ggml).as_deref(), Some("2\n"));
-        assert_eq!(fs::read_dir(&cutlass).unwrap().count(), 0);
-
-        let recipe = Recipe {
-            submodules: &["ggml", "ggml/vendors/cutlass"],
-            ..only_ggml
-        };
-        let checked_out = sources
-            .checkout(&recipe, "b2")
-            .map(drop)
-            .map_err(|error| format!("{error:#}"));
-        assert_eq!(checked_out, Ok(()));
-        assert_eq!(version(&cutlass).as_deref(), Some("c\n"));
-        assert_eq!(
-            plain_git(&cutlass, &["config", "remote.origin.partialclonefilter"]),
-            "blob:none"
-        );
-
-        // What a build or a person left in it disappears.
-        fs::write(cutlass.join("version.txt"), "edited\n").unwrap();
-        fs::write(cutlass.join("stray.o"), "").unwrap();
-        sources.checkout(&recipe, "b2").unwrap();
-        assert_eq!(version(&cutlass).as_deref(), Some("c\n"));
-        assert!(!cutlass.join("stray.o").exists());
-
-        // A release whose ggml has no such submodule is checked out without it.
-        let checked_out = sources
-            .checkout(&recipe, "b1")
-            .map(drop)
-            .map_err(|error| format!("{error:#}"));
-        assert_eq!(checked_out, Ok(()));
-        assert_eq!(version(&ggml).as_deref(), Some("1\n"));
-        assert!(!cutlass.exists());
-        sources.checkout(&recipe, "b2").unwrap();
-        assert_eq!(version(&cutlass).as_deref(), Some("c\n"));
-    }
-
     #[test]
     fn a_submodule_named_upstream_to_climb_out_is_left_out() {
         let listing = include_str!("../../tests/fixtures/git-config-null-submodule-paths.txt");
@@ -1125,95 +984,6 @@ mod tests {
             [("ggml", "ggml"), ("vendor stuff", "vendor stuff")]
         );
         assert!(submodule_paths("").is_empty());
-    }
-
-    /// A repository with a tracked file `version.txt` beside its submodules
-    /// `a` and `a-extra`: `a` holds a submodule `b`, which holds `c`.
-    fn deep_superproject() -> Upstream {
-        let dir = tempfile::tempdir().unwrap();
-        let repo = |name: &str| dir.path().join(name);
-        let url = |name: &str| format!("file://{}", repo(name).display());
-        let add = [
-            "-c",
-            "protocol.file.allow=always",
-            "submodule",
-            "add",
-            "--quiet",
-        ];
-        for name in ["c", "b", "a", "a-extra", "project"] {
-            plain_git(
-                dir.path(),
-                &["init", "--quiet", "--initial-branch=master", name],
-            );
-            plain_git(&repo(name), &["config", "uploadpack.allowFilter", "true"]);
-            plain_git(
-                &repo(name),
-                &["config", "uploadpack.allowAnySHA1InWant", "true"],
-            );
-            fs::write(repo(name).join("version.txt"), format!("{name}\n")).unwrap();
-            plain_git(&repo(name), &["add", "version.txt"]);
-        }
-        plain_git(&repo("c"), &["commit", "--quiet", "-m", "c"]);
-        plain_git(&repo("a-extra"), &["commit", "--quiet", "-m", "a-extra"]);
-        for (name, child) in [
-            ("b", "c"),
-            ("a", "b"),
-            ("project", "a"),
-            ("project", "a-extra"),
-        ] {
-            plain_git(&repo(name), &[&add[..], &[&url(child), child]].concat());
-            if name != "project" {
-                plain_git(&repo(name), &["commit", "--quiet", "-m", name]);
-            }
-        }
-        plain_git(&repo("project"), &["commit", "--quiet", "-m", "b1"]);
-        plain_git(&repo("project"), &["tag", "b1"]);
-        let commits = Vec::new();
-        Upstream {
-            url: url("project"),
-            dir,
-            commits,
-        }
-    }
-
-    #[test]
-    fn named_submodules_are_checked_out_at_any_depth_in_any_order() {
-        let upstream = deep_superproject();
-        let orders: [&'static [&'static str]; 2] = [
-            &["a", "a/b", "a/b/c", "a-extra", "version.txt"],
-            &["version.txt", "a-extra", "a/b/c", "a/b", "a"],
-        ];
-        for submodules in orders {
-            let root = tempfile::tempdir().unwrap();
-            let sources = GitSources::new(root.path().to_owned());
-            let recipe = Recipe {
-                submodules,
-                ..recipe(&upstream.url)
-            };
-            sources.fetch(&recipe).unwrap();
-            let checked_out = sources
-                .checkout(&recipe, "b1")
-                .map(|checkout| checkout.dir)
-                .map_err(|error| format!("{error:#}"));
-            let dir = checked_out
-                .as_ref()
-                .map_or_else(|error| panic!("{submodules:?}: {error}"), PathBuf::clone);
-            assert_eq!(
-                version(&dir.join("a/b/c")).as_deref(),
-                Some("c\n"),
-                "{submodules:?}"
-            );
-            assert_eq!(
-                version(&dir.join("a-extra")).as_deref(),
-                Some("a-extra\n"),
-                "{submodules:?}"
-            );
-            assert_eq!(
-                version(&dir).as_deref(),
-                Some("project\n"),
-                "{submodules:?}"
-            );
-        }
     }
 
     #[test]

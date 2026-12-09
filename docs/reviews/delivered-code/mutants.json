@@ -214,8 +214,8 @@
       "id": "M22",
       "kind": "another directory",
       "file": "src/application/doctor.rs",
-      "text": "            files_dir: self.gateway.files_dir(),",
-      "replacement": "            files_dir: Path::new(\"/elsewhere\"),",
+      "text": "            server_files: self.gateway.server_files(),",
+      "replacement": "            server_files: crate::domain::gateway_config::ServerFiles { dir: Path::new(\"/elsewhere\"), ..self.gateway.server_files() },",
       "test": "application::doctor::tests::a_gateway_serving_an_audiocpp_model_runs_the_configuration_doctor_generates",
       "review": "2026-11-04-audio-image-backends",
       "finding": 38
@@ -584,8 +584,8 @@
       "id": "M62",
       "kind": "a digest changed by one digit",
       "file": "src/domain/gateway.rs",
-      "text": "    sha256: \"68ffcd890a89288d544be15436feadf41eed3ed7910193c112fffdf5f96dd22e\",",
-      "replacement": "    sha256: \"68ffcd890a89288d544be15436feadf41eed3ed7910193c112fffdf5f96dd22f\",",
+      "text": "    sha256: \"4491652acd9d43c6858a3bdc41a6dfd45b991aef75f654f227da689ff1c08d40\",",
+      "replacement": "    sha256: \"4491652acd9d43c6858a3bdc41a6dfd45b991aef75f654f227da689ff1c08d41\",",
       "test": "domain::gateway::tests::the_pinned_digest_is_the_one_its_release_publishes",
       "review": "2026-11-08-capabilities-status-and-updates-phase-1-after-review",
       "finding": 4
@@ -1069,6 +1069,26 @@
       "test": "infrastructure::api_key::tests::a_key_sd_server_would_read_otherwise_is_refused",
       "review": "2026-12-07-image-video-models-phase-2",
       "finding": 14
+    },
+    {
+      "id": "M116",
+      "kind": "every submodule taken when the release holds none named",
+      "file": "src/infrastructure/git.rs",
+      "text": "    if held.is_empty() {\n        return Ok(());\n    }",
+      "replacement": "",
+      "test": "infrastructure::git::tests::a_recipes_submodules_are_checked_out_with_the_sources",
+      "review": "2026-12-07-image-video-models-phase-2",
+      "finding": 7
+    },
+    {
+      "id": "M117",
+      "kind": "a field refused unset",
+      "file": "src/domain/inventory.rs",
+      "text": "    for &(field, _) in fields.iter().filter(|&&(_, set)| set) {",
+      "replacement": "    for &(field, _) in fields.iter() {",
+      "test": "domain::inventory::tests::what_a_model_takes_and_makes_is_told_of_sd_server_alone",
+      "review": "2026-12-07-image-video-models-phase-2",
+      "finding": 8
     }
   ]
 }

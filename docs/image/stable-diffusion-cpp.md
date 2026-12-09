@@ -47,13 +47,12 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
   `GGML_CUDA_CUTLASS_PATH` defaults to that folder, and CMake stops when the headers are not
   there: "CUTLASS headers not found at …". With them, ggml builds an INT8 GEMM (`mul-mat-i8.cu`)
   and a CuTe FlashAttention (`fattn-cute.cu`), which `ggml_cuda_flash_attn_ext` prefers when it
-  supports the case; an empty `GGML_CUDA_CUTLASS_PATH` builds without both. Git takes from a
-  repository only its own submodules, so CUTLASS is checked out from within `ggml`:
-  `git -C ggml submodule update --init --filter=blob:none -- src/ggml-cuda/vendors/cutlass`.
+  supports the case; an empty `GGML_CUDA_CUTLASS_PATH` builds without both.
   On 2026-11-01 (#2253) the project took CUTLASS over: `thirdparty/cutlass`, a submodule of its
   own from the same repository at the same `v3.9.2`, its path in `SD_CUDA_CUTLASS_PATH`; the fork
   no longer holds it, and CMake stops the same way without it (`master-1071-cfdf3cf`, built on
-  2026-11-09). The recipe names both, and a release holds one or the other.
+  2026-11-09). The recipe names `thirdparty/cutlass` alone: a release whose fork held CUTLASS
+  takes none of the recipe's patches.
   `ai-ctl build stable-diffusion.cpp` built that release in 307 steps and 2 min 47 s, 150 CUDA
   objects with those two among them, into a 94.9 MB `sd-server`. FLUX.3 Image Klein made a
   1024×1024 image in 9.9 s, 16 steps at CFG 1.0. Its attention, head size 128 over 4096 tokens
@@ -309,6 +308,23 @@ The session's call in phase 2 of the roadmap `image-video-models`, on moving the
   [security.md §3](../security.md#3-the-api-key): a model started after the key file changed
   takes the new key while the gateway keeps the old one until `down` and `up`.
 - Revisit: when the key's file changes form, or `sd-server` reads its key from its environment.
+
+### 2026-12-07 — Z-Image's attention weights are loaded in three parts, by a patch of ai-ctl's
+
+The session's call in phase 1 of the roadmap `image-video-models`, on 2026-12-06, carried into
+ai-ctl's recipe in its phase 2 as `z-image-parts.patch` (§1): sd.cpp's loader sums the three parts
+of a Z-Image `qkv` weight, as diffusers' `to_q`, `to_k` and `to_v` give it, where it read the first
+part alone. Without it, Z-Image Turbo, converted by sd-cli from its publisher's diffusers shards
+([models.md §3](models.md#3-downloads)), does not load: `invalid tensor part`, the loader finding
+1 key-value head for 30 (`ZImageConfig::detect_from_weights`). With it, the model made its image in
+10.3 s, its load included.
+
+- Set aside: Z-Image Turbo left out until a release loads its publisher's weights, a model phase 1
+  kept.
+- Facts: no release up to `master-1203-da1c031` sums the parts, and no issue of the project's was
+  open on it on 2026-12-06; the patch applies to `master-1204-682da3a` (2026-12-07).
+- Revisit: at each move of the build to a newer release, whose notes are read for a loader that
+  takes the three parts; the patch is then removed.
 
 ### 2026-12-07 — A video is asked by one request that waits for it
 

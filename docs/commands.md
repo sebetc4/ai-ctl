@@ -178,7 +178,7 @@ Each project's recipe:
 |---|---|---|---|---|---|---|
 | `llama.cpp` | `ggml-org/llama.cpp` | `vX.Y.Z`; its nightly `b<N>` are none | `llama-server` | `--version` prints `version: ` | `--list-devices` | — |
 | `whisper.cpp` | `ggml-org/whisper.cpp` | `vX.Y.Z` | `whisper-server` | `--help` names `--inference-path` | — | `api-key.patch`, `reuse-address.patch` |
-| `stable-diffusion.cpp` | `leejet/stable-diffusion.cpp`, with `ggml` and CUTLASS, `thirdparty/cutlass` or, in an older release, `ggml`'s `src/ggml-cuda/vendors/cutlass` | `master-<N>-<hash>` | `sd-server` | `--version` prints `stable-diffusion.cpp version` | `--list-devices` | `listen-failure.patch`, `reuse-address.patch`, `wait-for-job.patch`, `z-image-parts.patch` |
+| `stable-diffusion.cpp` | `leejet/stable-diffusion.cpp`, with `ggml` and CUTLASS, `thirdparty/cutlass` | `master-<N>-<hash>` | `sd-server` | `--version` prints `stable-diffusion.cpp version` | `--list-devices` | `listen-failure.patch`, `reuse-address.patch`, `wait-for-job.patch`, `z-image-parts.patch` |
 | `audio.cpp` | `0xShug0/audio.cpp` | `vX.Y.Z` | `audiocpp_server` | `--version` prints `audio.cpp ` | `--list-devices` | `api-key.patch` |
 
 A build passes `doctor`'s GPU and Toolchain checks or is refused with their remedies, then clones

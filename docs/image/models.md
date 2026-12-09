@@ -114,7 +114,7 @@ Every request answered 200 and every image was clean. Each edit added the scarf 
 ## 2. Requests
 
 From each publisher's code or card read on 2026-12-07, against which each entry's sampling was
-checked:
+checked, at the commits of the table that ends the section:
 
 - **Sizes.** The largest size each model makes on this machine, by phase 1's ladder: 4096×4096,
   sd-server's limit, for thirteen image models; 3072×3072 for Iris-3B Turbo, 2048×2048 for
@@ -156,6 +156,30 @@ checked:
   `language_model.model.…`. LTX-2.5 runs one stage of Euler, where Lightricks samples with
   ancestral Euler in two stages, the second at twice the size through its latent upscaler;
   neither, tried on 2026-12-07, brought the prompt back.
+
+| Model | Card, on Hugging Face | Code |
+|---|---|---|
+| FLUX.3 Image Klein | `black-forest-labs/flux-3-image-klein` `33733762` | BFL's reference code, GitHub `black-forest-labs/flux-3-image-klein` `bfc8889a` |
+| Qwen-Image 2.1 | `Qwen/Qwen-Image-2.1` `d26bb612` | GitHub `QwenLM/Qwen-Image-2.1` `ab96caa9`; diffusers `adfa56f2` |
+| Fibo 2.0 Dev | `briaai/Fibo-2.0-dev` `72415bd0` | diffusers `adfa56f2`; GitHub `Bria-AI/vgl` `v0.10.0` |
+| MiniMax-H3-Image | `MiniMaxAI/MiniMax-H3-Image` `8ced6006` | GitHub `MiniMax-AI/MiniMax-H3-Image` `40850901` |
+| Qwen-Image 2.1 Turbo | `Qwen/Qwen-Image-2.1-Turbo` `fc13ba19` | GitHub `QwenLM/Qwen-Image-2.1` `ab96caa9`; diffusers `adfa56f2` |
+| Krea 2 Turbo | `krea/Krea-2-Turbo` `98e0fe11` | GitHub `krea-ai/krea-2` `db3984fb`; diffusers `adfa56f2` |
+| Ideogram 4 | `ideogram-ai/ideogram-4-fp8` `ee79a723` | — |
+| Z-Image Turbo | `Tongyi-MAI/Z-Image-Turbo` `f332072a` | GitHub `Tongyi-MAI/Z-Image` `26f23eda`; diffusers `adfa56f2` |
+| ERNIE-Image Turbo | `baidu/ERNIE-Image-Turbo` `bc68c81e` | GitHub `baidu/ERNIE-Image` `1f30f5bb` |
+| HiDream-O1-Image Dev | `HiDream-ai/HiDream-O1-Image-Dev` `c0bada0e` | GitHub `HiDream-ai/HiDream-O1-Image` `2c2d29ff` |
+| P-H3-Image | `PrunaAI/P-Image-OSS-Comfy` `177745a6`, `PrunaAI/P-Image-OSS` `e6030847` | diffusers `adfa56f2` |
+| MOSS-Image SFT | `OpenMOSS-Team/MOSS-Image-SFT` `f972bd4b` | GitHub `OpenMOSS/MOSS-Image` `a8b4ca1e` |
+| Iris-3B Turbo | `speridlabs/iris-3b` `adc05b90` | GitHub `speridlabs/iris-3b` `13fcf6a4` |
+| SenseNova U1.5 | `sensenova/SenseNova-U1.5-8B-MoT` `4bc5fb9b` | GitHub `OpenSenseNova/SenseNova-U1` `79389c58` |
+| Z-Image L2P | `zhen-nan/L2P` `df146488` | GitHub `TencentYoutuResearch/T2I-L2P` `fea0d8f9` |
+| Anima Turbo | `circlestone-labs/Anima` `1bb9a04f` | ComfyUI, its runtime, GitHub `comfyanonymous/ComfyUI` `237920dc` |
+| HyperFlow H3 Flash FL2VA | `VideoRebirthAI/hyperflow-h3-flash` `6834923e` | GitHub `Video-Rebirth/hyperflow-h3-flash` `dc67ea77` |
+| LTX-2.5 distilled | `Lightricks/LTX-2.5` `69ecadd4` | GitHub `Lightricks/LTX-2` `c3a7efb1`; diffusers `adfa56f2` |
+| LingBot-Video Dense | `robbyant/lingbot-video-dense-1.3b` `f9789a7d` | GitHub `Robbyant/lingbot-video` `dd5c231` |
+
+diffusers is `huggingface/diffusers` on GitHub, read at its head of 2026-12-07.
 
 ## 3. Downloads
 
@@ -392,10 +416,10 @@ stay, as ceilings.
 
 ### 2026-12-07 — Every model phase 1 kept is served, and use chooses among them
 
-Decided by the user on 2026-12-07, in the roadmap `image-video-models`: "le but ici est de faire
-des bench, de vérifier que tout passe bien, une fois que c'est validé, que l'on a des metrics qui
-mesurent les models et que tout est en place, le choix peut se faire à la réelle utilisation des
-models vu qu'ils ne coutent pas plus cher". The 16 image and three video models phase 1 kept are
+Decided by the user on 2026-12-07, in the roadmap `image-video-models`: the benches are there to
+check that every model runs well and to measure each one; once that holds and everything is in
+place, the choice among them is made by their real use, since a model served costs no more. The
+16 image and three video models phase 1 kept are
 each one more entry on the same backend, loaded alone when a request names it (§1).
 
 - Set aside: the studio's blind grading of the models on its own briefs, then a decision of the
@@ -424,7 +448,6 @@ is what keeps another model from running beside it.
   conversion, run and reading.
 - Each model's repository at the commit §3 pins, through the Hugging Face API
   (`/api/models/<repo>` and `paths-info`), read on 2026-10-20, 2026-10-29 and 2026-12-05 to
-  2026-12-06; its publisher's code and card, read on 2026-12-07 at the commits phase 2's report
-  names.
+  2026-12-06; its publisher's code and card, read on 2026-12-07 at the commits §2 gives.
 - stable-diffusion.cpp at `master-1203-da1c031`: each model's page under `docs/`, `docs/models/ltx2.md`;
   its issue #2220, read on 2026-12-07.
