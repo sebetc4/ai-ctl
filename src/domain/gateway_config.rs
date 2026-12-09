@@ -7,8 +7,9 @@
 //! llama-swap reads: a command is split like a POSIX shell line once the
 //! lines starting with `#` are dropped, and every `${…}` in any value is a
 //! macro. Nothing escapes a `$`, so a value containing `${` is refused.
-//! llama-swap and each backend take ai-ctl's API key from their environment,
-//! so the file holds none. llama-swap's `capacity` router runs models side
+//! llama-swap and each backend but sd-server take ai-ctl's API key from
+//! their environment; sd-server reads the key file by its own
+//! `--api-key-file`, whose path alone the file holds. llama-swap's `capacity` router runs models side
 //! by side while their VRAM budgets fit in one pool, the GPU's memory.
 
 use std::cell::RefCell;
@@ -28,8 +29,8 @@ const HOST: &str = "127.0.0.1";
 /// llama-server answers 503 while the model loads, the others answer once
 /// it is loaded.
 const HEALTH: &str = "/health";
-/// sd-server's readiness endpoint, its index, the one route it answers
-/// without the key. It answers before any weight is read: the first
+/// sd-server's readiness endpoint, its index, the one route but the
+/// `OPTIONS` preflight it answers without the key. It answers before any weight is read: the first
 /// request loads them.
 const SD_INDEX: &str = "/";
 /// The route whisper-server transcribes on, OpenAI's, which the gateway

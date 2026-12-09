@@ -98,9 +98,9 @@ nvcc 13.4.92, g++ 16.2.1 and llama-swap v263.
   request without a key and with `Origin: https://attacker.example` gets its transcription and
   `Access-Control-Allow-Origin: *`. Any local process or web page can therefore use the GPU
   through it, or `POST /load` a path on the host, and a file that fails to load ends the server.
-- **Decided: a patch of ai-ctl's own** (user's decision, 2026-10-20), as for the other two
-  servers ([audio-cpp.md §4](audio-cpp.md#4-the-key),
-  [stable-diffusion-cpp.md §3](../image/stable-diffusion-cpp.md#3-the-key)). It makes the
+- **Decided: a patch of ai-ctl's own** (user's decision, 2026-10-20), as for audio.cpp's
+  server ([audio-cpp.md §4](audio-cpp.md#4-the-key)); `sd-server` has guarded itself since
+  `master-1131` ([stable-diffusion-cpp.md §3](../image/stable-diffusion-cpp.md#3-the-key)). It makes the
   server require the key llama-swap's `env:` hands it, as [security.md §3](../security.md#3-the-api-key)
   guarantees for llama-server. Set aside: serving it without a key as a written exception,
   which opens it to any page and any local account; waiting for upstream or for llama-swap to

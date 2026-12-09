@@ -5,8 +5,8 @@ a VAE and one or more text encoders. It answers OpenAI's image endpoints, the
 stable-diffusion-webui API and job routes of its own, which make the videos.
 ai-ctl builds it, `ai-ctl build stable-diffusion.cpp`, and the gateway serves the inventory's
 `sd-server` models with it. This document says how it builds, runs, gets ready and answers, and what
-guards it; [models.md](models.md) gives the models it serves. ai-ctl builds release `master-1203-da1c031` (2026-12-06),
-whose facts are dated 2026-12-06 and 2026-12-07, probed with nvcc 13.5.37, g++ 16.2.1 and
+guards it; [models.md](models.md) gives the models it serves. This machine built and measured
+release `master-1203-da1c031` (2026-12-06), whose facts are dated 2026-12-06 and 2026-12-07, probed with nvcc 13.5.37, g++ 16.2.1 and
 llama-swap v277. Every other fact below was probed on this machine
 on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `95b30906`,
 2026-10-18), with nvcc 13.4.92, g++ 16.2.1 and llama-swap v263.
@@ -19,11 +19,13 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
   account, MIT, 747 tags. 539 are `master-<N>-<hash>` releases, published several times a day.
   The rest are 206 older `master-<hash>` tags and two `workflow-` tags. A pattern of
   `master-<N>-<hash>`, ordered by `<N>`, picks the releases.
-- **The release built.** `master-1203-da1c031`, the newest on 2026-12-07, the release the models
-  of [models.md](models.md) were measured on. Between `master-1098-b521db4`, built until then, and it: #2436 loads
+- **The release built.** `master-1203-da1c031`, the release the models of [models.md](models.md)
+  were measured on. `ai-ctl build stable-diffusion.cpp` takes the newest release, which nothing
+  here was measured on, `master-1204-682da3a` from 2026-12-07, unless
+  `--ref master-1203-da1c031` names this one. Between `master-1098-b521db4`, built until then, and it: #2436 loads
   LTX's INT8 ConvRot checkpoints, the only form of LTX-2.5's transformer the gateway serves; #2407 removes
   HiDream-O1-Image's speckles; #2492 fixes a crash of the VAE's decode from 2048×2048 up; #2538
-  gives the server `--max-ram`, which bounds the weights three models hold in RAM; #2537 and
+  gives the server `--max-ram`, which bounds the weights two video models hold in RAM; #2537 and
   #2541 lower MiniMax-H3's VRAM. `ai-ctl build stable-diffusion.cpp` built it on 2026-12-07 in
   468 steps and 9 min 52 s, its four patches applied (§2, [security.md §7](../security.md#7-what-ai-ctl-runs)), into a 126.2 MB `sd-server` whose
   `--version` prints `stable-diffusion.cpp version master-1203-da1c031+, commit da1c031`. A build
@@ -114,7 +116,7 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
   - `/sdcpp/v1/*`, for jobs, video and upscaling.
 
   There is no `/health`: at `master-1203`, `GET /` is the one route that answers without the
-  key (§3). `master-1017-be48649` (2026-10-28) adds model routes:
+  key, the `OPTIONS` preflight aside (§3). `master-1017-be48649` (2026-10-28) adds model routes:
   `/sdcpp/v1/model-files`, `/sdcpp/v1/models/load`, `/unload`, `/refresh`, `/status`, and
   `/sdcpp/v1/recipes`. The key guards them (§3). Behind the gateway, probed on 2026-10-29 at
   `master-1024-77b72a2`:
@@ -139,8 +141,8 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
     status): no flag tells it that a model makes video.
   - A video request holds `prompt`, `width`, `height`, `video_frames`, `fps`, `seed`, an
     optional `init_image`, the first frame as a data URI, and `output_format`: left out, an AVI
-    in MJPEG (3.8 MB); `mp4`, H.264 (1.1 MB); `webm`, VP9 (1.1 MB), the last two encoded by the
-    `ffmpeg` of the `PATH`. A request's `sample_params` override the steps, guidance and
+    in MJPEG (3.8 MB); `mp4`, H.264 (1.1 MB); `webm`, VP9 (1.1 MB), the last two encoded by
+    `ffmpeg`, the one `SD_FFMPEG_PATH` names or else the first on the gateway's `PATH`. A request's `sample_params` override the steps, guidance and
     schedule of the command line.
   - `model` in a job's body chooses a recipe of the server's catalog, kept empty: 400
     `invalid_model_config`.
@@ -152,8 +154,17 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
     the loaded model. Read in the server's source, then probed: a script reads by their path
     the images, sounds, videos, `.npy` tensors and media metadata the user can read, an image
     outside the model's directory coming back, a text file refused as an image and as a tensor;
-    it writes only under `--output-dir`, by default `output` in the gateway's directory; it
-    loads only the model's own files, and downloads none, `--autodl` being off.
+    a sound or a video is read by `ffmpeg`, as an encoded clip is written, the file piped whole
+    to its demuxers, held to its format and protocol whitelists. A script writes only under
+    `--output-dir`, by default `output` in the gateway's directory; it loads only the model's
+    own files, and downloads none, `--autodl` being off. `POST /sdcpp/v1/dgl/script` saves a
+    script, any text under a name of one component ending in `.dgl`, under `--dgl-dir`, by
+    default `dgl` in the gateway's directory, never replacing one, and `GET` reads it back; no
+    bound is set on their number, and ai-ctl removes none.
+  - **`?wait=true` holds two of the three submissions**, `img_gen` and `vid_gen`: a DGL job
+    answers 202 at once, with or without it, so that llama-swap does not see it run, and
+    another client's request or the model's `ttl` may stop its server in the middle (Behind
+    llama-swap, below).
 - **The OpenAI route.** `POST /v1/images/generations` reads `prompt`, `n`, `size` (`WxH`),
   `output_format` (`png` by default) and `output_compression`. It ignores `model` and
   `response_format`, and always answers `data[].b64_json`. Steps, CFG and the sampler come from
@@ -225,17 +236,26 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
   - **A poll never starts a model.** ai-ctl writes llama-swap's `upstream.ignorePaths` on
     `^/sdcpp/v1/jobs/` when the inventory holds an `sd-server` model: the poll of a job whose
     server was stopped answers 409, no model started.
-  - **The origin.** The server answers 403 `Request origin is not allowed` to a request whose
-    `Host` it does not know, `host.containers.internal:8080` for one; `localhost`, `127.0.0.1`
-    and `10.0.2.2`, the address OpenWebUI's container reaches the gateway by, pass.
+  - **The origin.** llama-swap forwards the client's `Host`, and the server answers 403
+    `Request origin is not allowed` to a request whose `Host` is neither `localhost`, its listen
+    address nor an IP address, `host.containers.internal:8080` or `laptop.lan:8080` for one;
+    `localhost`, `127.0.0.1` and `10.0.2.2`, the address OpenWebUI's container reaches the gateway
+    by, pass. A client that reaches the gateway by a host name, with `expose = true` or from a
+    container, needs that origin in the `sd-server` models' flags, `cors-origins =
+    "http://<name>:<port>"` under `[defaults.sd-server]`: its requests then pass, and the server
+    answers that origin's pages with CORS and credentials, so that a page of that origin that holds
+    the key reads the images. Probed on 2026-12-09 through the gateway on `127.0.0.1:8089`, with
+    `Host: laptop.lan:8089`: 200 with `cors-origins = "http://laptop.lan:8089"`, 403 without it
+    and for `other.lan:8089`.
 
 ---
 
 ## 3. The Key
 
-- **The server guards itself** since `master-1196` (#2367), by `--api-key`, or `--api-key-file`,
+- **The server guards itself** since `master-1131` (2026-11-25, #2367), by `--api-key`, or `--api-key-file`,
   a file of keys, one a line. Every route needs the key, as `Authorization: Bearer` or
-  `X-Api-Key`, but `GET /` and `OPTIONS`; a request from a foreign origin gets 403, and no
+  `X-Api-Key`, but `GET /` and the `OPTIONS` preflight, answered 204; since `master-1133`, a
+  request from a foreign origin gets 403 before the key is asked, and no
   `Access-Control-*` header goes to an origin `--cors-origins` does not name.
 - **ai-ctl gives it the gateway's key file**, `--api-key-file` with the file `ai-ctl up` keeps
   the key in ([security.md §3](../security.md#3-the-api-key)), and reserves the flags `api-key`
@@ -284,8 +304,8 @@ The session's call in phase 2 of the roadmap `image-video-models`, on moving the
 
 - Set aside: a patch reading `LLAMA_API_KEY`, as the two speech servers have, a patch to carry at
   each release; `--api-key`, which shows the key on the command line.
-- Facts: since `master-1196`, `sd-server` requires the key by its own option and answers 403 to a
-  foreign origin (§3, probed on 2026-12-07). It costs an exception to
+- Facts: since `master-1131`, `sd-server` requires the key by its own option, and since
+  `master-1133` answers 403 to a foreign origin (§3, probed on 2026-12-07). It costs an exception to
   [security.md §3](../security.md#3-the-api-key): a model started after the key file changed
   takes the new key while the gateway keeps the old one until `down` and `up`.
 - Revisit: when the key's file changes form, or `sd-server` reads its key from its environment.

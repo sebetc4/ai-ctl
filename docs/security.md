@@ -57,7 +57,8 @@ the user, which can read everything ai-ctl reads.
   same address and ports, from ai-ctl's builds only: an inventory cannot run them from an image.
   `whisper-server` and `audiocpp_server` require the key by ai-ctl's patches (§7), every route
   but `/health` answering 401 without it; `sd-server` requires it by an option of its own, which
-  ai-ctl gives the key file (§3), every route but `GET /`. ai-ctl passes the loopback address and
+  ai-ctl gives the key file (§3), every route but `GET /` and the `OPTIONS` preflight, answered
+  204 before the key is asked. ai-ctl passes the loopback address and
   reserves the flags that move it or the routes:
   `host`, `port`, `inference-path` and `request-path` for `whisper-server`; `listen-ip` and
   `listen-port` for `sd-server`; `host`, `port`, `config` and the UI's flags for
@@ -77,7 +78,8 @@ squatter's 200 for the backend and forwards it every request for the model, the 
 `Authorization` header included: the squatter gets the key and the prompts, and writes the
 answers, tool calls for OpenCode's agents among them. There is no race to win: the squatter won
 three rounds out of three for each runtime, end to end. ai-ctl cannot close this while llama-swap
-reaches its backends over TCP only and takes any 200 on `/health` for the backend
+reaches its backends over TCP only and takes any 200 on the entry's `checkEndpoint`, `/health`,
+or `/` for `sd-server`, for the backend
 ([stack.md §6.4](stack.md#64-server-and-gateway-arguments)). A `startPort` in the configuration
 would not help: a configured port is as easy to find as the default, by reading the configuration
 or by scanning loopback. The audio and image servers are exposed the same way. Each exits 1 with
@@ -119,7 +121,8 @@ read it; OpenWebUI needs it pasted again in its five settings (§6).
 
 **One key guards the gateway and every backend.** llama-swap forwards the client's
 `Authorization` or `x-api-key` header to the backend unchanged, so a backend started with the
-gateway's key accepts every request that passed the gateway, `/upstream/<model>/…` included. A
+gateway's key accepts every request that passed the gateway, `/upstream/<model>/…` included, but
+`sd-server`, which also refuses a `Host` or an `Origin` it does not know (§4). A
 key on the gateway alone would leave each loaded backend open on its port, where llama-server's
 CORS allows every origin. There is one key, not one per backend: llama-swap cannot rewrite the
 header for each model, and a client holds one key. The flags `api-key` and `api-key-file` are
@@ -129,7 +132,7 @@ every user.
 ### What It Guards
 
 Every request to the gateway or to a backend except the health checks, `sd-server`'s `GET /` and
-the static files of §2:
+`OPTIONS` preflight, answered 204 before the key is asked, and the static files of §2:
 chat and completion requests, the audio and image requests, `/upstream/<model>/…`, `/running`,
 `/logs`, `/api/models/unload`, the pause and resume of every model, the event stream, the Help
 agent's `/api/mcp`, the realtime websockets, the web UI, `/metrics`, `/slots` and `/props`, and
@@ -191,9 +194,12 @@ log stream and use the GPU (finding 1 of the review of 2026-10-15).
   model from a path, says when nothing is there, and ends when the file fails to load
   ([whisper-cpp.md §2](audio/whisper-cpp.md#2-serving)); a script sent to `sd-server` as a job,
   `POST /upstream/<model>/sdcpp/v1/dgl/jobs`, reads the images, sounds, videos, `.npy` tensors
-  and media metadata the user can read, and writes under `output` in the gateway's directory
-  alone ([stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)). OpenWebUI's
-  container holds the key (§6): what runs in it can send these requests.
+  and media metadata the user can read, the sounds and videos through `ffmpeg` (§7), and writes
+  under `output` in the gateway's directory alone; `POST /upstream/<model>/sdcpp/v1/dgl/script`
+  writes a script of any text under `dgl/` in the gateway's directory, one file named `<name>.dgl`
+  of one component, none replaced, with no bound on their number and none removed, and `GET`
+  reads it back ([stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)).
+  OpenWebUI's container holds the key (§6): what runs in it can send these requests.
 
 ---
 
@@ -211,6 +217,13 @@ log stream and use the GPU (finding 1 of the review of 2026-10-15).
   in, and this machine has one on its Wi-Fi interface. To serve one network only, give that
   interface's own address, such as `192.168.1.20:8080`, which nothing else answers on.
 - An exposed gateway still needs the key on each request, sent in clear (§3).
+- An `sd-server` model answers 403 to a client that names the gateway by a host name, such as
+  `http://laptop.lan:8080`: llama-swap forwards the client's `Host`, and the server accepts only
+  `localhost`, its own address and IP addresses
+  ([stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)). Such a client needs
+  `cors-origins = "http://<name>:<port>"` under `[defaults.sd-server]` of the inventory. That
+  opens the image models to that origin's pages too, with credentials: a page served there that
+  holds the key reads their answers.
 - ai-ctl does not touch the firewall. On this machine, the active zone, `FedoraWorkstation` on the
   Wi-Fi interface, allows only `dhcpv6-client`: an exposed gateway would also need a port opened,
   which firewalld opens to IPv4 and IPv6 alike.
@@ -394,8 +407,9 @@ a user needs it.
   start without `LLAMA_API_KEY`. It answers 401 to every request but its health check that sends
   neither `Authorization: Bearer <key>` nor `X-Api-Key: <key>`, and it no longer sends
   `Access-Control-Allow-Origin: *`, which let any page read its answers.
-- stable-diffusion.cpp needs no patch for the key: since `master-1196`, `sd-server` requires it
-  by its own `--api-key-file`, answers 403 to a foreign origin and leaves `GET /` alone open
+- stable-diffusion.cpp needs no patch for the key: since `master-1131`, `sd-server` requires it
+  by its own `--api-key-file`, and since `master-1133` answers 403 to a foreign origin; it leaves
+  `GET /` and the `OPTIONS` preflight open, the preflight answered 204 before the key is asked
   ([stable-diffusion-cpp.md §3](image/stable-diffusion-cpp.md#3-the-key)). Its
   `listen-failure.patch` makes a port it cannot bind end the server with 1 and a message, where
   it exited 0 without a word, so that llama-swap sees the failure. Its `wait-for-job.patch`
@@ -415,6 +429,13 @@ a user needs it.
   second server of the user bind a port the first still listened on and take a share of its
   connections, the key with them, without a word. A port another process listens on now stops
   the server with 1, and a port in TIME-WAIT no longer does.
+
+`sd-server` runs one program of the host itself: `ffmpeg`, the one `SD_FFMPEG_PATH` names or
+else the first on the gateway's `PATH`, as the user and with llama-swap's environment,
+`AI_CTL_API_KEY` in it. It encodes a clip asked as `mp4` or `webm`, and reads the sounds and
+videos a DGL script loads by their path, any file the user can read piped whole to its demuxers.
+Each run is held to ffmpeg's format and protocol whitelists, a file or a pipe
+([stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)).
 
 ### Models
 
@@ -480,6 +501,7 @@ runs no code of the repository, only `gh` on the build's artifact, its sum check
 | `~/.local/state/ai-ctl/gateway/gateway.json` | 0644 | The running gateway's record: PID, binary, address, no secret; removed when it stops |
 | `~/.local/state/ai-ctl/gateway/.lock` | 0644 | The lock `up`, `down`, `status`, `build prune` and `build --force` take, and what its last holder did, no secret |
 | `~/.local/state/ai-ctl/gateway/llama-swap.yaml` | 0644 | The configuration `up` wrote, no secret |
+| `~/.local/state/ai-ctl/gateway/output/`, `gateway/dgl/` | 0755, in a 0700 directory | What a DGL job of `sd-server` writes and the scripts a key holder saves, each folder created by the server at its first write, never emptied by ai-ctl |
 | `~/.local/state/ai-ctl/gateway/audiocpp/<model>.json` | 0644, in a 0700 directory | The configuration an `audiocpp_server` model's server reads, written by `up`: its family, task, mode, path, session options and voices, no secret |
 | `~/.local/state/ai-ctl/logs/gateway.log`, `gateway.log.1` | 0644 | The output of llama-swap and its backends, for this start and the previous one |
 | `~/.local/state/ai-ctl/logs/build-<project>.log` | 0644 | The last build's output |

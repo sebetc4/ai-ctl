@@ -204,9 +204,11 @@ not fit beside the 27B: the first sentence evicts the 27B and waits for Qwen3-TT
 - The image size is the size the image models make. At 1024×1024, an image takes from about
   3 s to two minutes, depending on the model, its load apart; at 2048×2048, an edit from a
   little over a minute to five, and longer for Fibo 2.0 Dev
-  ([image/models.md](image/models.md)). Each image model's
-  budget covers the largest size it was measured at, up to 4096×4096, so a larger size, asked
-  from the command line or by the chat model, passes; it only takes longer.
+  ([image/models.md](image/models.md)). Thirteen image models make up to 4096×4096, sd-server's
+  limit, so that a larger size, asked from the command line or by the chat model, only takes
+  longer; Krea 2 Turbo and Z-Image L2P make 2048×2048 at most and Iris-3B Turbo 3072×3072, a
+  larger size ending their server
+  ([image/models.md §2](image/models.md#2-requests)).
 - The compression is the size of the images you attach. The chat model reads an attached image
   with its projector on the CPU ([stack.md §5](stack.md#5-models)): about 25 s for a 1024×1024
   image, about 4 minutes for a 2048×2048 one or a phone's photo. OpenWebUI compresses an image
@@ -223,9 +225,8 @@ image attached, its `edit_image` tool, with the image's address, which OpenWebUI
 message it sends. The chat model may give the tool a size of its own, which wins over the
 setting: asked to edit a 2048×2048 image, the 27B asked for 2048×2048.
 
-Each image model runs alone on the GPU: the request evicts the chat model, and the chat model
-loads again to write its answer once the image is made. Loaded again, it reads the attached image
-a second time. Checked on 2026-10-30 at 1024×1024: an image with Fibo 2.0 Dev in about 2 min 35 s
+An image model evicts the chat model: the request stops it, and the chat model loads again to
+write its answer once the image is made. Loaded again, it reads the attached image a second time. Checked on 2026-10-30 at 1024×1024: an image with Fibo 2.0 Dev in about 2 min 35 s
 from the question to the answer, an edit with FLUX.3 Image Klein in about 2 minutes, of which
 the 27B read the attached image twice, 26 and 30 s, and FLUX edited it in 22 s.
 

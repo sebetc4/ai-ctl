@@ -121,9 +121,9 @@ each recipe. A build:
 2. clones the repository once without file contents (`git clone --filter=blob:none`), or fetches
    it, resolves `latest` to the clone's newest release tag (`vX.Y.Z` for llama.cpp) and checks
    out the commit, with the submodules its recipe names;
-3. applies the recipe's patches to the sources, such as those that make `whisper-server`,
-   `sd-server` and `audiocpp_server` require the gateway's key, or refuses a release one of them
-   does not apply to;
+3. applies the recipe's patches to the sources, such as those that make `whisper-server` and
+   `audiocpp_server` require the gateway's key, or refuses a release one of them does not apply
+   to;
 4. configures a fresh CMake tree with every compiler named — `nvcc`, and the GCC `nvcc` accepts for
    C, C++ and as its host compiler, never ccache's wrapper — and builds the target only, with Ninja
    when it is installed and one job per processor (`--jobs N` to change it);
@@ -378,8 +378,9 @@ cache-type-k = "q8_0"
 | `backends` | A unique `id`, a `kind`, named after its server: `llama-server`, `whisper-server`, `sd-server` or `audiocpp_server`; and a `source`: `build` names the project that builds the kind's server, `llama.cpp`, `whisper.cpp`, `stable-diffusion.cpp` or `audio.cpp`; `image`, for `llama-server` only, a container image, best pinned by digest (`<image>:<tag>@sha256:<digest>`), since `up` warns of one named by its tag only |
 | IDs | A letter or a digit, then ASCII letters, digits, `.`, `_` and `-`: an ID names a container |
 | `models` | A unique `id`; a declared `backend`; a `dir` and `files` relative to the models directory, never leaving it; the weights: a `model` file for `llama-server` and `whisper-server`, a `model` or a `diffusion-model` for `sd-server`, a `model` file or else the `dir` itself for `audiocpp_server`, which takes no other file; `ctx_size` above zero, for `llama-server` only; `vram_mib` above zero; `ttl` above zero, or absent to keep the model loaded; `repo` and `preload` optional |
+| `sd-server` models | `output`, `"image"`, the default, or `"video"`; `image_input`, `true` by default, `false` for a model that takes no image. The agents' client reads both in the model's capabilities; the other kinds refuse them |
 | `audiocpp_server` models | `family`, required, such as `qwen3_tts`; `task` and `mode`, optional; `[models.session_options]`, strings, finite numbers or booleans, such as `"qwen3_tts.weight_type" = "q8_0"`; `voices`, a directory of reference voices relative to the models directory. ai-ctl writes them into the configuration the server reads; the other kinds refuse them |
-| Flags | Long names without the leading dashes, as the server spells them: `llama-server`'s with `-`, never `_`, since it reads `_` as `-`; a string, which cannot start with `-`, a finite number, never `nan` or `inf`, or a boolean. A file flag cannot be repeated in `flags`, and the flags ai-ctl sets are refused: `host`, `port`, `alias`, `metrics`, `ctx-size`, `model`, `api-key` and `api-key-file` for `llama-server`; `host`, `port`, `model`, `inference-path` and `request-path` for `whisper-server`, which gets `language = "auto"` unless a table sets it; `listen-ip`, `listen-port`, `eager-load`, `model`, `diffusion-model` and `model-dir`, which would give its model routes other files to load, for `sd-server`; `config`, `host`, `port`, `no-ui`, `ui` and `ui-management` for `audiocpp_server` |
+| Flags | Long names without the leading dashes, as the server spells them: `llama-server`'s with `-`, never `_`, since it reads `_` as `-`; a string, which cannot start with `-`, a finite number, never `nan` or `inf`, or a boolean. A file flag cannot be repeated in `flags`, and the flags ai-ctl sets are refused: `host`, `port`, `alias`, `metrics`, `ctx-size`, `model`, `api-key` and `api-key-file` for `llama-server`; `host`, `port`, `model`, `inference-path` and `request-path` for `whisper-server`, which gets `language = "auto"` unless a table sets it; `listen-ip`, `listen-port`, `eager-load`, `model`, `diffusion-model`, `model-dir`, which would give its model routes other files to load, `api-key` and `api-key-file` for `sd-server`; `config`, `host`, `port`, `no-ui`, `ui` and `ui-management` for `audiocpp_server` |
 
 Unknown keys are errors. The rules are all checked together, and `doctor` reports every one the
 inventory breaks. A backend kind decides which model fields apply.

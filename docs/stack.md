@@ -319,7 +319,7 @@ ai-ctl up | down ──► starts and stops llama-swap
 llama-swap reads the `model` field of each request, stops the running backend when the requested
 model needs its place, starts the right one and forwards the request. Its `capacity` router
 decides which models may run together, by their VRAM budgets; with the shipped inventory, the 27B
-and each image model run alone, the 35B beside whisper large-v3-turbo alone, and the speech models
+and most image and video models run alone, the 35B beside whisper large-v3-turbo alone, and the speech models
 share the GPU with one another (§6.4). llama-server's router mode is not used: llama-swap is the
 only layer that swaps ([gpu/llama-swap.md](gpu/llama-swap.md)).
 
@@ -363,7 +363,8 @@ llama-server --host 127.0.0.1 --port ${PORT} --alias <model id> --metrics <model
 ```
 
 `ai-ctl gateway config` prints the whole configuration. llama-swap assigns `${PORT}` and listens on
-`127.0.0.1:8080` itself; it forwards to `http://127.0.0.1:${PORT}` once `/health` answers 200.
+`127.0.0.1:8080` itself; it forwards to `http://127.0.0.1:${PORT}` once the entry's
+`checkEndpoint` answers 200: `/health`, and `/` for `sd-server`, which has no `/health`.
 Any 200: llama-swap checks neither which process holds the port nor anything only the backend
 knows ([security.md §2](security.md#2-what-listens) says what follows). And it reaches a backend
 over TCP only. A probe of 2026-10-18 ran llama-swap v263 with one model served on a unix socket,
@@ -372,8 +373,9 @@ three, since it only parses the URL, but the health check never reached the back
 `logLevel: debug` llama-swap logs `health check not ready: unsupported protocol scheme "unix"`.
 The same backend on TCP passed. v270 does the same (probe of 2026-11-07): its upstream transport
 dials TCP alone.
-Each entry also sets `env: ["LLAMA_API_KEY=${env.AI_CTL_API_KEY}"]`, and a `podman run` passes
-`--env LLAMA_API_KEY` into its container: every backend holds the gateway's API key (§7). An
+Each entry but `sd-server`'s also sets `env: ["LLAMA_API_KEY=${env.AI_CTL_API_KEY}"]`, and a
+`podman run` passes `--env LLAMA_API_KEY` into its container; `sd-server` reads the key file by its
+own `--api-key-file`, and its entry sets no `env`: every backend holds the gateway's API key (§7). An
 idle `ttl` of 1800 s stops the backend after 30 minutes without requests, which frees the VRAM
 entirely, CUDA context included. `--alias` makes llama-server name the model as clients do.
 
@@ -466,7 +468,8 @@ v263 and llama-server `b11538` in front of a fake upstream that logged each requ
 `~/.local/state/ai-ctl/api-key` (under `$XDG_STATE_HOME` when that is set), readable by the user
 only, and keeps it. `up` passes it to llama-swap in the variable `AI_CTL_API_KEY`. The
 configuration reads it from there, `apiKeys: ["${env.AI_CTL_API_KEY}"]`, and passes it to each
-backend as `LLAMA_API_KEY` (§6.4), so neither the configuration nor a command line holds the key,
+backend as `LLAMA_API_KEY`, but to `sd-server`, which reads the key file by its own
+`--api-key-file` (§6.4), so neither the configuration nor a command line holds the key,
 and llama-swap refuses to start without it. Every client sends it as `Authorization: Bearer
 <key>`; `/health` needs none. To change it, remove the file, then run `ai-ctl down` and `ai-ctl
 up`.

@@ -7,7 +7,8 @@
 #  models_dir filled in; ai-ctl generates the gateway configuration from
 #  the installed copy. Each model runs as its own server behind
 #  llama-swap (docs/gpu/llama-swap.md): llama-server for the LLMs,
-#  whisper-server, audiocpp_server and sd-server for speech and images.
+#  whisper-server, audiocpp_server and sd-server for speech, images and
+#  videos.
 #  Flags are the server's long options without the leading dashes:
 #  llama-server's spelled with `-`, `batch-size`, never `batch_size`;
 #  `true` passes a flag alone.
@@ -16,7 +17,7 @@
 version = 1
 
 # Model directories below are relative to this one. One directory per
-# model, grouped by use (llm/, stt/, tts/, image/), so every backend
+# model, grouped by use (llm/, stt/, tts/, image/, video/), so every backend
 # shares this root and an image mounts it once.
 models_dir = "${MODELS_DIR}"
 
@@ -573,8 +574,8 @@ steps = 8
 sampling-method = "euler"
 scheduler = "simple"
 
-# One transformer over pixels and text, no VAE: 28 steps, about 21 s an
-# image at 1024x1024, 94 s at 2048x2048, the size its publisher runs it
+# One transformer over pixels and text, no VAE: 28 steps, about 8 s an
+# image at 1024x1024, 41 s at 2048x2048, the size its publisher runs it
 # at. Its weights stay on the GPU. The sigmas are its publisher's grid.
 # No image input: on this engine its edit ignores the reference.
 [[models]]

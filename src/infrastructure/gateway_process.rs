@@ -216,7 +216,8 @@ impl GatewayProcess for LocalGateway {
             .arg(listen.to_string())
             .current_dir(&self.dir)
             // The configuration reads the key from there, and passes it on
-            // to each backend in its own environment.
+            // to each backend in its own environment but to sd-server, which
+            // reads the key file itself.
             .env(API_KEY_VARIABLE, key)
             .stdin(Stdio::null())
             .stdout(output)
