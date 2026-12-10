@@ -12,7 +12,9 @@ use crate::domain::gateway_config::{self, GatewayConfig, Runtime, ServerFiles};
 use crate::domain::inventory::{Backend, BackendSource, Inventory};
 use crate::domain::machine::{Gpu, Probed};
 
-use super::build::{current, known_recipe, rebuild_reference, rebuild_remedy, unlike_recipe};
+use super::build::{
+    current, known_recipe, rebuild_reference, rebuild_remedy, unlike_recipe, use_remedy,
+};
 use super::ports::{BuildStore, GpuProbe, InventoryStore, found_gpu};
 
 /// A configuration, with what starting a gateway on it takes besides, and
@@ -120,8 +122,11 @@ impl Configurator<'_> {
                     Entry::Vacant(entry) => {
                         let build = current(self.builds, project)?.installed(project)?;
                         if let Some(unlike) = unlike_recipe(recipe, &build) {
+                            let using = use_remedy(self.builds, recipe, &build.id)
+                                .map(|using| format!("run {using}, or "))
+                                .unwrap_or_default();
                             bail!(
-                                "{project} {unlike}; build it again with {}",
+                                "{project} {unlike}; {using}build it again with {}",
                                 rebuild_remedy(project, &build.id, rebuild_reference(&build))
                             );
                         }
@@ -491,6 +496,65 @@ mod tests {
              master-1098-b521db4 --force`, or `ai-ctl build stable-diffusion.cpp` at the newest \
              release if the project withdrew master-1098-b521db4 or its recipe's patches no \
              longer apply to it"
+        );
+    }
+
+    #[test]
+    fn a_build_the_recipes_patches_left_is_sent_first_to_a_newer_release_installed_on_them() {
+        // 0.4.0 installed on a machine where 0.3.1's master-1098 is current
+        // and the release its recipe's patches were rebased onto is built.
+        let mut parts = inventory_parts("/models");
+        parts.backends = vec![Backend {
+            id: "sd".into(),
+            kind: BackendKind::SdServer,
+            source: BackendSource::Build("stable-diffusion.cpp".into()),
+        }];
+        parts.models[0].backend = "sd".into();
+        parts.models[0].ctx_size = None;
+        let installed = Inventory::new(parts).unwrap();
+        let recipe = &crate::domain::recipe::STABLE_DIFFUSION_CPP;
+        let build = |id: &str, patches: Vec<String>| Build {
+            project: "stable-diffusion.cpp".into(),
+            cmake_flags: crate::application::fakes::recipe_flags(recipe),
+            id: BuildId::parse(id).unwrap(),
+            patches,
+            ..b11538()
+        };
+        let master_1098 = build(
+            "master-1098-b521db4",
+            [
+                "api-key.patch",
+                "listen-failure.patch",
+                "reuse-address.patch",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+        );
+        let master_1203 = build(
+            "master-1203-da1c031",
+            recipe
+                .patches
+                .iter()
+                .map(|patch| patch.name.to_owned())
+                .collect(),
+        );
+        let builds = FakeBuilds {
+            other_currents: BTreeMap::from([(
+                "stable-diffusion.cpp".to_owned(),
+                master_1098.id.clone(),
+            )]),
+            builds: vec![master_1098, master_1203],
+            ..FakeBuilds::default()
+        };
+        assert_eq!(
+            message(generate(FakeInventory(Ok(Some(installed))), &builds)),
+            "backend `sd`, which `qwen3.8-27b` uses: stable-diffusion.cpp master-1098-b521db4 \
+             was built without wait-for-job.patch, z-image-parts.patch, which its recipe \
+             applies; run `ai-ctl build use stable-diffusion.cpp master-1203-da1c031`, installed \
+             and built on its recipe, or build it again with `ai-ctl build \
+             stable-diffusion.cpp --ref master-1098-b521db4 --force`, or `ai-ctl build \
+             stable-diffusion.cpp` at the newest release if the project withdrew \
+             master-1098-b521db4 or its recipe's patches no longer apply to it"
         );
     }
 

@@ -1,5 +1,9 @@
 # Changelog — ai-ctl
 
+## 0.4.1 — unreleased
+
+- A current build off its recipe is sent first to a build already installed on it: `doctor`, `up` and `gateway config` name `ai-ctl build use <project> <id>` ahead of the commands that build it again, `<id>` the newest release installed that holds each patch and CMake option of the recipe, past the current build's release, or any release for a build from a commit. 0.4.0's `doctor`, run after 0.3.1 on a machine where `master-1203-da1c031` was built, sent `master-1098-b521db4` to a rebuild of that release, which its recipe's patches no longer apply to, or to the newest release, on which no model was measured.
+
 ## 0.4.0 — 2026-12-10
 
 - Video, and sixteen more image models (roadmap `image-video-models`): the shipped inventory serves 19 `sd-server` models, the 16 image and three video models the roadmap's short pass kept on this machine, each loaded alone when a request names it; each model's files, download, costs, sizes and the form of its requests are in `docs/image/models.md`. A model tells what it takes and makes by two new keys of its entry, `output = "video"` for one that makes clips and `image_input = false` for one that takes no image, which the generated configuration writes into its capabilities; a clip is asked by one request that waits for it, `POST /upstream/<model>/sdcpp/v1/vid_gen?wait=true`, by a patch of ai-ctl's, so that llama-swap sees the model busy until the clip ends, and a poll of a job whose server stopped answers 409 without starting a model.

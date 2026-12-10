@@ -19,7 +19,7 @@ use crate::domain::safetensors;
 
 use super::build::{
     self, Current, rebuild_reference, rebuild_remedy, smoke_test_failure, unlike_recipe,
-    unreadable_remedy,
+    unreadable_remedy, use_remedy,
 };
 use super::gateway_config::Configurator;
 use super::lifecycle::{
@@ -456,7 +456,11 @@ impl Doctor<'_> {
         let current = &build.id;
         let rebuild = rebuild_remedy(project, current, rebuild_reference(&build));
         if let Some(unlike) = unlike_recipe(recipe, &build) {
-            return problem(unlike, rebuild);
+            let remedy = match use_remedy(self.builds, recipe, current) {
+                Some(using) => format!("{using}, or {rebuild}"),
+                None => rebuild,
+            };
+            return problem(unlike, remedy);
         }
         let binary = self.builds.binary(project, current, recipe.binary());
         match self.programs.run(&binary, recipe.smoke_test.args) {
@@ -1325,6 +1329,102 @@ mod tests {
                 "`ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` at the \
                  newest release if the project withdrew v1.0.0 or its \
                  recipe's patches no longer apply to it"
+            )
+        );
+    }
+
+    #[test]
+    fn a_current_build_off_its_recipe_names_a_newer_release_installed_on_it_first() {
+        // An upgrade of ai-ctl whose recipe's patches moved to a newer
+        // release, already built here: `build use` goes to it without a
+        // compile, where a rebuild of the current release may not apply.
+        let recipe = crate::application::fakes::recipe_flags(&crate::domain::recipe::LLAMA_CPP);
+        let mut flags = recipe.clone();
+        flags.remove("LLAMA_USE_PREBUILT_UI");
+        let at = |time: &str| crate::domain::timestamp::Timestamp::parse(time).unwrap();
+        let build = |id: &str, flags: &BTreeMap<String, String>, built: &str| Build {
+            id: crate::domain::build::BuildId::parse(id).unwrap(),
+            cmake_flags: flags.clone(),
+            built_at: at(built),
+            ..v1_0_0()
+        };
+        let current = build("v1.0.0", &flags, "2026-10-01T00:00:00Z");
+        let rebuild = "`ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` \
+                       at the newest release if the project withdrew v1.0.0 or its \
+                       recipe's patches no longer apply to it";
+        let named = |id: &str| {
+            format!(
+                "`ai-ctl build use llama.cpp {id}`, installed and built on its recipe, or {rebuild}"
+            )
+        };
+        let cases = [
+            (
+                "a newer release on its recipe",
+                vec![build("v1.1.0", &recipe, "2026-10-02T00:00:00Z")],
+                named("v1.1.0"),
+            ),
+            (
+                "an older release on its recipe",
+                vec![build("v0.9.0", &recipe, "2026-10-02T00:00:00Z")],
+                rebuild.to_owned(),
+            ),
+            (
+                "a newer release off its recipe",
+                vec![build("v1.1.0", &flags, "2026-10-02T00:00:00Z")],
+                rebuild.to_owned(),
+            ),
+            (
+                "two newer releases on its recipe, the older built last",
+                vec![
+                    build("v1.2.0", &recipe, "2026-10-02T00:00:00Z"),
+                    build("v1.1.0", &recipe, "2026-10-03T00:00:00Z"),
+                ],
+                named("v1.2.0"),
+            ),
+            (
+                "a build from a commit on its recipe",
+                vec![build("d628a98f09", &recipe, "2026-10-02T00:00:00Z")],
+                rebuild.to_owned(),
+            ),
+        ];
+        for (case, others, remedy) in cases {
+            let builds = FakeBuilds {
+                builds: std::iter::once(current.clone()).chain(others).collect(),
+                ..FakeBuilds::current_v1_0_0()
+            };
+            let check = builds_check(&builds, &FakePrograms::default(), installed());
+            assert_eq!(check.status, Status::Fail, "{case}");
+            assert_eq!(check.remedy.as_deref(), Some(remedy.as_str()), "{case}");
+        }
+    }
+
+    #[test]
+    fn a_current_build_from_a_commit_off_its_recipe_names_any_release_installed_on_it() {
+        // No release orders a build from a commit: any release on its recipe
+        // is named, as `build outdated` sends such a build to a release.
+        let mut flags = crate::application::fakes::recipe_flags(&crate::domain::recipe::LLAMA_CPP);
+        flags.remove("LLAMA_USE_PREBUILT_UI");
+        let commit = "d628a98f0912345678901234567890abcdef0123";
+        let made = Build {
+            id: crate::domain::build::BuildId::parse("d628a98f09").unwrap(),
+            commit: crate::domain::build::CommitId::parse(commit).unwrap(),
+            cmake_flags: flags,
+            ..v1_0_0()
+        };
+        let builds = FakeBuilds {
+            current: Some(made.id.clone()),
+            builds: vec![made, v1_0_0()],
+            ..FakeBuilds::default()
+        };
+        let check = builds_check(&builds, &FakePrograms::default(), installed());
+        assert_eq!(check.status, Status::Fail);
+        assert_eq!(
+            check.remedy.as_deref(),
+            Some(
+                "`ai-ctl build use llama.cpp v1.0.0`, installed and built on its recipe, or \
+                 `ai-ctl build llama.cpp --ref d628a98f0912345678901234567890abcdef0123 --force`, or `ai-ctl build llama.cpp` \
+                 at the newest release if the project withdrew d628a98f09 or its recipe's \
+                 patches no longer apply to it"
             )
         );
     }

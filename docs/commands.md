@@ -424,7 +424,9 @@ model is loaded ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)).
 
 It fails when the inventory is missing or invalid, when a backend in use has no current build or
 one made without a patch its recipe now applies or one of its CMake options at its value, with
-the commands that build it again: `ai-ctl build <project> --ref <ref> --force`, `<ref>` its
+`ai-ctl build use <project> <id>` first when a build of a release past the current one's, or of
+any release for a build from a commit, is installed and holds each of them, the newest such
+release named, then the commands that build it again: `ai-ctl build <project> --ref <ref> --force`, `<ref>` its
 release or, for a build from a commit, its full commit, which builds under the release's id once
 a release tags it, or `ai-ctl build <project>` at the newest release when its project withdrew
 the release or the recipe's patches, rebased since onto a newer one, no longer apply to it; for
