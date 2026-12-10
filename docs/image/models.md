@@ -16,7 +16,7 @@ files in one directory, its text encoder and VAE included, a file two models sha
 into both.
 
 The inventory serves 19 models: 16 make images, three make videos, every model phase 1 of the
-roadmap `image-video-models` kept, and a client chooses among them by its use (Decisions). Each
+roadmap `image-video-models` kept (Decisions). Each
 runs alone but three, whose budgets leave room in the gateway's pool of 23019 MiB for a speech
 model: Anima Turbo and HiDream-O1-Image Dev for a whisper model or most text-to-speech models,
 Z-Image Turbo for a whisper model alone. Each budget is the highest VRAM
@@ -406,6 +406,27 @@ download and the measures that set their sampling, sizes and budgets are in
 
 ## Decisions
 
+### 2026-12-10 — Every model phase 1 kept is served; a bench chooses the image models to keep, use the video models
+
+Decided by the user in the roadmap `image-video-models`: on 2026-12-07, that the 16 image and three
+video models phase 1 kept are each served, one more entry on the same backend, loaded alone when a
+request names it (§1); on 2026-12-10, that the image models to keep, three to five, each for the
+uses it serves best, are chosen by a bench in the roadmap's phase 3, the user judging them blind on
+a suite of four families of use — an image from a prompt, an edit by an instruction, a generation
+from references, an image's treatment —, while the video models stay chosen by their real use. It
+will shape §1 and §3: the image models not kept then leave the inventory.
+
+- Set aside: the choice among the image models by their real use, decided on 2026-12-07, a model
+  served costing its disk alone while no request names it: making images is too rare a task for
+  use to rank 16 models, each use judging one context, and their files hold 536 GiB. The studio's
+  blind grading of the models on its own briefs, then a decision of the models to keep before
+  their adoption, set aside on 2026-12-07, the calendar being tight. One model good at every use:
+  the aim is to know which model serves which use.
+- Facts: phase 1's short pass, 16 image models on five prompts and four video models on four
+  briefs, ranked blind by the user on 2026-12-06 and 2026-12-07 (§1); the image models' files
+  measured on 2026-12-10, 536 GiB.
+- Revisit: when a video model is never asked for, or a newer model of a family replaces one.
+
 ### 2026-12-09 — ERNIE-Image Turbo is served on Baidu's text encoder, as Aratako repackages it
 
 Decided by the user on 2026-12-09, in phase 2 of the roadmap `image-video-models`: ERNIE-Image
@@ -448,21 +469,6 @@ stay, as ceilings.
   F16 adds a little detail, in the right direction, "très subtil".
 - Revisit: MOSS-Image SFT's encoder, from Q4_K_M to BF16, the one change of precision that could
   show; a machine with more RAM.
-
-### 2026-12-07 — Every model phase 1 kept is served, and use chooses among them
-
-Decided by the user on 2026-12-07, in the roadmap `image-video-models`: the benches are there to
-check that every model runs well and to measure each one; once that holds and everything is in
-place, the choice among them is made by their real use, since a model served costs no more. The
-16 image and three video models phase 1 kept are
-each one more entry on the same backend, loaded alone when a request names it (§1).
-
-- Set aside: the studio's blind grading of the models on its own briefs, then a decision of the
-  models to keep before their adoption; the calendar was tight, and a model served costs its disk
-  alone while no request names it.
-- Facts: phase 1's short pass, 16 image models on five prompts and four video models on four
-  briefs, ranked blind by the user on 2026-12-06 and 2026-12-07 (§1).
-- Revisit: when a model is never asked for, or a newer model of a family replaces it.
 
 ### 2026-12-07 — A model's budget is the highest peak its requests reached, a failed one's included
 
