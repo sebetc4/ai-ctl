@@ -1,6 +1,6 @@
 # Changelog — ai-ctl
 
-## 0.4.0 — unreleased
+## 0.4.0 — 2026-12-10
 
 - Video, and sixteen more image models (roadmap `image-video-models`): the shipped inventory serves 19 `sd-server` models, the 16 image and three video models the roadmap's short pass kept on this machine, each loaded alone when a request names it; each model's files, download, costs, sizes and the form of its requests are in `docs/image/models.md`. A model tells what it takes and makes by two new keys of its entry, `output = "video"` for one that makes clips and `image_input = false` for one that takes no image, which the generated configuration writes into its capabilities; a clip is asked by one request that waits for it, `POST /upstream/<model>/sdcpp/v1/vid_gen?wait=true`, by a patch of ai-ctl's, so that llama-swap sees the model busy until the clip ends, and a poll of a job whose server stopped answers 409 without starting a model.
 - The inventory at version 2, for those two keys: ai-ctl 0.4.0 refuses an inventory of version 1 by its number, and 0.3.1 refuses one of version 2 the same way. An installed inventory reads the same once its version line is changed, `sed -i 's/^version = 1$/version = 2/' ~/.config/ai-ctl/inventory.toml`; the new models come with the shipped inventory, which `mv ~/.config/ai-ctl/inventory.toml ~/.config/ai-ctl/inventory.toml.0.3.1 && ai-ctl init --models-dir <dir>` installs, an inventory of one's own then carried over by hand.
