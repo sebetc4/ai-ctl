@@ -558,11 +558,12 @@ pub(crate) fn rebuild_remedy(project: &str, id: &BuildId, reference: &str) -> St
 }
 
 /// `build use` of the newest release installed and built as `recipe` says,
-/// to name ahead of building `current` again when it is off its recipe: a
-/// rebuild of its release may meet a patch rebased since onto a newer one.
-/// The release is `current`'s, under another tag, or a later one, as `build
-/// update` never goes back to an older one, `current` itself being off its
-/// recipe whenever this is asked; or any release when `current` was built
+/// to name ahead of building `current` again when it is off its recipe or
+/// cannot be read: a rebuild of its release may meet a patch rebased since
+/// onto a newer one. The release is `current`'s, under another tag, or a
+/// later one, as `build update` never goes back to an older one, `current`
+/// itself being off its recipe or unreadable whenever this is asked; or any
+/// release when `current` was built
 /// from a commit, which no release orders. A build from a commit is never
 /// named. `None` when no such build is installed, or when the listing
 /// `current` was just found in cannot be read again: the rebuild then stands
@@ -586,6 +587,19 @@ pub(crate) fn use_remedy(
                 recipe.project
             )
         })
+}
+
+/// `remedy`, with [`use_remedy`]'s build named first when there is one.
+pub(crate) fn use_first(
+    store: &dyn BuildStore,
+    recipe: &Recipe,
+    current: &BuildId,
+    remedy: String,
+) -> String {
+    match use_remedy(store, recipe, current) {
+        Some(using) => format!("{using}, or {remedy}"),
+        None => remedy,
+    }
 }
 
 /// What `--ref` builds `build` again from: its release tag, or the full
@@ -617,18 +631,25 @@ pub(crate) fn unreadable_remedy(project: &str, id: &BuildId) -> String {
 }
 
 impl Current {
-    /// The installed build, or the error that tells how to get one.
-    pub fn installed(self, project: &str) -> Result<Build> {
+    /// The installed build, or the error that tells how to get one: for a
+    /// build that cannot be read, a build of `store` on its recipe first.
+    pub fn installed(self, store: &dyn BuildStore, project: &str) -> Result<Build> {
         match self {
             Current::Installed(build) => Ok(build),
             Current::None => bail!("{project} has no build; run `ai-ctl build {project}`"),
             Current::Missing(id) => bail!(
                 "the current build of {project}, {id}, is not installed; run `ai-ctl build {project}`"
             ),
-            Current::Unreadable { id, reason } => bail!(
-                "the current build of {project}, {id}, cannot be read: {reason}; run {}",
-                unreadable_remedy(project, &id)
-            ),
+            Current::Unreadable { id, reason } => {
+                let remedy = unreadable_remedy(project, &id);
+                let remedy = match recipe(project) {
+                    Some(recipe) => use_first(store, recipe, &id, remedy),
+                    None => remedy,
+                };
+                bail!(
+                    "the current build of {project}, {id}, cannot be read: {reason}; run {remedy}"
+                )
+            }
         }
     }
 }
@@ -707,7 +728,8 @@ pub fn list(
             let replaced_by = "`ai-ctl build use` or `ai-ctl build`";
             let current = current_or_none(store.current(recipe.project), replaced_by, warn);
             if let Some(id) = &current
-                && let Err(err) = lookup(id.clone(), &builds, &unreadable).installed(recipe.project)
+                && let Err(err) =
+                    lookup(id.clone(), &builds, &unreadable).installed(store, recipe.project)
             {
                 warn(format!("{err:#}"));
             }
@@ -913,7 +935,7 @@ fn project_standing(
     let build = current(store, recipe.project)
         .and_then(|current| match current {
             Current::None => Ok(None),
-            current => current.installed(recipe.project).map(Some),
+            current => current.installed(store, recipe.project).map(Some),
         })
         .unwrap_or_else(|err| {
             warn(format!("{err:#}"));
@@ -2354,7 +2376,7 @@ mod tests {
             reason: "no build.json".into(),
         };
         assert_eq!(
-            message(unreadable.installed("llama.cpp")),
+            message(unreadable.installed(&FakeBuilds::default(), "llama.cpp")),
             "the current build of llama.cpp, d628a98f09, cannot be read: no build.json; run \
              `ai-ctl build llama.cpp --ref d628a98f09 --force`, or `ai-ctl build llama.cpp` at \
              the newest release if the project withdrew d628a98f09 or its \
@@ -2366,15 +2388,17 @@ mod tests {
     #[test]
     fn a_current_build_not_installed_tells_how_to_build_one() {
         assert_eq!(
-            Current::Installed(b11538()).installed("llama.cpp").unwrap(),
+            Current::Installed(b11538())
+                .installed(&FakeBuilds::default(), "llama.cpp")
+                .unwrap(),
             b11538()
         );
         assert_eq!(
-            message(Current::None.installed("llama.cpp")),
+            message(Current::None.installed(&FakeBuilds::default(), "llama.cpp")),
             "llama.cpp has no build; run `ai-ctl build llama.cpp`"
         );
         assert_eq!(
-            message(Current::Missing(id("b9")).installed("llama.cpp")),
+            message(Current::Missing(id("b9")).installed(&FakeBuilds::default(), "llama.cpp")),
             "the current build of llama.cpp, b9, is not installed; run `ai-ctl build llama.cpp`"
         );
         let unreadable = Current::Unreadable {
@@ -2382,11 +2406,34 @@ mod tests {
             reason: "no build.json".into(),
         };
         assert_eq!(
-            message(unreadable.installed("llama.cpp")),
+            message(unreadable.installed(&FakeBuilds::default(), "llama.cpp")),
             "the current build of llama.cpp, v1.0.0, cannot be read: no build.json; run `ai-ctl \
              build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` at the newest \
              release if the project withdrew v1.0.0 or its \
              recipe's patches no longer apply to it"
+        );
+    }
+
+    #[test]
+    fn a_current_build_that_cannot_be_read_names_a_build_installed_on_its_recipe_first() {
+        // The message up, gateway config, build list and build outdated give.
+        let store = FakeBuilds {
+            builds: vec![Build {
+                id: id("v1.1.0"),
+                ..b11538()
+            }],
+            ..FakeBuilds::default()
+        };
+        let unreadable = Current::Unreadable {
+            id: id("v1.0.0"),
+            reason: "no build.json".into(),
+        };
+        assert_eq!(
+            message(unreadable.installed(&store, "llama.cpp")),
+            "the current build of llama.cpp, v1.0.0, cannot be read: no build.json; run `ai-ctl \
+             build use llama.cpp v1.1.0`, installed and built on its recipe, or `ai-ctl build \
+             llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` at the newest release \
+             if the project withdrew v1.0.0 or its recipe's patches no longer apply to it"
         );
     }
 

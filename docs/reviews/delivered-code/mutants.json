@@ -1069,6 +1069,36 @@
       "test": "application::doctor::tests::an_inventory_of_a_newer_version_asks_for_a_newer_ai_ctl",
       "review": "2026-12-07-image-video-models-phase-2",
       "finding": 16
+    },
+    {
+      "id": "M119",
+      "kind": "a match arm removed",
+      "file": "src/application/build.rs",
+      "text": "                    Some(recipe) => use_first(store, recipe, &id, remedy),",
+      "replacement": "                    Some(_) => remedy,",
+      "test": "application::build::tests::a_current_build_that_cannot_be_read_names_a_build_installed_on_its_recipe_first",
+      "review": "2026-12-10-release-0-4-1",
+      "finding": 2
+    },
+    {
+      "id": "M120",
+      "kind": "a sibling path left unguarded",
+      "file": "src/application/doctor.rs",
+      "text": "                    use_first(self.builds, recipe, &id, unreadable_remedy(project, &id)),",
+      "replacement": "                    unreadable_remedy(project, &id),",
+      "test": "application::doctor::tests::a_current_build_that_cannot_be_read_names_a_newer_release_installed_on_its_recipe_first",
+      "review": "2026-12-10-release-0-4-1",
+      "finding": 2
+    },
+    {
+      "id": "M121",
+      "kind": "a match arm removed",
+      "file": "src/application/build.rs",
+      "text": "        Some(using) => format!(\"{using}, or {remedy}\"),",
+      "replacement": "        Some(_) => remedy,",
+      "test": "application::doctor::tests::a_current_build_that_cannot_be_read_names_a_newer_release_installed_on_its_recipe_first",
+      "review": "2026-12-10-release-0-4-1",
+      "finding": 2
     }
   ]
 }

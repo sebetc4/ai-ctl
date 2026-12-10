@@ -120,7 +120,8 @@ impl Configurator<'_> {
                 let build = match builds.entry(project.clone()) {
                     Entry::Occupied(entry) => entry.into_mut(),
                     Entry::Vacant(entry) => {
-                        let build = current(self.builds, project)?.installed(project)?;
+                        let build =
+                            current(self.builds, project)?.installed(self.builds, project)?;
                         if let Some(unlike) = unlike_recipe(recipe, &build) {
                             let using = use_remedy(self.builds, recipe, &build.id)
                                 .map(|using| format!("run {using}, or "))
@@ -566,6 +567,32 @@ mod tests {
                 )
             );
         }
+    }
+
+    #[test]
+    fn a_current_build_that_cannot_be_read_is_sent_first_to_a_build_installed_on_its_recipe() {
+        let installed = Inventory::new(inventory_parts("/models")).unwrap();
+        let builds = FakeBuilds {
+            current: Some(BuildId::parse("v1.0.0").unwrap()),
+            builds: vec![Build {
+                id: BuildId::parse("v1.1.0").unwrap(),
+                ..b11538()
+            }],
+            unreadable: vec![crate::application::ports::Unreadable {
+                dir: "/data/builds/llama.cpp/v1.0.0".into(),
+                reason: "no build.json".into(),
+            }],
+            ..FakeBuilds::default()
+        };
+        assert_eq!(
+            message(generate(FakeInventory(Ok(Some(installed))), &builds)),
+            "backend `llama-native`, which `qwen3.8-27b` uses: the current build of llama.cpp, \
+             v1.0.0, \
+             cannot be read: no build.json; run `ai-ctl build use llama.cpp v1.1.0`, installed \
+             and built on its recipe, or `ai-ctl build llama.cpp --ref v1.0.0 --force`, or \
+             `ai-ctl build llama.cpp` at the newest release if the project withdrew v1.0.0 or \
+             its recipe's patches no longer apply to it"
+        );
     }
 
     #[test]

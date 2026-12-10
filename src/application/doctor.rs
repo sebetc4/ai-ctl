@@ -19,7 +19,7 @@ use crate::domain::safetensors;
 
 use super::build::{
     self, Current, rebuild_reference, rebuild_remedy, smoke_test_failure, unlike_recipe,
-    unreadable_remedy, use_remedy,
+    unreadable_remedy, use_first,
 };
 use super::gateway_config::Configurator;
 use super::lifecycle::{
@@ -436,7 +436,7 @@ impl Doctor<'_> {
             Ok(Current::Unreadable { id, reason }) => {
                 return problem(
                     format!("the current build, {id}, cannot be read: {reason}"),
-                    unreadable_remedy(project, &id),
+                    use_first(self.builds, recipe, &id, unreadable_remedy(project, &id)),
                 );
             }
             Ok(Current::None) if used == Some(true) => {
@@ -456,11 +456,7 @@ impl Doctor<'_> {
         let current = &build.id;
         let rebuild = rebuild_remedy(project, current, rebuild_reference(&build));
         if let Some(unlike) = unlike_recipe(recipe, &build) {
-            let remedy = match use_remedy(self.builds, recipe, current) {
-                Some(using) => format!("{using}, or {rebuild}"),
-                None => rebuild,
-            };
-            return problem(unlike, remedy);
+            return problem(unlike, use_first(self.builds, recipe, current, rebuild));
         }
         let binary = self.builds.binary(project, current, recipe.binary());
         match self.programs.run(&binary, recipe.smoke_test.args) {
@@ -1569,6 +1565,36 @@ mod tests {
             check.remedy.as_deref(),
             Some(
                 "`ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` at the \
+                 newest release if the project withdrew v1.0.0 or its \
+                 recipe's patches no longer apply to it"
+            )
+        );
+    }
+
+    #[test]
+    fn a_current_build_that_cannot_be_read_names_a_newer_release_installed_on_its_recipe_first() {
+        let recipe = crate::application::fakes::recipe_flags(&crate::domain::recipe::LLAMA_CPP);
+        let newer = Build {
+            id: crate::domain::build::BuildId::parse("v1.1.0").unwrap(),
+            cmake_flags: recipe,
+            ..v1_0_0()
+        };
+        let unreadable = FakeBuilds {
+            current: Some(crate::domain::build::BuildId::parse("v1.0.0").unwrap()),
+            builds: vec![newer],
+            unreadable: vec![crate::application::ports::Unreadable {
+                dir: "/data/builds/llama.cpp/v1.0.0".into(),
+                reason: "no build.json".into(),
+            }],
+            ..FakeBuilds::default()
+        };
+        let check = builds_check(&unreadable, &FakePrograms::default(), installed());
+        assert_eq!(check.status, Status::Fail);
+        assert_eq!(
+            check.remedy.as_deref(),
+            Some(
+                "`ai-ctl build use llama.cpp v1.1.0`, installed and built on its recipe, or \
+                 `ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` at the \
                  newest release if the project withdrew v1.0.0 or its \
                  recipe's patches no longer apply to it"
             )
