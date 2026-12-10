@@ -2,7 +2,7 @@
 
 ## 0.4.1 — unreleased
 
-- A current build off its recipe is sent first to a build already installed on it: `doctor`, `up` and `gateway config` name `ai-ctl build use <project> <id>` ahead of the commands that build it again, `<id>` the newest release installed that holds each patch and CMake option of the recipe, past the current build's release, or any release for a build from a commit. 0.4.0's `doctor`, run after 0.3.1 on a machine where `master-1203-da1c031` was built, sent `master-1098-b521db4` to a rebuild of that release, which its recipe's patches no longer apply to, or to the newest release, on which no model was measured.
+- A current build off its recipe is sent first to a build already installed on it: `doctor`, `up` and `gateway config` name `ai-ctl build use <project> <id>` ahead of the commands that build it again, `<id>` the newest release installed that holds each patch and CMake option of the recipe, of the current build's release or a later one, or of any release for a build from a commit. 0.4.0's `doctor`, run after 0.3.1 on a machine where `master-1203-da1c031` was built, sent `master-1098-b521db4` to a rebuild of that release, which its recipe's patches no longer apply to, or to the newest release, on which no model was measured.
 
 ## 0.4.0 — 2026-12-10
 

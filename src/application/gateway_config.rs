@@ -500,9 +500,11 @@ mod tests {
     }
 
     #[test]
-    fn a_build_the_recipes_patches_left_is_sent_first_to_a_newer_release_installed_on_them() {
+    fn a_build_the_recipes_patches_left_is_sent_first_to_a_build_installed_on_them() {
         // 0.4.0 installed on a machine where 0.3.1's master-1098 is current
-        // and the release its recipe's patches were rebased onto is built.
+        // and the release its recipe's patches were rebased onto is built;
+        // and a build of the current release itself under another tag, on
+        // its recipe, which serves as well.
         let mut parts = inventory_parts("/models");
         parts.backends = vec![Backend {
             id: "sd".into(),
@@ -530,32 +532,40 @@ mod tests {
             .map(str::to_owned)
             .to_vec(),
         );
-        let master_1203 = build(
-            "master-1203-da1c031",
-            recipe
-                .patches
-                .iter()
-                .map(|patch| patch.name.to_owned())
-                .collect(),
-        );
-        let builds = FakeBuilds {
-            other_currents: BTreeMap::from([(
-                "stable-diffusion.cpp".to_owned(),
-                master_1098.id.clone(),
-            )]),
-            builds: vec![master_1098, master_1203],
-            ..FakeBuilds::default()
-        };
-        assert_eq!(
-            message(generate(FakeInventory(Ok(Some(installed))), &builds)),
-            "backend `sd`, which `qwen3.8-27b` uses: stable-diffusion.cpp master-1098-b521db4 \
-             was built without wait-for-job.patch, z-image-parts.patch, which its recipe \
-             applies; run `ai-ctl build use stable-diffusion.cpp master-1203-da1c031`, installed \
-             and built on its recipe, or build it again with `ai-ctl build \
-             stable-diffusion.cpp --ref master-1098-b521db4 --force`, or `ai-ctl build \
-             stable-diffusion.cpp` at the newest release if the project withdrew \
-             master-1098-b521db4 or its recipe's patches no longer apply to it"
-        );
+        for other in ["master-1203-da1c031", "master-1098-0000000"] {
+            let on_recipe = build(
+                other,
+                recipe
+                    .patches
+                    .iter()
+                    .map(|patch| patch.name.to_owned())
+                    .collect(),
+            );
+            let builds = FakeBuilds {
+                other_currents: BTreeMap::from([(
+                    "stable-diffusion.cpp".to_owned(),
+                    master_1098.id.clone(),
+                )]),
+                builds: vec![master_1098.clone(), on_recipe],
+                ..FakeBuilds::default()
+            };
+            assert_eq!(
+                message(generate(
+                    FakeInventory(Ok(Some(installed.clone()))),
+                    &builds
+                )),
+                format!(
+                    "backend `sd`, which `qwen3.8-27b` uses: stable-diffusion.cpp \
+                     master-1098-b521db4 was built without wait-for-job.patch, \
+                     z-image-parts.patch, which its recipe applies; run `ai-ctl build use \
+                     stable-diffusion.cpp {other}`, installed and built on its recipe, or build \
+                     it again with `ai-ctl build stable-diffusion.cpp --ref master-1098-b521db4 \
+                     --force`, or `ai-ctl build stable-diffusion.cpp` at the newest release if \
+                     the project withdrew master-1098-b521db4 or its recipe's patches no longer \
+                     apply to it"
+                )
+            );
+        }
     }
 
     #[test]

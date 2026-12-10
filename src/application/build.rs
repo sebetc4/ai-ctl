@@ -560,11 +560,13 @@ pub(crate) fn rebuild_remedy(project: &str, id: &BuildId, reference: &str) -> St
 /// `build use` of the newest release installed and built as `recipe` says,
 /// to name ahead of building `current` again when it is off its recipe: a
 /// rebuild of its release may meet a patch rebased since onto a newer one.
-/// The release is past `current`'s, as `build update` never goes back to an
-/// older one, or any release when `current` was built from a commit, which
-/// no release orders; a build from a commit is never named. `None` when no
-/// such build is installed, or when the listing `current` was just found in
-/// cannot be read again: the rebuild then stands alone.
+/// The release is `current`'s, under another tag, or a later one, as `build
+/// update` never goes back to an older one, `current` itself being off its
+/// recipe whenever this is asked; or any release when `current` was built
+/// from a commit, which no release orders. A build from a commit is never
+/// named. `None` when no such build is installed, or when the listing
+/// `current` was just found in cannot be read again: the rebuild then stands
+/// alone.
 pub(crate) fn use_remedy(
     store: &dyn BuildStore,
     recipe: &Recipe,
@@ -576,7 +578,7 @@ pub(crate) fn use_remedy(
         .into_iter()
         .filter(|build| unlike_recipe(recipe, build).is_none())
         .filter_map(|build| Some((recipe.tags.release(build.id.as_str())?, build.id)))
-        .filter(|(release, _)| since.as_ref().is_none_or(|since| release > since))
+        .filter(|(release, _)| since.as_ref().is_none_or(|since| release >= since))
         .max_by(|(a, _), (b, _)| a.cmp(b))
         .map(|(_, id)| {
             format!(
