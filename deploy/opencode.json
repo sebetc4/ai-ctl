@@ -14,12 +14,6 @@
           "reasoning": true,
           "interleaved": { "field": "reasoning_content" },
           "limit": { "context": 73728, "output": 24576 }
-        },
-        "qwen3.6-35b-a3b": {
-          "name": "Qwen3.6 35B-A3B rapide (local)",
-          "reasoning": true,
-          "interleaved": { "field": "reasoning_content" },
-          "limit": { "context": 106496, "output": 24576 }
         }
       }
     }

@@ -190,31 +190,6 @@ reasoning-effort = "medium"
 
 
 # ---------------------------------------------------------------------
-#  Fast model: MoE 35B, ~3B active parameters
-#  For simple tasks in volume (much faster than the 27B, one notch below
-#  in quality). Fits entirely in VRAM in IQ4_XS; very light KV (hybrid
-#  attention: 10 of 40 layers keep a KV cache, 20 KiB per token in f16).
-#  Estimated VRAM: weights 16.5 GiB + KV f16 128K 2.5 GiB
-#                  + DeltaNet state ~0.06 GiB + buffers ~1.5 GiB = ~20.6 GiB
-#  Measured: 19926 MiB at its peak, the context full (`ai-ctl bench run`,
-#  llama.cpp v1.0.0, CUDA 13.5, 2026-11-14), its vram_mib: whisper
-#  large-v3-turbo runs beside it.
-# ---------------------------------------------------------------------
-[[models]]
-id = "qwen3.6-35b-a3b"
-backend = "llama-native"
-repo = "unsloth/Qwen3.6-35B-A3B-GGUF"
-dir = "llm/qwen3.6-35b-a3b"
-ctx_size = 131072
-vram_mib = 19926
-ttl = 1800
-
-[models.files]
-model = "Qwen3.6-35B-A3B-UD-IQ4_XS.gguf"
-mmproj = "mmproj-F16.gguf"
-
-
-# ---------------------------------------------------------------------
 #  Speech-to-text: three readers, each kept for a use
 #  (docs/audio/whisper-cpp.md §4). VRAM budgets are each model's peak,
 #  measured with its server alone on the GPU; the small ones run side by

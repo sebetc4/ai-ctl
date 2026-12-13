@@ -351,7 +351,6 @@ mod tests {
             ids,
             [
                 "qwen3.8-27b",
-                "qwen3.6-35b-a3b",
                 "whisper-large-v3-turbo",
                 "whisper-large-v3",
                 "qwen3-asr-1.7b",

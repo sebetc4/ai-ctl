@@ -23,7 +23,7 @@ which `ai-ctl init` installs; that file is the source of truth for every value q
 | Gateway | **llama-swap**, the single entry point: it starts and stops the backends by the request's `model` field; **ai-ctl** runs it between `up` and `down`; no systemd unit |
 | Second engine | **vLLM**, only for a targeted NVFP4 test. **SGLang abandoned** on this machine |
 | Main model | **Qwen3.8-27B**, GGUF UD-Q4_K_M + MTP head |
-| Fast model | **Qwen3.6-35B-A3B**, GGUF UD-IQ4_XS |
+| Fast model | **None** since 2026-12-13, Qwen3.6-35B-A3B removed ([Decisions](#decisions)) |
 | Concurrency | **1 slot**: one request at a time, with the whole context |
 | Context | 96K tokens with MTP; ~160K without MTP *(estimated)* |
 | Endpoint | The gateway: `http://127.0.0.1:8080/v1` (OpenAI) and `/v1/messages` (Anthropic) |
@@ -180,16 +180,16 @@ and SELinux enforcing:
 
 ## 5. Models
 
-| | Qwen3.8-27B | Qwen3.6-35B-A3B |
-|---|---|---|
-| Role | Main: quality | Fast: simple tasks in volume |
-| Architecture | Dense 27B, hybrid attention | MoE 35B, ~3B active, hybrid attention |
-| Files | UD-Q4_K_M (16.5 GB) + MTP Q4_0 (1.37 GB) | UD-IQ4_XS (17.7 GB) |
-| Vision | Yes, `mmproj-F16` (~0.9 GB, kept on the CPU) | Yes, `mmproj-F16` |
-| Native context | 262K | 262K |
-| Licence | Apache 2.0 | Apache 2.0 |
+| | Qwen3.8-27B |
+|---|---|
+| Role | Main: quality, the shipped inventory's one chat model |
+| Architecture | Dense 27B, hybrid attention |
+| Files | UD-Q4_K_M (16.5 GB) + MTP Q4_0 (1.37 GB) |
+| Vision | Yes, `mmproj-F16` (~0.9 GB, kept on the CPU) |
+| Native context | 262K |
+| Licence | Apache 2.0 |
 
-**Vision on the CPU.** Both projectors stay on the CPU (`no-mmproj-offload`), which saves their
+**Vision on the CPU.** The projector stays on the CPU (`no-mmproj-offload`), which saves its
 0.9 GB of VRAM but makes an image slow to read. llama-server caps a Qwen-VL image at 4096 tokens
 by default (`tools/mtmd/clip.cpp:1756` at `b11700`), a 2048×2048 image or a phone's photo; the
 27B read one in 231 s, and a 1024×1024 image, 1024 tokens, in 24 to 30 s (2026-10-30, through
@@ -260,18 +260,15 @@ accuracy at the same size): sizes measured before that date should be checked ag
   diff -u base.jinja gguf.jinja
   ```
 
-- **Checked on 2026-10-10**, at the commits [toolchain.md §5](toolchain.md#5-machine-setup) pins: every SHA-256 equal to the Hub's. Both
-  templates differ from Qwen's (`Qwen/Qwen3.8-27B` at `1d4bf0f`, `Qwen/Qwen3.6-35B-A3B` at
-  `995ad96`) in control flow only: they add no text to the prompt, no link and no character
-  outside ASCII, and end with a comment naming Unsloth's fixes. Documented by Unsloth on both
-  model cards: the `developer` role treated as `system`, and tool calling (nested arguments
-  rendered as JSON; arguments taken only as an object, so a JSON string raises an error in the 27B
-  and renders no parameter in the 35B). Not documented there: the leading
-  system and developer messages merged into one (named in the 27B template's comment; the 35B
-  merges two at most and drops a later system message silently, where the 27B raises an error), a
-  conversation with no user message accepted, and, in the 27B only, `reasoning_effort: "high"`
-  read as `xhigh` — Qwen's template rejects `high`, which §7.1 passes on. The user accepted the
-  templates as shipped, these three included, to be tested through the gateway.
+- **Checked on 2026-10-10**, at the commits [toolchain.md §5](toolchain.md#5-machine-setup) pins: every SHA-256 equal to the Hub's. The 27B's
+  template differs from Qwen's (`Qwen/Qwen3.8-27B` at `1d4bf0f`) in control flow only: no text added
+  to the prompt, no link, nothing outside ASCII, and a last comment on Unsloth's fixes. On Unsloth's
+  model card: the `developer` role treated as `system`, and tool calling (nested arguments rendered
+  as JSON; arguments taken only as an object, a JSON string raising an error). Not documented there:
+  the leading system and developer messages merged into one, a later system message raising an error
+  (the template's comment names it); a conversation with no user message accepted;
+  `reasoning_effort: "high"` read as `xhigh` — Qwen's template rejects `high`, which §7.1 passes on.
+  The user accepted it as shipped, these three included, to be tested through the gateway.
 - **ai-ctl neither downloads nor verifies models**: the commands above are run by hand, and the
   inventory holds no revision or hash (user's decision, 2026-10-10). A model library managed by
   ai-ctl — pins, downloads, checks, template review — is a direction for a later roadmap.
@@ -320,7 +317,7 @@ ai-ctl up | down ──► starts and stops llama-swap
 llama-swap reads the `model` field of each request, stops the running backend when the requested
 model needs its place, starts the right one and forwards the request. Its `capacity` router
 decides which models may run together, by their VRAM budgets; with the shipped inventory, the 27B
-and most image and video models run alone, the 35B beside whisper large-v3-turbo alone, and the speech models
+and most image and video models run alone, and the speech models
 share the GPU with one another (§6.4). llama-server's router mode is not used: llama-swap is the
 only layer that swaps ([gpu/llama-swap.md](gpu/llama-swap.md)).
 
@@ -342,9 +339,6 @@ filled to its limit: 21422 MiB at its peak, 1.3 GiB under the estimate, and the 
 `vram_mib` since. It leaves 2.6 GiB of the GPU's 24043 usable MiB, provided the display runs on the
 iGPU. The variant without MTP reaches ~160K tokens within the estimated budget; it is in
 `deploy/inventory.toml`, commented out, and not measured.
-
-The 35B, estimated at ~20.6 GiB from its parts in the inventory's comment, was measured the same
-day and the same way: 19926 MiB at its peak, its `vram_mib` since.
 
 ### 6.3 Model Settings
 
@@ -400,11 +394,10 @@ keeps free, and moves no layer to the CPU. Each model takes its `vram_mib` from 
 budget exceeds the pool takes all of it, and runs alone. Evicting a model costs its `vram_mib`
 (`evict_cost`): llama-swap makes room by evicting, among the idle models when they free enough
 and among all the running ones otherwise, those whose budgets add up to the least, which are the
-quickest to load again. The 27B and the 35B need 41348 MiB together, so they
-never run together; whisper large-v3-turbo fits beside the 35B, 22139 MiB of the pool's 23019, and
-not beside the 27B. A model with no `capacities` would take nothing and start beside any other, so
-ai-ctl writes one for every model; a margin that leaves the pool nothing is refused by `doctor`'s
-configuration check, `gateway config` and `up`.
+quickest to load again. The 27B and whisper large-v3-turbo need 23635 MiB, past the pool's 23019,
+so they never run together. A model with no `capacities` would take nothing and start beside any
+other, so ai-ctl writes one for every model; a margin that leaves the pool nothing is refused by
+`doctor`'s configuration check, `gateway config` and `up`.
 
 Decided: the capacity router, in place of the `matrix` sets ai-ctl computed from the same
 budgets, one per largest combination of models that fit together, and of their bound of 20000
@@ -511,8 +504,7 @@ gateway's models: files in, a file out, one line back. Its first task is image g
 
 For a text task, later:
 
-- The model is the client's setting, such as `qwen3.8-27b`: both chat models declare the same
-  capabilities.
+- The model is the client's setting, `qwen3.8-27b`, the shipped inventory's one chat model.
 - If the client speaks the Anthropic protocol, `/v1/messages` is available; the Responses
   API is at `/v1/responses`. Both stream through llama-swap unbuffered, tool calls included
   (checked on 2026-10-12). In a Messages stream, llama-server opens the text block before it
@@ -537,8 +529,7 @@ For a text task, later:
   file, `~` expanded and the final newline dropped (checked with OpenCode 1.19.0 on 2026-10-16);
 - the inventory's model IDs: llama-swap routes a request on its `model` field, and llama-server
   answers to the same name (`--alias`);
-- limits of 73,728 context + 24,576 output = 96K for the 27B, and 106,496 + 24,576 = 128K for the
-  35B, to stay within each model's `ctx_size`;
+- limits of 73,728 context + 24,576 output = 96K for the 27B, to stay within its `ctx_size`;
 - `"reasoning": true` and `"interleaved": {"field": "reasoning_content"}` to send the reasoning back
   in the history;
 - **`small_model` pointing at the local model.** Otherwise OpenCode uses a remote model by default
@@ -630,6 +621,16 @@ connection, the empty task model and autocomplete turned off among them.
 
 ## Decisions
 
+### 2026-12-13 — Qwen3.6-35B-A3B removed, no fast model until its successor
+
+Decided by the user on 2026-12-13, in the roadmap `moe-engines-trial`: Qwen3.6-35B-A3B, far behind
+newer models on the published LLM benchmarks, leaves the inventory, the OpenCode configuration and
+the machine; the 27B is the one chat model until the trial names a fast one (§1, §5, §6, §7.2).
+
+- Set aside: keeping it until its successor enters the inventory; the user removed it at once.
+- Facts: 19926 MiB of VRAM at its peak, `ai-ctl bench run` on 2026-11-14; 18.6 GB on disk.
+- Revisit: when the trial's decision names a fast model.
+
 ### 2026-11-14 — llama.cpp built from its releases `vX.Y.Z`
 
 Decided with the user at the opening of the roadmap `release-0-3-1`, built in its phase 0: ai-ctl
@@ -678,11 +679,10 @@ shapes §1, §4.4 and [toolchain.md §5](toolchain.md#5-machine-setup), and the 
 - [llama.cpp issue #22364 — presets and `load-on-startup`](https://github.com/ggml-org/llama.cpp/issues/22364)
 - [Llama-server router mode (glukhov.org)](https://glukhov.org/llm-hosting/llama-cpp/llama-server-router-mode/)
 - [Unsloth — Qwen3.8-27B GGUF](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF)
-- [Unsloth — Qwen3.6-35B-A3B GGUF](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/tree/main)
 - [Unsloth — Qwen3.6 guide (MTP, NVFP4, sampling)](https://unsloth.ai/docs/models/qwen3.6)
 - [Unsloth — Qwen3.8 guide](https://unsloth.ai/docs/models/qwen3.8)
 - [Unsloth — MTP guide](https://unsloth.ai/docs/models/mtp)
-- [Qwen — Qwen3.8-27B chat template](https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/chat_template.jinja), [Qwen3.6-35B-A3B chat template](https://huggingface.co/Qwen/Qwen3.6-35B-A3B/blob/main/chat_template.jinja)
+- [Qwen — Qwen3.8-27B chat template](https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/chat_template.jinja)
 - [llama.cpp — `gguf-dump`](https://github.com/ggml-org/llama.cpp/blob/master/gguf-py/gguf/scripts/gguf_dump.py)
 - [Pillar Security — LLM backdoors at the inference level: poisoned templates](https://www.pillar.security/blog/llm-backdoors-at-the-inference-level-the-threat-of-poisoned-templates), [chat template backdoors across 18 models and 4 engines](https://www.pillar.security/blog/from-discovery-to-large-scale-validation-chat-template-backdoors-across-18-models-and-4-engines), [arXiv 2602.04653](https://arxiv.org/pdf/2602.04653v3)
 - [Atomic Chat — Qwen 3.8 27B locally (architecture, benchmarks)](https://atomic.chat/blog/guides/how-to-run-qwen-3-8-locally)

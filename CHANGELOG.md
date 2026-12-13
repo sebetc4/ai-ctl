@@ -1,5 +1,9 @@
 # Changelog — ai-ctl
 
+## 0.4.2 — unreleased
+
+- Qwen3.6-35B-A3B removed from the shipped inventory and from the OpenCode configuration ai-ctl ships, on the user's decision of 2026-12-13, the model being far behind the newer ones on the published LLM benchmarks: the 27B is the one chat model until a fast model is chosen (`docs/stack.md`, Decisions). An installed inventory keeps serving it until its `[[models]]` entry `qwen3.6-35b-a3b` and that entry's `[models.files]` table are removed from `~/.config/ai-ctl/inventory.toml`, then `ai-ctl down` and `ai-ctl up`; its files go with `rm -r <models_dir>/llm/qwen3.6-35b-a3b`, and an OpenCode configuration copied from `deploy/opencode.json` loses its `qwen3.6-35b-a3b` model by hand.
+
 ## 0.4.1 — 2026-12-10
 
 - A current build off its recipe, or one that cannot be read, is sent first to a build already installed on its recipe: `doctor`, `up` and `gateway config`, and the warnings of `build list` and `build outdated` on a build that cannot be read, name `ai-ctl build use <project> <id>` ahead of the commands that build it again, `<id>` the newest release installed that holds each patch and CMake option of the recipe, of the current build's release or a later one, or of any release for a build from a commit. 0.4.0's `doctor`, run after 0.3.1 on a machine where `master-1203-da1c031` was built, sent `master-1098-b521db4` to a rebuild of that release, which its recipe's patches no longer apply to, or to the newest release, on which no model was measured.

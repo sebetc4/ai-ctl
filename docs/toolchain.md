@@ -182,7 +182,7 @@ order a fresh machine takes it.
    machine one written in January named driver 580.119.02 on 2026-10-12, under 615.71.09;
    `ai-ctl doctor` checks that the specification in use mounts the
    loaded driver's libraries and only paths on disk, and that no other names an older one.
-3. **Models**, with `hf download` (about 37 GB), one directory per model under `$MODELS_DIR`,
+3. **Models**, with `hf download` (about 19 GB), one directory per model under `$MODELS_DIR`,
    grouped by use (`llm/`, later `tts/`, `stt/`, `image/`); on this machine `MODELS_DIR` is
    `/ai/models` and `HF_HOME` is `/ai/cache/huggingface`. Each download is checked before its
    first use, as [stack.md](stack.md#where-models-come-from) says under "Where Models Come
@@ -194,10 +194,6 @@ order a fresh machine takes it.
      Qwen3.8-27B-UD-Q4_K_M.gguf mmproj-F16.gguf MTP/mtp-Qwen3.8-27B-Q4_0.gguf \
      --revision 4ca720788d1e01f1bff70c033e0d0028fd02e502 \
      --local-dir "$MODELS_DIR/llm/qwen3.8-27b"
-   hf download unsloth/Qwen3.6-35B-A3B-GGUF \
-     Qwen3.6-35B-A3B-UD-IQ4_XS.gguf mmproj-F16.gguf \
-     --revision a483e9e6cbd595906af30beda3187c2663a1118c \
-     --local-dir "$MODELS_DIR/llm/qwen3.6-35b-a3b"
    ```
 
 4. **Inventory and check**: `ai-ctl init --models-dir "$MODELS_DIR"` installs the inventory, then

@@ -45,10 +45,9 @@ What follows from it:
   ([stack.md §7](../stack.md#7-client-configuration)).
 - **A resident process exists**, holding no VRAM: llama-swap, between `ai-ctl up` and
   `ai-ctl down`.
-- **Most switches are swaps.** The chat models need 19926 and 21422 MiB, the image and video
-  models 12093 to 23937 MiB ([below](#the-backends)): the 27B and most image and video models run
-  alone, the 35B beside whisper large-v3-turbo alone, and the speech models share the GPU with one
-  another. A sentence read
+- **Most switches are swaps.** The chat model needs 21422 MiB, the image and video models 12093
+  to 23937 MiB ([below](#the-backends)): the 27B and most image and video models run alone, and the
+  speech models share the GPU with one another. A sentence read
   aloud or an image asked from a chat evicts the chat model, which loads again for the next message
   ([openwebui.md](../openwebui.md)). The agents' client batches work by domain.
 
@@ -61,7 +60,7 @@ backends, each with several models; each model's `vram_mib` is its peak measured
 
 | Domain | Backend | What it is | GPU notes |
 |---|---|---|---|
-| LLM | llama.cpp (`llama-server`), [stack.md](../stack.md) | GGUF inference, OpenAI and Anthropic APIs | 19926 and 21422 MiB for the 35B and the 27B, measured on 2026-11-14 at v1.0.0 built with CUDA 13.5: the 27B runs alone, the 35B beside whisper large-v3-turbo alone |
+| LLM | llama.cpp (`llama-server`), [stack.md](../stack.md) | GGUF inference, OpenAI and Anthropic APIs | 21422 MiB for the 27B, measured on 2026-11-14 at v1.0.0 built with CUDA 13.5: it runs alone |
 | Speech-to-text | whisper.cpp (`whisper-server`), [audio/whisper-cpp.md](../audio/whisper-cpp.md) | ggml; `/v1/audio/transcriptions` | 2213 and 3895 MiB for large-v3-turbo and large-v3 |
 | Speech, all tasks | audio.cpp (`audiocpp_server`), [audio/audio-cpp.md](../audio/audio-cpp.md) | ggml; TTS, voice cloning, ASR (110+ model families); `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/tasks/run` | 5550 MiB for Qwen3-ASR, 5530 to 12610 MiB for the five TTS models, measured on 2026-11-16 at v0.9.5 built with CUDA 13.5, the cloning ones with the voice library's longest reference, 38.56 s |
 | Image and video | stable-diffusion.cpp (`sd-server`), [image/stable-diffusion-cpp.md](../image/stable-diffusion-cpp.md) | ggml; `/v1/images/generations`, `/v1/images/edits`, and its own jobs for videos | 12093 to 23937 MiB for the 16 image and three video models, measured in 2026-12 at `master-1203-da1c031`, each the highest peak its requests reached, their weights in RAM (2 to 33 GiB): each runs alone but Anima Turbo, HiDream-O1-Image Dev and Z-Image Turbo, which leave room for a speech model |
