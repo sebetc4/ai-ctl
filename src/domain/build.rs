@@ -254,9 +254,9 @@ pub fn c_compiler_beside(cxx: &Path) -> Option<PathBuf> {
 /// Every `-D` option of the build `id`: the recipe's own, its release
 /// options when `id` is a release, then the builder's, which take
 /// precedence. Every compiler is named, so CMake finds neither a
-/// compiler cache's wrapper nor another toolkit on the `PATH`; ggml still
-/// launches the compilers through ccache when it is installed
-/// (`GGML_CCACHE`, on by default), which only speeds up a rebuild.
+/// compiler cache's wrapper nor another toolkit on the `PATH`; the compile
+/// step still launches them through ccache when it is installed, which only
+/// speeds up a rebuild and is no option of the build.
 pub fn cmake_flags(
     recipe: &Recipe,
     toolchain: &Toolchain,

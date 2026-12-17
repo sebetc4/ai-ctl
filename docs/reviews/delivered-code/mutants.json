@@ -1209,6 +1209,16 @@
       "test": "application::build::tests::a_compiled_binary_that_cannot_be_kept_is_neither_tested_nor_installed",
       "review": "2026-12-17-basalt-adoption-phase-1",
       "finding": 22
+    },
+    {
+      "id": "M133",
+      "kind": "an option dropped",
+      "file": "src/infrastructure/cmake.rs",
+      "text": "            \"-DCMAKE_CUDA_COMPILER_LAUNCHER=ccache\",\n        ]\n    } else {",
+      "replacement": "        ]\n    } else {",
+      "test": "infrastructure::cmake::tests::every_compiler_runs_through_ccache_where_it_is_installed",
+      "review": "2026-12-17-basalt-adoption-phase-1",
+      "finding": 21
     }
   ]
 }

@@ -19,7 +19,7 @@ and prints these commands as remedies.
 | git | 2.19.2 or newer | `git` | Builds use a partial clone (`--filter=blob:none`) whose checkout fetches the files lazily: 2.19.0 made `clone` check the objects it receives, and 2.19.2 fixed the lazy fetch (git's release notes) |
 | uv | 0.9.30 or newer, for Basalt alone | `uv` | Installs the Python Basalt's server runs on, with its packages, inside the build; 0.9.30 is the first to offer Python 3.13.12. One too old is updated by `uv self update` when `uv`'s own installer put it in `~/.local/bin`, which comes before the package's on the `PATH` |
 | Ninja | Optional | `ninja-build` | Builds use it when it is installed: an exact progress line, and better scheduling of the CUDA compilations than Make |
-| ccache | Optional | `ccache` | ggml compiles through it when it is installed (`GGML_CCACHE`), which speeds up a rebuild; builds never use its `g++` wrapper as a compiler |
+| ccache | Optional | `ccache` | Every build compiles through it when it is installed (`CMAKE_<LANG>_COMPILER_LAUNCHER`), which speeds up a rebuild; builds never use its `g++` wrapper as a compiler |
 
 ai-ctl itself builds with the Rust toolchain its `rust-toolchain.toml` pins, here and in the CI:
 rustup installs it, with `clippy` and `rustfmt`, at the first `cargo` or `rustc` command run in

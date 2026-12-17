@@ -71,7 +71,8 @@ impl Compiler for Cmake {
             .arg(job.source)
             .arg("-B")
             .arg(&tree)
-            .args(generator())
+            .args(generator(on_path))
+            .args(launchers(on_path))
             .args(definitions(job.flags));
         log.stream("configure", configure, &mut |_| {})?;
 
@@ -114,17 +115,35 @@ impl Compiler for Cmake {
     }
 }
 
+/// Whether a program of this name is on the `PATH`.
+fn on_path(name: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(name).is_file()))
+}
+
+/// Every compiler through `ccache` when it is installed, for each project
+/// alike: ggml's own `GGML_CCACHE`, which steps aside for a launcher, covers
+/// neither audio.cpp, which turns it off, nor Basalt. No option of the
+/// build: the binary is the same.
+fn launchers(installed: impl Fn(&str) -> bool) -> &'static [&'static str] {
+    if installed("ccache") {
+        &[
+            "-DCMAKE_C_COMPILER_LAUNCHER=ccache",
+            "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache",
+            "-DCMAKE_CUDA_COMPILER_LAUNCHER=ccache",
+        ]
+    } else {
+        &[]
+    }
+}
+
 /// Ninja when it is installed: its `[n/total]` counters give an exact
 /// progress, and it schedules the CUDA compilations better than Make.
-fn generator() -> Vec<&'static str> {
-    let on_path = |name: &str| {
-        std::env::var_os("PATH")
-            .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(name).is_file()))
-    };
-    if on_path("ninja") || on_path("ninja-build") {
-        vec!["-G", "Ninja"]
+fn generator(installed: impl Fn(&str) -> bool) -> &'static [&'static str] {
+    if installed("ninja") || installed("ninja-build") {
+        &["-G", "Ninja"]
     } else {
-        vec![]
+        &[]
     }
 }
 
@@ -396,6 +415,29 @@ mod tests {
     }
 
     #[test]
+    fn every_compiler_runs_through_ccache_where_it_is_installed() {
+        assert_eq!(
+            launchers(|name| name == "ccache"),
+            [
+                "-DCMAKE_C_COMPILER_LAUNCHER=ccache",
+                "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache",
+                "-DCMAKE_CUDA_COMPILER_LAUNCHER=ccache",
+            ]
+        );
+        assert!(launchers(|_| false).is_empty());
+        assert!(on_path("sh"));
+        assert!(!on_path("no-such-program"));
+    }
+
+    #[test]
+    fn ninja_builds_where_it_is_installed_under_either_name() {
+        for ninja in ["ninja", "ninja-build"] {
+            assert_eq!(generator(|name| name == ninja), ["-G", "Ninja"]);
+        }
+        assert!(generator(|_| false).is_empty());
+    }
+
+    #[test]
     fn compile_configures_a_fresh_tree_then_builds_the_target_into_the_log() {
         let dir = tempfile::tempdir().unwrap();
         let (cmake, calls) = (dir.path().join("cmake"), dir.path().join("calls"));
@@ -451,7 +493,8 @@ mod tests {
             &tree.display().to_string(),
         ]
         .into_iter()
-        .chain(generator())
+        .chain(generator(on_path).iter().copied())
+        .chain(launchers(on_path).iter().copied())
         .chain(["-DGGML_CUDA=ON"])
         .collect::<Vec<_>>()
         .join(" ");
