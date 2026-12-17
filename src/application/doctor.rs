@@ -73,6 +73,7 @@ impl Doctor<'_> {
         // Read once: every check judges the same GPU.
         let gpu = self.gpu.gpu();
         let inventory = self.inventory.load();
+        let used = used_projects(&inventory);
         // What the inspection could not read; the GPU check reports the GPU.
         let mut unread = Vec::new();
         let inspection = self.inspector().inspect(&gpu, &mut |event| {
@@ -94,19 +95,14 @@ impl Doctor<'_> {
                 Section::new("GPU and driver", gpu_checks(&gpu, &accounted)),
                 Section::new(
                     "Toolchain",
-                    toolchain::inspect(
-                        self.toolchain,
-                        gpu.found(),
-                        installs_python(&used_projects(&inventory)),
-                    )
-                    .checks,
+                    toolchain::inspect(self.toolchain, gpu.found(), installs_python(&used)).checks,
                 ),
                 Section::new(
                     "Containers (image backends only)",
                     self.container_checks(gpu.found().map(|gpu| gpu.driver_version.as_str())),
                 ),
                 Section::new("Power", self.power_checks()),
-                Section::new("Builds", self.build_checks(&inventory)),
+                Section::new("Builds", self.build_checks(&used)),
                 Section::new("Inventory", self.inventory_checks(inventory)),
                 Section::new("Gateway", gateway),
             ],
@@ -380,8 +376,7 @@ impl Doctor<'_> {
 
     /// Each project's current build runs. A project a model runs on needs
     /// one; the others are reported when they have one.
-    fn build_checks(&self, inventory: &Result<Option<Inventory>>) -> Vec<Check> {
-        let used = used_projects(inventory);
+    fn build_checks(&self, used: &Option<BTreeSet<&str>>) -> Vec<Check> {
         let mut checks: Vec<Check> = RECIPES
             .iter()
             .map(|recipe| {

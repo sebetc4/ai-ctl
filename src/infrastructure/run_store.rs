@@ -179,12 +179,11 @@ struct BuildJson {
     toolkit: String,
     host_compiler: HostCompilerJson,
     cmake_flags: BTreeMap<String, String>,
-    /// Left out when the build has none, as in format 3's first runs,
-    /// saved before builds had patches.
+    /// Left out when the build has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     patches: Vec<String>,
     /// Left out when the build has no Python of its own.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     python: Option<String>,
     built_at: String,
 }

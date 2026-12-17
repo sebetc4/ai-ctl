@@ -555,16 +555,12 @@ pub(super) fn unlike_recipe(recipe: &Recipe, build: &Build) -> Option<String> {
             unset.join(", ")
         ));
     }
-    if let Some(Runtime { python, .. }) = recipe.runtime {
-        match build.python {
-            Some(built) if built == python => {}
-            Some(built) => differences.push(format!(
-                "with Python {built}, where its recipe installs {python}"
-            )),
-            None => differences.push(format!(
-                "without Python {python}, which its recipe installs"
-            )),
-        }
+    if let Some(Runtime { python, .. }) = recipe.runtime
+        && build.python != Some(python)
+    {
+        differences.push(format!(
+            "without Python {python}, which its recipe installs"
+        ));
     }
     (!differences.is_empty())
         .then(|| format!("{} was built {}", build.id, differences.join(", and ")))
@@ -1435,6 +1431,21 @@ mod tests {
             }
         }
 
+        /// The use case on the world's doubles, at [`NOW`].
+        fn builder(&self) -> Builder<'_> {
+            Builder {
+                gpu: &self.gpu,
+                toolchain: &self.toolchain,
+                sources: &self.sources,
+                compiler: &self.compiler,
+                store: &self.store,
+                gateway: &self.gateway,
+                python: &self.python,
+                programs: &self.programs,
+                clock: &|| Timestamp::from_unix(NOW).unwrap(),
+            }
+        }
+
         fn build(&self, reference: Option<&str>, force: bool) -> (Result<Built>, Vec<Event>) {
             self.build_with(&self.compiler, reference, force)
         }
@@ -1446,17 +1457,9 @@ mod tests {
             reference: Option<&str>,
             force: bool,
         ) -> (Result<Built>, Vec<Event>) {
-            let clock = || Timestamp::from_unix(NOW).unwrap();
             let builder = Builder {
-                gpu: &self.gpu,
-                toolchain: &self.toolchain,
-                sources: &self.sources,
                 compiler,
-                store: &self.store,
-                gateway: &self.gateway,
-                python: &self.python,
-                programs: &self.programs,
-                clock: &clock,
+                ..self.builder()
             };
             let mut events = Vec::new();
             let request = Request {
@@ -1472,18 +1475,7 @@ mod tests {
         /// Applies the patches of `recipe` to the world's checkout of
         /// v1.0.0.
         fn apply_patches(&self, recipe: &Recipe, events: &mut Vec<Event>) -> Result<()> {
-            let clock = || Timestamp::from_unix(NOW).unwrap();
-            let builder = Builder {
-                gpu: &self.gpu,
-                toolchain: &self.toolchain,
-                sources: &self.sources,
-                compiler: &self.compiler,
-                store: &self.store,
-                gateway: &self.gateway,
-                python: &self.python,
-                programs: &self.programs,
-                clock: &clock,
-            };
+            let builder = self.builder();
             let checkout = self.sources.checkout(recipe, "v1.0.0")?;
             builder.apply_patches(recipe, &checkout, &id("v1.0.0"), &mut |event| {
                 events.push(event)
@@ -1492,18 +1484,7 @@ mod tests {
 
         /// The smoke test of `recipe` on the world's programs.
         fn smoke_test(&self, recipe: &Recipe) -> Result<()> {
-            let clock = || Timestamp::from_unix(NOW).unwrap();
-            let builder = Builder {
-                gpu: &self.gpu,
-                toolchain: &self.toolchain,
-                sources: &self.sources,
-                compiler: &self.compiler,
-                store: &self.store,
-                gateway: &self.gateway,
-                python: &self.python,
-                programs: &self.programs,
-                clock: &clock,
-            };
+            let builder = self.builder();
             builder.smoke_test(recipe, Path::new("/data/builds/.staging/bin/x"))
         }
     }
@@ -1745,20 +1726,13 @@ mod tests {
 
     #[test]
     fn a_build_on_another_python_is_off_its_recipe() {
-        let built = |python: Option<Version>| Build {
-            python,
+        let built = |patch: u32| Build {
+            python: Some(Version::new(3, 13, patch)),
             ..faithful(&BASALT, "v0.8.0")
         };
+        assert_eq!(unlike_recipe(&BASALT, &built(12)), None);
         assert_eq!(
-            unlike_recipe(&BASALT, &built(Some(Version::new(3, 13, 12)))),
-            None
-        );
-        assert_eq!(
-            unlike_recipe(&BASALT, &built(Some(Version::new(3, 13, 11)))).as_deref(),
-            Some("v0.8.0 was built with Python 3.13.11, where its recipe installs 3.13.12")
-        );
-        assert_eq!(
-            unlike_recipe(&BASALT, &built(None)).as_deref(),
+            unlike_recipe(&BASALT, &built(11)).as_deref(),
             Some("v0.8.0 was built without Python 3.13.12, which its recipe installs")
         );
     }
@@ -2630,18 +2604,7 @@ mod tests {
     #[test]
     fn an_unknown_project_or_reference_is_refused() {
         let world = World::new();
-        let clock = || Timestamp::from_unix(NOW).unwrap();
-        let builder = Builder {
-            gpu: &world.gpu,
-            toolchain: &world.toolchain,
-            sources: &world.sources,
-            compiler: &world.compiler,
-            store: &world.store,
-            gateway: &world.gateway,
-            python: &world.python,
-            programs: &world.programs,
-            clock: &clock,
-        };
+        let builder = world.builder();
         let request = Request {
             project: "nope.cpp",
             reference: None,
@@ -3696,18 +3659,7 @@ mod tests {
             projects: &[ProjectStanding],
             jobs: Option<usize>,
         ) -> (Updated, Vec<Event>) {
-            let clock = || Timestamp::from_unix(NOW).unwrap();
-            let builder = Builder {
-                gpu: &self.gpu,
-                toolchain: &self.toolchain,
-                sources: &self.sources,
-                compiler: &self.compiler,
-                store: &self.store,
-                gateway: &self.gateway,
-                python: &self.python,
-                programs: &self.programs,
-                clock: &clock,
-            };
+            let builder = self.builder();
             let mut events = Vec::new();
             let updated = builder.update(projects, jobs, &mut |event| events.push(event));
             (updated, events)

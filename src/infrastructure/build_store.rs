@@ -41,8 +41,7 @@ const LOG: &str = "build.log";
 /// The directory beside the binary that holds a copy of each patch applied
 /// to the build's sources.
 const PATCHES: &str = "patches";
-/// The metadata format this ai-ctl writes and reads: format 2 added
-/// `patches`.
+/// The metadata format this ai-ctl writes and reads.
 const FORMAT: u32 = 2;
 
 /// `build.json`, as written to disk.
@@ -57,9 +56,8 @@ struct Metadata {
     host_compiler: Compiler,
     cmake_flags: BTreeMap<String, String>,
     patches: Vec<String>,
-    /// Left out by a build without a Python of its own, as those made
-    /// before any had one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Left out by a build without a Python of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
     python: Option<String>,
     built_at: String,
 }
