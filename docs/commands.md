@@ -196,8 +196,9 @@ its default is the gateway's. The build takes some 400 MB, and goes whole with `
 
 A build passes `doctor`'s GPU and Toolchain checks, `uv`'s with them for Basalt, or is refused with their remedies, then clones
 the repository once (`--filter=blob:none`), checks out the commit with the submodules its recipe
-names, fetched the same way, a submodule's own within it and none the commit does not hold, a submodule a kill left without a commit during its first fetch cloned again, applies the recipe's patches, configures a fresh CMake tree with every
-compiler named, builds the target, installs the server's Python for Basalt, runs the new binary's smoke test, which must exit 0 and print
+names, fetched the same way, a submodule's own within it and none the commit does not hold, a submodule a kill left without a commit during its first fetch cloned again, applies the recipe's patches, installs the server's Python for Basalt, ahead of a compile that a
+failed download then does not cost, configures a fresh CMake tree with every
+compiler named, builds the target, runs the new binary's smoke test, which must exit 0 and print
 its text, and its device listing, which must list a CUDA device, and installs it under its id: the
 release tag, or the commit's first ten digits. A release's build also takes the options its recipe
 sets for a release alone: llama.cpp's `LLAMA_BUILD_IS_DEV=OFF`, with which `--version` prints the

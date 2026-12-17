@@ -24,7 +24,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
-use crate::application::ports::{BuildStore, Contents, Staged, Unreadable};
+use crate::application::ports::{BuildStore, Compiled, Contents, Staged, Unreadable};
 use crate::domain::build::{Build, BuildId, CURRENT, CommitId};
 use crate::domain::machine::{HostCompiler, Version};
 use crate::domain::timestamp::Timestamp;
@@ -252,9 +252,7 @@ impl BuildStore for FsBuildStore {
 
     fn stage(&self, build: &Build, contents: &Contents) -> Result<Staged> {
         let Contents {
-            artifact,
             binary,
-            log,
             patches,
             source,
             files,
@@ -263,16 +261,6 @@ impl BuildStore for FsBuildStore {
         let dir = self.hidden(&build.project, "staging", &build.id);
         let staged = (|| {
             fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
-            let binary = dir.join(binary);
-            if let Some(parent) = binary.parent() {
-                fs::create_dir_all(parent)
-                    .with_context(|| format!("cannot create {}", parent.display()))?;
-            }
-            fs::copy(artifact, &binary).with_context(|| {
-                format!("cannot copy {} to {}", artifact.display(), binary.display())
-            })?;
-            fs::copy(log, dir.join(LOG))
-                .with_context(|| format!("cannot copy {}", log.display()))?;
             if !patches.is_empty() {
                 let copies = dir.join(PATCHES);
                 fs::create_dir(&copies)
@@ -288,13 +276,12 @@ impl BuildStore for FsBuildStore {
             }
             let metadata = dir.join(METADATA);
             fs::write(&metadata, to_json(build)?)
-                .with_context(|| format!("cannot write {}", metadata.display()))?;
-            Ok(binary)
+                .with_context(|| format!("cannot write {}", metadata.display()))
         })();
         match staged {
-            Ok(binary) => Ok(Staged {
+            Ok(()) => Ok(Staged {
+                binary: dir.join(binary),
                 dir,
-                binary,
                 build: build.clone(),
             }),
             Err(err) => {
@@ -303,6 +290,19 @@ impl BuildStore for FsBuildStore {
                 Err(err)
             }
         }
+    }
+
+    fn add_compiled(&self, staged: &Staged, compiled: &Compiled) -> Result<()> {
+        let Compiled { artifact, log } = compiled;
+        let Staged { dir, binary, .. } = staged;
+        let parent = binary.parent().unwrap_or(dir);
+        fs::create_dir_all(parent)
+            .with_context(|| format!("cannot create {}", parent.display()))?;
+        fs::copy(artifact, binary).with_context(|| {
+            format!("cannot copy {} to {}", artifact.display(), binary.display())
+        })?;
+        fs::copy(log, dir.join(LOG)).with_context(|| format!("cannot copy {}", log.display()))?;
+        Ok(())
     }
 
     fn publish(&self, staged: &Staged, replace: bool) -> Result<()> {
@@ -585,17 +585,24 @@ mod store_tests {
     impl Fixture {
         /// Stages `build` with the fixture's binary alone, and `patches`.
         fn stage(&self, build: &Build, patches: &[Patch]) -> Result<Staged> {
-            self.store.stage(
+            let staged = self.store.stage(
                 build,
                 &Contents {
-                    artifact: &self.artifact,
                     binary: "llama-server",
-                    log: &self.log,
                     patches,
                     source: &self.source,
                     files: &[],
                 },
-            )
+            )?;
+            self.store.add_compiled(&staged, &self.compiled())?;
+            Ok(staged)
+        }
+
+        fn compiled(&self) -> Compiled {
+            Compiled {
+                artifact: self.artifact.clone(),
+                log: self.log.clone(),
+            }
         }
 
         fn install(&self, id: &str, at: i64) -> Build {
@@ -684,9 +691,7 @@ mod store_tests {
         fs::write(f.source.join("uv.lock"), "version = 1\n").unwrap();
         fs::write(f.source.join("CMakeLists.txt"), "project(basalt)\n").unwrap();
         Contents {
-            artifact: &f.artifact,
             binary: "bin/basalt",
-            log: &f.log,
             patches: &[],
             source: &f.source,
             files: &["serve", "uv.lock"],
@@ -699,6 +704,7 @@ mod store_tests {
         let contents = python_server(&f);
         let staged = f.store.stage(&build("v1", 10), &contents).unwrap();
         assert_eq!(staged.binary, staged.dir.join("bin/basalt"));
+        f.store.add_compiled(&staged, &f.compiled()).unwrap();
         f.store.publish(&staged, false).unwrap();
 
         let dir = f.store.project_dir("llama.cpp").join("v1");
@@ -756,6 +762,28 @@ mod store_tests {
         let message = format!("{:#}", f.stage(&build("b2", 20), &patches).err().unwrap());
         assert!(message.starts_with("cannot write "), "{message}");
         assert!(f.project_entries().is_empty(), "{:?}", f.project_entries());
+    }
+
+    #[test]
+    fn what_was_compiled_and_cannot_be_copied_is_told() {
+        let f = fixture();
+        let staged = f.stage(&build("b2", 20), &[]).unwrap();
+        let missing = f.source.join("missing");
+        for compiled in [
+            Compiled {
+                artifact: missing.clone(),
+                ..f.compiled()
+            },
+            Compiled {
+                log: missing.clone(),
+                ..f.compiled()
+            },
+        ] {
+            let added = f.store.add_compiled(&staged, &compiled);
+            let message = format!("{:#}", added.unwrap_err());
+            let expected = format!("cannot copy {}", missing.display());
+            assert!(message.starts_with(&expected), "{message}");
+        }
     }
 
     #[test]

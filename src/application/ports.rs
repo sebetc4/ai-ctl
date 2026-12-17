@@ -203,15 +203,12 @@ pub trait Compiler {
     fn clean(&self, project: &str) -> Result<()>;
 }
 
-/// What [`BuildStore::stage`] copies into a build's directory.
+/// What [`BuildStore::stage`] copies into a build's directory, and where
+/// its binary goes.
 #[derive(Debug, Clone, Copy)]
 pub struct Contents<'a> {
-    /// The target's binary, where the compilation left it.
-    pub artifact: &'a Path,
-    /// Its path in the build's directory.
+    /// The binary's path in the build's directory.
     pub binary: &'a str,
-    /// The build log.
-    pub log: &'a Path,
     /// The patches applied to the sources.
     pub patches: &'a [Patch],
     /// The sources, at the build's commit.
@@ -221,8 +218,8 @@ pub struct Contents<'a> {
     pub files: &'a [&'a str],
 }
 
-/// A build made but not yet installed: its directory, out of sight of the
-/// installed builds, holds the binary and the metadata.
+/// A build being made, not yet installed: its directory, out of sight of the
+/// installed builds, holds the metadata, then the binary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Staged {
     pub dir: PathBuf,
@@ -250,6 +247,8 @@ pub trait BuildStore {
     fn binary(&self, project: &str, id: &BuildId, name: &str) -> PathBuf;
     /// Copies `contents` beside the build's metadata, out of sight.
     fn stage(&self, build: &Build, contents: &Contents) -> Result<Staged>;
+    /// Copies what was compiled, the binary and its log, into a staged build.
+    fn add_compiled(&self, staged: &Staged, compiled: &Compiled) -> Result<()>;
     /// Installs a staged build under its id; with `replace`, an installed
     /// build of the same id gives way to it.
     fn publish(&self, staged: &Staged, replace: bool) -> Result<()>;

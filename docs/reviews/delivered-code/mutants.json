@@ -1189,6 +1189,26 @@
       "test": "application::build::tests::a_server_that_sees_no_gpu_says_so",
       "review": "2026-12-17-basalt-adoption-phase-1",
       "finding": 3
+    },
+    {
+      "id": "M131",
+      "kind": "two steps in the other order",
+      "file": "src/application/build.rs",
+      "text": "        if let Some(Runtime { python, .. }) = recipe.runtime {\n            events(Event::Environment { python });\n            self.python.install(&staged.dir, python).with_context(|| {\n                format!(\n                    \"cannot install Python {python} and the packages {} runs on\",\n                    recipe.binary()\n                )\n            })?;\n        }\n        let compiled = self\n            .compiler\n            .compile(job, &mut |progress| events(Event::Compile(progress)))?;\n        self.store.add_compiled(staged, &compiled)?;\n",
+      "replacement": "        let compiled = self\n            .compiler\n            .compile(job, &mut |progress| events(Event::Compile(progress)))?;\n        self.store.add_compiled(staged, &compiled)?;\n        if let Some(Runtime { python, .. }) = recipe.runtime {\n            events(Event::Environment { python });\n            self.python.install(&staged.dir, python).with_context(|| {\n                format!(\n                    \"cannot install Python {python} and the packages {} runs on\",\n                    recipe.binary()\n                )\n            })?;\n        }\n",
+      "test": "application::build::tests::a_python_that_cannot_be_installed_leaves_no_build",
+      "review": "2026-12-17-basalt-adoption-phase-1",
+      "finding": 22
+    },
+    {
+      "id": "M132",
+      "kind": "a `?` swallowing its error",
+      "file": "src/application/build.rs",
+      "text": "        self.store.add_compiled(staged, &compiled)?;",
+      "replacement": "        let _ = self.store.add_compiled(staged, &compiled);",
+      "test": "application::build::tests::a_compiled_binary_that_cannot_be_kept_is_neither_tested_nor_installed",
+      "review": "2026-12-17-basalt-adoption-phase-1",
+      "finding": 22
     }
   ]
 }

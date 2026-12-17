@@ -125,11 +125,12 @@ each recipe. A build:
 3. applies the recipe's patches to the sources, such as those that make `whisper-server` and
    `audiocpp_server` require the gateway's key, or refuses a release one of them does not apply
    to;
-4. configures a fresh CMake tree with every compiler named — `nvcc`, and the GCC `nvcc` accepts for
+4. for Basalt, whose server is written in Python, installs with `uv` a Python of its own in the
+   build and the packages its `uv.lock` pins, ahead of a compile that a failed download then does
+   not cost;
+5. configures a fresh CMake tree with every compiler named — `nvcc`, and the GCC `nvcc` accepts for
    C, C++ and as its host compiler, never ccache's wrapper — and builds the target only, with Ninja
    when it is installed and one job per processor (`--jobs N` to change it);
-5. for Basalt, whose server is written in Python, installs with `uv` a Python of its own in the
-   build and the packages its `uv.lock` pins;
 6. runs the new binary as its recipe says (for llama.cpp, `--version`, which must print
    `version: `, and `--list-devices`, which must list a CUDA device);
 7. installs it under its id — the release tag, or the first ten digits of the commit — and points

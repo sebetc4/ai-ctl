@@ -185,9 +185,6 @@ impl Builder<'_> {
             artifact: recipe.artifact,
             jobs: request.jobs,
         };
-        let compiled = self
-            .compiler
-            .compile(&job, &mut |progress| events(Event::Compile(progress)))?;
 
         let build = Build {
             project: recipe.project.to_owned(),
@@ -195,7 +192,7 @@ impl Builder<'_> {
             commit: checkout.commit,
             toolkit: toolchain.toolkit(),
             host_compiler: toolchain.compiler().clone(),
-            cmake_flags: flags,
+            cmake_flags: flags.clone(),
             patches: recipe
                 .patches
                 .iter()
@@ -207,15 +204,13 @@ impl Builder<'_> {
         let staged = self.store.stage(
             &build,
             &Contents {
-                artifact: &compiled.artifact,
                 binary: recipe.installed_path(),
-                log: &compiled.log,
                 patches: recipe.patches,
                 source: &checkout.dir,
                 files: recipe.runtime.map_or(&[], |runtime| runtime.files),
             },
         )?;
-        let installed = self.complete(recipe, &staged, events).and_then(|()| {
+        let installed = self.complete(recipe, &staged, &job, events).and_then(|()| {
             let _gateway_lock = match &replaced {
                 Some(replaced) => {
                     let lock = self.gateway.lock("replacing an installed build")?;
@@ -421,11 +416,14 @@ impl Builder<'_> {
     }
 
     /// Makes the staged build the one it is installed as, with the Python its
-    /// server runs on, and tests it.
+    /// server runs on and the binary `job` compiles, and tests it. The
+    /// Python, which is downloaded, comes first: a failed download is told
+    /// before a long compile, not after it.
     fn complete(
         &self,
         recipe: &Recipe,
         staged: &Staged,
+        job: &CompileJob,
         events: &mut dyn FnMut(Event),
     ) -> Result<()> {
         if let Some(Runtime { python, .. }) = recipe.runtime {
@@ -437,6 +435,10 @@ impl Builder<'_> {
                 )
             })?;
         }
+        let compiled = self
+            .compiler
+            .compile(job, &mut |progress| events(Event::Compile(progress)))?;
+        self.store.add_compiled(staged, &compiled)?;
         events(Event::Testing);
         self.smoke_test(recipe, &staged.binary)
     }
@@ -1295,6 +1297,7 @@ mod tests {
         staged_files: RefCell<Vec<String>>,
         discarded: Cell<usize>,
         replaced: Cell<bool>,
+        add_fails: bool,
         publish_fails: bool,
         discard_fails: bool,
         set_current_fails: bool,
@@ -1347,6 +1350,11 @@ mod tests {
                 dir,
                 build: build.clone(),
             })
+        }
+        fn add_compiled(&self, staged: &Staged, compiled: &Compiled) -> Result<()> {
+            ensure!(!self.add_fails, "cannot copy the binary: disk full");
+            assert_eq!(staged.binary.file_name(), compiled.artifact.file_name());
+            Ok(())
         }
         fn publish(&self, staged: &Staged, replace: bool) -> Result<()> {
             ensure!(
@@ -1632,11 +1640,14 @@ mod tests {
             [(staging.clone(), python)]
         );
         assert_eq!(*world.programs.ran.borrow(), [staging.join("bin/basalt")]);
+        // What needs the network comes before the compile.
         assert_eq!(
-            events[events.len() - 3..],
+            events[events.len() - 5..],
             [
-                Event::Compile(Progress::Building { done: 2, total: 2 }),
                 Event::Environment { python },
+                Event::Compile(Progress::Configuring),
+                Event::Compile(Progress::Building { done: 1, total: 2 }),
+                Event::Compile(Progress::Building { done: 2, total: 2 }),
                 Event::Testing,
             ]
         );
@@ -1664,6 +1675,7 @@ mod tests {
         assert!(world.store.builds.borrow().is_empty());
         assert!(world.store.other_currents.borrow().is_empty());
         assert!(world.programs.ran.borrow().is_empty(), "nothing to test");
+        assert!(world.compiler.flags.borrow().is_none(), "nothing compiled");
     }
 
     #[test]
@@ -2164,8 +2176,20 @@ mod tests {
         world.compiler.compile_fails = true;
         let text = message(world.build(None, false).0);
         assert!(text.contains("build-llama.cpp.log"), "{text}");
-        assert!(world.store.staged.borrow().is_empty());
+        assert_eq!(world.store.discarded.get(), 1);
+        assert!(world.store.builds.borrow().is_empty());
         assert_eq!(*world.store.current.borrow(), None);
+    }
+
+    #[test]
+    fn a_compiled_binary_that_cannot_be_kept_is_neither_tested_nor_installed() {
+        let mut world = World::new();
+        world.store.add_fails = true;
+        let text = message(world.build(None, false).0);
+        assert_eq!(text, "cannot copy the binary: disk full");
+        assert!(world.programs.ran.borrow().is_empty(), "nothing to test");
+        assert_eq!(world.store.discarded.get(), 1);
+        assert!(world.store.builds.borrow().is_empty());
     }
 
     #[test]

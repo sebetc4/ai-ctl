@@ -23,8 +23,8 @@ use std::time::{Duration, Instant};
 use ai_ctl::application::gateway_config::Configurator;
 use ai_ctl::application::lifecycle::{Configuration, Down, Event, Lifecycle, Up};
 use ai_ctl::application::ports::{
-    BuildStore, Containers, Contents, GatewayProcess, GatewayStore, GpuProbe, RunningModel, Staged,
-    Unreadable,
+    BuildStore, Compiled, Containers, Contents, GatewayProcess, GatewayStore, GpuProbe,
+    RunningModel, Staged, Unreadable,
 };
 use ai_ctl::domain::build::{Build, BuildId, CommitId};
 use ai_ctl::domain::machine::{Gpu, GpuProcess, HostCompiler, Probed, Version};
@@ -451,6 +451,9 @@ impl BuildStore for ThisBinary {
         self.0.clone()
     }
     fn stage(&self, _: &Build, _: &Contents) -> Result<Staged> {
+        unreachable!("read-only")
+    }
+    fn add_compiled(&self, _: &Staged, _: &Compiled) -> Result<()> {
         unreachable!("read-only")
     }
     fn publish(&self, _: &Staged, _: bool) -> Result<()> {

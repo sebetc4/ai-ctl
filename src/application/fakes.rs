@@ -30,7 +30,7 @@ use crate::domain::recipe::{LLAMA_CPP, Recipe};
 use crate::domain::timestamp::Timestamp;
 
 use super::ports::{
-    BuildStore, CdiProbe, ChatClient, ChatRequest, Containers, Contents, GatewayApi,
+    BuildStore, CdiProbe, ChatClient, ChatRequest, Compiled, Containers, Contents, GatewayApi,
     GatewayProcess, GatewayRecord, GatewayStore, GpuMonitor, GpuProbe, Installed, InventoryStore,
     Liveness, ModelServer, Monitoring, PortCheck, PowerProbe, ProcessStat, ProcessTable,
     ProgramOutput, Programs, PythonEnvironment, Readings, Reply, RunStore, RunningModel, Signal,
@@ -478,6 +478,9 @@ impl BuildStore for FakeBuilds {
             .join(name)
     }
     fn stage(&self, _: &Build, _: &Contents) -> Result<Staged> {
+        unreachable!("read-only")
+    }
+    fn add_compiled(&self, _: &Staged, _: &Compiled) -> Result<()> {
         unreachable!("read-only")
     }
     fn publish(&self, _: &Staged, _: bool) -> Result<()> {
