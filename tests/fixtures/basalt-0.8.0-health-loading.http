@@ -1,0 +1,8 @@
+HTTP/1.0 503 Service Unavailable
+Server: BaseHTTP/0.6 Python/3.13.12
+Date: Thu, 17 Dec 2026 14:21:46 GMT
+Content-Type: application/json
+Retry-After: 5
+Content-Length: 251
+
+{"status": "loading", "max_context": 0, "model": "qwen4-35b-a3b-basalt", "images": true, "api_key": true, "loaded": false, "loading": true, "service": "basalt", "percent": null, "swap": null, "progress": null, "message": "loading the model's weights"}

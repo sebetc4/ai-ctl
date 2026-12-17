@@ -1,0 +1,8 @@
+HTTP/1.0 400 Bad Request
+Server: BaseHTTP/0.6 Python/3.13.12
+Date: Thu, 17 Dec 2026 14:21:56 GMT
+Content-Type: application/json
+Content-Length: 235
+X-Request-Id: chatcmpl-c80c5122af6240389b08fda1
+
+{"error": {"type": "invalid_request_error", "message": "image source refused by server policy: the server treats every client as remote (--image-remote-only), so a file path needs --image-dir on the server. A data: URL always works."}}

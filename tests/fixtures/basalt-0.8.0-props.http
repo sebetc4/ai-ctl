@@ -1,0 +1,7 @@
+HTTP/1.0 200 OK
+Server: BaseHTTP/0.6 Python/3.13.12
+Date: Thu, 17 Dec 2026 14:21:56 GMT
+Content-Type: application/json
+Content-Length: 757
+
+{"default_generation_settings": {"n_ctx": 524288, "params": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "n_predict": -1}}, "total_slots": 1, "model_alias": "qwen4-35b-a3b-basalt", "chat_template": "qwen4 encoder (serve/models/qwen4_encoding.py)", "modalities": {"vision": true, "video": true}, "models_autoload": true, "is_sleeping": false, "chat_template_caps": {"supports_tool_calls": true, "supports_parallel_tool_calls": true, "supports_reasoning_effort": true, "supports_system_role": true, "supports_preserve_reasoning": true}, "model_path": "/ai/models/llm/qwen4-35b-a3b/basalt-2026-12-09/Qwen4-35B-A3B-NVFP4.basalt", "build_info": "basalt 0.8.0", "basalt": {"version": "0.8.0", "capabilities": ["answer_now", "logprobs", "documents", "video"]}}

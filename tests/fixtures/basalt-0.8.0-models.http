@@ -1,0 +1,7 @@
+HTTP/1.0 200 OK
+Server: BaseHTTP/0.6 Python/3.13.12
+Date: Thu, 17 Dec 2026 14:21:56 GMT
+Content-Type: application/json
+Content-Length: 1236
+
+{"object": "list", "data": [{"id": "qwen4-35b-a3b-basalt", "object": "model", "created": 1797517306, "owned_by": "basalt", "source": "preset", "status": {"value": "loaded"}, "asleep": false, "meta": {"n_ctx": 524288}, "architecture": {"input_modalities": ["text", "image", "video"], "output_modalities": ["text"]}, "reasoning": {"supported_efforts": ["max", "high", "low", "none"], "default_effort": "high"}, "kv": {"supported": ["fp16", "int8", "nvfp4", "k8v4", "k8v5"], "default": "fp16", "experimental": ["k8v5"]}, "basalt": {"gpus": 1, "gpu_ids": [0], "kv": "nvfp4", "slots": 1, "video": true}, "context_length": 524288}], "models": [{"id": "qwen4-35b-a3b-basalt", "object": "model", "created": 1797517306, "owned_by": "basalt", "source": "preset", "status": {"value": "loaded"}, "asleep": false, "meta": {"n_ctx": 524288}, "architecture": {"input_modalities": ["text", "image", "video"], "output_modalities": ["text"]}, "reasoning": {"supported_efforts": ["max", "high", "low", "none"], "default_effort": "high"}, "kv": {"supported": ["fp16", "int8", "nvfp4", "k8v4", "k8v5"], "default": "fp16", "experimental": ["k8v5"]}, "basalt": {"gpus": 1, "gpu_ids": [0], "kv": "nvfp4", "slots": 1, "video": true}, "context_length": 524288}]}

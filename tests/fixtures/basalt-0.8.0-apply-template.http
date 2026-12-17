@@ -1,0 +1,7 @@
+HTTP/1.0 200 OK
+Server: BaseHTTP/0.6 Python/3.13.12
+Date: Thu, 17 Dec 2026 14:21:56 GMT
+Content-Type: application/json
+Content-Length: 140
+
+{"prompt": "<|im_start|>system\nReasoning effort is set to high.<|im_end|>\n<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n<think>"}
