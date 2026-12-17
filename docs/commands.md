@@ -185,8 +185,8 @@ Each project's recipe:
 | `basalt` | `jesdga95/basalt` | `vX.Y.Z`; its test builds `vX.Y.Z-test.…` are none | `basalt`, for the architectures `qwen4exp` and `qwen35` | `doctor` prints `with the packages uv.lock pins` | — | — |
 
 Basalt's server is written in Python, and its build holds all it runs on: the binary in `bin/`, the
-files of the sources the server reads, `serve/`, `data/`, `tools/`, `pyproject.toml` and `uv.lock`,
-the licences, and Python 3.13.12 in `python/`, which no other build and no package of the system
+files of the sources the server reads, `serve/`, `data/`, `tools/`, `docs/`, which its web console
+searches, `pyproject.toml` and `uv.lock`, the licences, and Python 3.13.12 in `python/`, which no other build and no package of the system
 shares. `uv` 0.9.30 or newer installs that Python, then the packages `uv.lock` pins, wheels only,
 each checked against the digest the lock records, the list kept as `requirements.txt`. The smoke
 test is `basalt doctor` on that Python, without the packages the user installed for a Python of
@@ -249,7 +249,7 @@ llama-swap            v280                 pinned v280                 current
 | `behind` | At an older release |
 | `not built` | No current build; one a `current` link names but that cannot be read is warned of on stderr, and counts as none |
 | `built from a commit` | Built through a `--ref` that no release names, or at a llama.cpp nightly `b<N>`, as ai-ctl built them before 0.3.1 |
-| `off its recipe: …` | At the newest release or past it, but built before its recipe applied a patch or set a CMake option, as `doctor` reports it |
+| `off its recipe: …` | At the newest release or past it, but built before its recipe applied a patch, set a CMake option or changed its Python, as `doctor` reports it |
 | `cannot read its releases: …` | The repository could not be read or holds no release, or ai-ctl has no recipe for the project; the other projects are still told |
 
 llama-swap's line sets its current release beside the release this ai-ctl pins, and never beside
@@ -437,8 +437,8 @@ model is loaded ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)).
 [audio-cpp.md](audio/audio-cpp.md).
 
 It fails when the inventory is missing or invalid, when a backend in use has no current build,
-one that cannot be read or one made without a patch its recipe now applies or one of its CMake
-options at its value, with `ai-ctl build use <project> <id>` first when a build of the current
+one that cannot be read or one made without a patch its recipe now applies, one of its CMake
+options at its value or its Python, with `ai-ctl build use <project> <id>` first when a build of the current
 build's release or a later one, or of any release for a build from a commit, is installed and
 holds each of them, the newest such release named, then the commands that build it again: `ai-ctl build <project> --ref <ref> --force`, `<ref>` its
 release or, for a build from a commit, its full commit, which builds under the release's id once
@@ -477,8 +477,8 @@ Before starting, `up` pulls the images the models run on, and refuses when:
 - the current llama-swap is the pinned release but its directory records no check against the
   pinned digest, or another release whose directory records no check by an ai-ctl that pins it,
   as an older ai-ctl installed it, naming `ai-ctl gateway install`;
-- a backend in use runs a build made without a patch its recipe now applies or one of its CMake
-  options at its value, with the commands that build it again, as `gateway config` gives them;
+- a backend in use runs a build made without a patch its recipe now applies, one of its CMake
+  options at its value or its Python, with the commands that build it again, as `gateway config` gives them;
 - the GPU cannot be read, since the models are sized to its memory;
 - the inventory gives a configuration `gateway config` refuses, such as a `${` in a flag or a
   margin that leaves the models none of the GPU's memory;

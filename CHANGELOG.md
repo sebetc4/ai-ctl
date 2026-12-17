@@ -3,6 +3,7 @@
 ## 0.4.2 — unreleased
 
 - Basalt built natively (roadmap `basalt-adoption`): `ai-ctl build basalt` builds its newest release for the architectures of Qwen3.8-27B and Qwen4-35B-A3B, and installs in the build the Python 3.13.12 its server runs on, with the packages its `uv.lock` pins; it needs `uv` 0.9.30 or newer, `sudo dnf install uv`, which no other build does. `build list`, `build outdated`, `build update`, `build use` and `build prune` take it as the other projects, and `doctor` reports its build. No model of the inventory runs on it yet. A build's `build.json` names that Python in a `python` key, which the builds of the other projects do not have: those installed stay as they are.
+- Every project compiles through ccache when it is installed: audio.cpp, which turns ggml's own use of it off, did not, so that building a release again compiled it whole.
 - Qwen3.6-35B-A3B removed from the shipped inventory and from the OpenCode configuration ai-ctl ships, on the user's decision of 2026-12-13, the model being far behind the newer ones on the published LLM benchmarks: the 27B is the one chat model until a fast model is chosen (`docs/stack.md`, Decisions). An installed inventory keeps serving it until its `[[models]]` entry `qwen3.6-35b-a3b` and that entry's `[models.files]` table are removed from `~/.config/ai-ctl/inventory.toml`, then `ai-ctl down` and `ai-ctl up`; its files go with `rm -r <models_dir>/llm/qwen3.6-35b-a3b`, and an OpenCode configuration copied from `deploy/opencode.json` loses its `qwen3.6-35b-a3b` model by hand.
 
 ## 0.4.1 — 2026-12-10

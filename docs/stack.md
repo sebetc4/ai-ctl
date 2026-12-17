@@ -625,8 +625,9 @@ connection, the empty task model and autocomplete turned off among them.
 
 Decided by the user on 2026-12-15, in the roadmap `moe-engines-trial`, on its benches of 2026-12-02 to 2026-12-15:
 ai-ctl will serve Qwen3.8-27B and Qwen4-35B-A3B on [Basalt](https://github.com/jesdga95/basalt), an
-inference engine with its own NVFP4 packs, and keep the 27B on llama.cpp should Basalt fail. Nothing is built yet: the
-inventory still serves the 27B on llama.cpp alone. The adoption, a later roadmap, will change §1 and §4 to §7.
+inference engine with its own NVFP4 packs, and keep the 27B on llama.cpp should Basalt fail. ai-ctl builds Basalt, `ai-ctl build basalt`, and no
+model runs on it yet: the inventory still serves the 27B on llama.cpp alone. The adoption, the
+roadmap `basalt-adoption`, will change §1 and §4 to §7.
 
 | | Qwen4-35B-A3B, Basalt | Qwen3.8-27B, Basalt | Qwen3.8-27B, llama.cpp |
 |---|---|---|---|

@@ -23,8 +23,8 @@ ai-ctl ────────────────────────�
 
 1. **llama-swap is the only arbiter.** It is the only component that starts or stops a GPU backend,
    and every client goes through it.
-2. **ai-ctl** does what llama-swap does not: diagnostics of the machine, native builds of the ggml
-   projects, a declarative **inventory** of backends and models with their VRAM budgets, generation
+2. **ai-ctl** does what llama-swap does not: diagnostics of the machine, native builds of the
+   backends, a declarative **inventory** of backends and models with their VRAM budgets, generation
    of the llama-swap configuration from it — each model's budget included, which llama-swap's
    `capacity` router counts —, `up` and `down` of the gateway, and benchmarks. Nothing runs between `down` and `up`.
 3. **The agents' client** is a separate project: a command-line tool through which Claude Code's

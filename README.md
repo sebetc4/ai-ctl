@@ -155,7 +155,7 @@ build becomes the current one, but the gateway runs on the build it started with
   builds/llama.cpp/v1.0.0/         llama-server, build.json, build.log
   builds/llama.cpp/current -> v1.0.0
   builds/whisper.cpp/v1.9.5/       whisper-server, build.json, build.log, patches/
-  builds/basalt/v0.8.0/            bin/basalt, serve/, data/, tools/, python/, build.json, build.log
+  builds/basalt/v0.8.0/            bin/basalt, serve/, data/, tools/, docs/, python/, build.json, build.log
 ```
 
 `build.json` records the commit, the CUDA toolkit, the compiler, every CMake option, the patches
@@ -200,7 +200,7 @@ ai-ctl generates llama-swap's configuration from the inventory: one entry per mo
 runs the current build of its backend on the port llama-swap assigns, with the model's files,
 context size and flags. `gateway config` prints it without starting anything; it fails when the
 inventory is missing, a backend in use has no current build or one made without a patch its
-recipe now applies or one of its CMake options at its value, a path or value contains `${`, which llama-swap would read as a macro, the
+recipe now applies, one of its CMake options at its value or its Python, a path or value contains `${`, which llama-swap would read as a macro, the
 inventory's `vram_margin_mib` leaves the models none of the GPU's memory, or the GPU cannot be
 read, since the models are sized to its memory. Each model takes its VRAM budget from one pool,
 which llama-swap's `capacity` router shares among the models it runs together.

@@ -397,6 +397,8 @@ pub const BASALT: Recipe = Recipe {
             "serve",
             "data",
             "tools",
+            // Searched and read by its web console's chat.
+            "docs",
             "pyproject.toml",
             "uv.lock",
             "LICENSE",
@@ -561,6 +563,7 @@ mod tests {
                 "serve",
                 "data",
                 "tools",
+                "docs",
                 "pyproject.toml",
                 "uv.lock",
                 "LICENSE",

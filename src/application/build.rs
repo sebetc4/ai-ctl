@@ -1591,7 +1591,7 @@ mod tests {
         let sources = Path::new("/data/sources/llama.cpp");
         for file in BASALT.runtime.unwrap().files {
             let path = sources.join(file);
-            if ["serve", "data", "tools"].contains(file) {
+            if ["serve", "data", "tools", "docs"].contains(file) {
                 world.toolchain.dirs.insert(path);
             } else {
                 world.toolchain.files.insert(path);
