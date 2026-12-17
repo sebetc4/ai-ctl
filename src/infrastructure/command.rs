@@ -198,8 +198,7 @@ pub struct SystemPrograms;
 
 impl Programs for SystemPrograms {
     fn run(&self, program: &Path, args: &[&str]) -> Result<ProgramOutput> {
-        let mut command = Command::new(program);
-        command.args(args);
+        let command = program_command(program, args);
         let missing = format!("{} not found", program.display());
         let output = checked(execute(command, Some(PROGRAM_TIMEOUT)), &missing)?;
         Ok(ProgramOutput {
@@ -208,6 +207,19 @@ impl Programs for SystemPrograms {
             stderr: output.stderr,
         })
     }
+}
+
+/// `program` on `args`, without the packages the user installed for a Python
+/// of their own, which a build's own Python would import ahead of those
+/// pinned in the build.
+fn program_command(program: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .env("PYTHONNOUSERSITE", "1")
+        .env_remove("PYTHONPATH")
+        .env_remove("PYTHONHOME");
+    command
 }
 
 /// Reads `pipe` to its end on a thread of its own, which sends the text.
@@ -357,6 +369,19 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert_eq!(message, "/nonexistent/llama-server not found");
+    }
+
+    #[test]
+    fn a_programs_python_leaves_the_users_own_packages_out() {
+        let output = SystemPrograms
+            .run(Path::new("sh"), &["-c", "echo \"[$PYTHONNOUSERSITE]\""])
+            .unwrap();
+        assert_eq!(output.stdout, "[1]\n");
+        let command = program_command(Path::new("basalt"), &["doctor"]);
+        for name in ["PYTHONPATH", "PYTHONHOME"] {
+            let removed = command.get_envs().any(|env| env == (name.as_ref(), None));
+            assert!(removed, "{name} reaches the program");
+        }
     }
 
     fn failed(stderr: &str) -> Output {

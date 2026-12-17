@@ -589,9 +589,12 @@ pub(super) fn smoke_test_failure(recipe: &Recipe, output: &ProgramOutput) -> Opt
     })
 }
 
-/// The last non-empty lines a program printed, stderr first.
+/// The last non-empty lines a program printed, stderr first: of a longer
+/// output, those holding `error:` when there are some, such as the failed
+/// checks `basalt doctor` prints among the passed ones.
 pub(super) fn summary(output: &ProgramOutput) -> String {
-    let lines: Vec<&str> = output
+    const QUOTED: usize = 5;
+    let mut lines: Vec<&str> = output
         .stderr
         .lines()
         .chain(output.stdout.lines())
@@ -601,7 +604,10 @@ pub(super) fn summary(output: &ProgramOutput) -> String {
     if lines.is_empty() {
         return "it printed nothing".to_owned();
     }
-    lines[lines.len().saturating_sub(5)..].join(" | ")
+    if lines.len() > QUOTED && lines.iter().any(|line| line.contains("error:")) {
+        lines.retain(|line| line.contains("error:"));
+    }
+    lines[lines.len().saturating_sub(QUOTED)..].join(" | ")
 }
 
 /// A project's current build, looked up among its installed builds.
@@ -1677,6 +1683,36 @@ mod tests {
         );
         assert_eq!(world.store.discarded.get(), 1);
         assert!(world.store.builds.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_server_that_sees_no_gpu_says_so() {
+        let mut world = basalt();
+        world.programs.doctor = printed(
+            false,
+            "",
+            include_str!("../../tests/fixtures/basalt-0.8.0-doctor-no-gpu.txt"),
+        );
+        let text = message(world.build(None, false).0);
+        // The GPU's line is the second of seven.
+        assert!(text.contains("error: no GPU is visible"), "{text}");
+        assert!(
+            text.ends_with("a problem above stops `basalt serve`"),
+            "{text}"
+        );
+        assert!(!text.contains("cuBLAS"), "{text}");
+    }
+
+    #[test]
+    fn a_programs_output_is_quoted_by_its_errors_when_it_is_long() {
+        let quoted = |stderr: &str| summary(&printed(false, "", stderr));
+        assert_eq!(quoted("\n"), "it printed nothing");
+        // Five lines are quoted whole.
+        assert_eq!(quoted("1\nerror: 2\n3\n\n4\n5"), "1 | error: 2 | 3 | 4 | 5");
+        assert_eq!(quoted("1\nerror: 2\n3\n4\n5\n6"), "error: 2");
+        assert_eq!(quoted("1\n2\n3\n4\n5\n6"), "2 | 3 | 4 | 5 | 6");
+        let errors: Vec<String> = (1..=7).map(|i| format!("error: {i}")).collect();
+        assert_eq!(quoted(&errors.join("\n")), errors[2..].join(" | "));
     }
 
     #[test]

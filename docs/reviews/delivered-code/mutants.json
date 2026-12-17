@@ -1159,6 +1159,36 @@
       "test": "application::toolchain::tests::a_uv_too_old_is_updated_where_it_is_installed",
       "review": "2026-12-17-basalt-adoption-phase-1",
       "finding": 6
+    },
+    {
+      "id": "M128",
+      "kind": "an environment variable let through",
+      "file": "src/infrastructure/command.rs",
+      "text": "        .env(\"PYTHONNOUSERSITE\", \"1\")\n",
+      "replacement": "",
+      "test": "infrastructure::command::tests::a_programs_python_leaves_the_users_own_packages_out",
+      "review": "2026-12-17-basalt-adoption-phase-1",
+      "finding": 2
+    },
+    {
+      "id": "M129",
+      "kind": "an environment variable let through",
+      "file": "src/infrastructure/command.rs",
+      "text": "        .env_remove(\"PYTHONPATH\")\n",
+      "replacement": "",
+      "test": "infrastructure::command::tests::a_programs_python_leaves_the_users_own_packages_out",
+      "review": "2026-12-17-basalt-adoption-phase-1",
+      "finding": 2
+    },
+    {
+      "id": "M130",
+      "kind": "a filter removed",
+      "file": "src/application/build.rs",
+      "text": "        lines.retain(|line| line.contains(\"error:\"));",
+      "replacement": "",
+      "test": "application::build::tests::a_server_that_sees_no_gpu_says_so",
+      "review": "2026-12-17-basalt-adoption-phase-1",
+      "finding": 3
     }
   ]
 }

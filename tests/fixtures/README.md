@@ -235,6 +235,7 @@ the others yet. Report: phase 0's, `phase-0-probes-and-decisions-report.md`, of 
 | `basalt-git-tag-list.txt` | `git tag --list` in a clone of `jesdga95/basalt`, three test builds among its 24 tags |
 | `basalt-0.8.0-version.txt` | `basalt --version` |
 | `basalt-0.8.0-doctor.txt` | `basalt doctor --port 0`, on stderr, the source tree's path replaced with `/opt/basalt` |
+| `basalt-0.8.0-doctor-no-gpu.txt` | `CUDA_VISIBLE_DEVICES=-1 basalt doctor --port 0`, which exits 1, on stderr, the Python's path replaced as above; on 2026-12-17 |
 | `basalt-0.8.0-doctor.json` | `basalt doctor --json --models-dir /ai/models/llm`, the source tree's path replaced with `/opt/basalt` |
 | `basalt-0.8.0-gpu-plan-ram.json` | `basalt --model <Qwen4-35B-A3B> --vision --kv nvfp4 --max-context 524288 --mmap-experts --serve --gpu-plan` |
 | `basalt-0.8.0-gpu-plan-refused.json` | The same for Qwen3.8-27B with `--kv int8 --max-context 131072`, which does not fit |

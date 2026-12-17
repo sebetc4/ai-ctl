@@ -189,9 +189,10 @@ files of the sources the server reads, `serve/`, `data/`, `tools/`, `pyproject.t
 the licences, and Python 3.13.12 in `python/`, which no other build and no package of the system
 shares. `uv` 0.9.30 or newer installs that Python, then the packages `uv.lock` pins, wheels only,
 each checked against the digest the lock records, the list kept as `requirements.txt`. The smoke
-test is `basalt doctor` on that Python: the driver, the GPU, cuBLAS, and each package at its pinned
-version; it takes port 0, since it fails on a port in use and its default is the gateway's. The
-build takes some 400 MB, and goes whole with `build prune`.
+test is `basalt doctor` on that Python, without the packages the user installed for a Python of
+their own (`PYTHONNOUSERSITE=1`, `PYTHONPATH` and `PYTHONHOME` left out): the driver, the GPU,
+cuBLAS, and each package at its pinned version; it takes port 0, since it fails on a port in use and
+its default is the gateway's. The build takes some 400 MB, and goes whole with `build prune`.
 
 A build passes `doctor`'s GPU and Toolchain checks, `uv`'s with them for Basalt, or is refused with their remedies, then clones
 the repository once (`--filter=blob:none`), checks out the commit with the submodules its recipe
