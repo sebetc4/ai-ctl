@@ -1954,6 +1954,32 @@ mod tests {
     }
 
     #[test]
+    fn force_refuses_to_replace_the_python_server_the_running_gateway_serves() {
+        let mut world = basalt();
+        let built = faithful(&BASALT, "v0.8.0");
+        world.store.builds.borrow_mut().push(built.clone());
+        // Served from `bin/` of its build, not from the top of it.
+        world.gateway = FakeGateway {
+            record: RefCell::new(Some(record(1234))),
+            config: RefCell::new(Some(
+                "models:\n  \"qwen\":\n    cmd: |\n      /data/builds/basalt/v0.8.0/bin/basalt\n        \
+                 serve /m/qwen.basalt\n"
+                    .to_owned(),
+            )),
+            ..FakeGateway::default()
+        };
+        let text = message(world.build(None, true).0);
+        assert!(
+            text.starts_with(
+                "the running gateway serves basalt v0.8.0, which `build --force` would replace"
+            ),
+            "{text}"
+        );
+        assert!(world.compiler.flags.borrow().is_none(), "nothing compiled");
+        assert_eq!(*world.store.builds.borrow(), [built]);
+    }
+
+    #[test]
     fn force_replaces_a_build_the_running_gateway_does_not_serve() {
         let mut world = World::new();
         world

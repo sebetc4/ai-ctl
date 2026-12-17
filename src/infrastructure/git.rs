@@ -622,6 +622,24 @@ mod tests {
     }
 
     #[test]
+    fn a_checkout_removes_what_the_project_ignores() {
+        let upstream = upstream();
+        let root = tempfile::tempdir().unwrap();
+        let sources = GitSources::new(root.path().join("sources"));
+        let recipe = recipe(&upstream.url);
+        sources.fetch(&recipe).unwrap();
+        let dir = sources.checkout(&recipe, "v0.1.0").unwrap().dir;
+        // Basalt's build leaves its binary in `bin/`, which its
+        // `.gitignore` names.
+        fs::write(dir.join(".git/info/exclude"), "/bin/\n").unwrap();
+        fs::create_dir(dir.join("bin")).unwrap();
+        fs::write(dir.join("bin/demo"), "the last build's").unwrap();
+
+        sources.checkout(&recipe, "v0.2.0").unwrap();
+        assert!(!dir.join("bin").exists());
+    }
+
+    #[test]
     fn a_tag_the_remote_withdrew_leaves_the_clone_at_the_next_fetch() {
         let upstream = upstream();
         let repo = upstream.dir.path();
@@ -853,12 +871,17 @@ mod tests {
         );
         assert_eq!(fs::read_dir(&frontend).unwrap().count(), 0);
 
-        // What a build or a person left in the submodule disappears.
+        // What a build or a person left in the submodule disappears, the
+        // files it ignores included.
         fs::write(ggml.join("version.txt"), "edited\n").unwrap();
         fs::write(ggml.join("stray.o"), "").unwrap();
+        let exclude = checkout.dir.join(".git/modules/ggml/info/exclude");
+        fs::write(exclude, "/ignored.o\n").unwrap();
+        fs::write(ggml.join("ignored.o"), "").unwrap();
         sources.checkout(&recipe, "b1").unwrap();
         assert_eq!(version(&ggml).as_deref(), Some("1\n"));
         assert!(!ggml.join("stray.o").exists());
+        assert!(!ggml.join("ignored.o").exists());
 
         sources.checkout(&recipe, "b2").unwrap();
         assert_eq!(version(&ggml).as_deref(), Some("2\n"));

@@ -1099,6 +1099,36 @@
       "test": "application::doctor::tests::a_current_build_that_cannot_be_read_names_a_newer_release_installed_on_its_recipe_first",
       "review": "2026-12-10-release-0-4-1",
       "finding": 2
+    },
+    {
+      "id": "M122",
+      "kind": "a path looked up under another name",
+      "file": "src/application/build.rs",
+      "text": "                .binary(recipe.project, &id, recipe.installed_path());\n            (format!",
+      "replacement": "                .binary(recipe.project, &id, recipe.binary());\n            (format!",
+      "test": "application::build::tests::force_refuses_to_replace_the_python_server_the_running_gateway_serves",
+      "review": "2026-12-17-basalt-adoption-phase-1",
+      "finding": 8
+    },
+    {
+      "id": "M123",
+      "kind": "an option dropped",
+      "file": "src/infrastructure/git.rs",
+      "text": "run(git(Some(&dir), [\"clean\", \"-ffdxq\"]))",
+      "replacement": "run(git(Some(&dir), [\"clean\", \"-ffdq\"]))",
+      "test": "infrastructure::git::tests::a_checkout_removes_what_the_project_ignores",
+      "review": "2026-12-17-basalt-adoption-phase-1",
+      "finding": 9
+    },
+    {
+      "id": "M124",
+      "kind": "an option dropped",
+      "file": "src/infrastructure/git.rs",
+      "text": "run(git(Some(&submodule), [\"clean\", \"-ffdxq\"]))",
+      "replacement": "run(git(Some(&submodule), [\"clean\", \"-ffdq\"]))",
+      "test": "infrastructure::git::tests::a_recipes_submodules_are_checked_out_with_the_sources",
+      "review": "2026-12-17-basalt-adoption-phase-1",
+      "finding": 9
     }
   ]
 }

@@ -179,6 +179,36 @@
       "review": "2026-12-07-image-video-models-phase-2",
       "finding": 26,
       "reason": "its fix is none: the three commits are made; each later commit carries its documents"
+    },
+    {
+      "fingerprint": "bugs | src/infrastructure/uv.rs | Uv::install + take_python",
+      "axis": "bugs",
+      "effect": "maintenance",
+      "title": "the packages' command scripts in python/bin name the staging folder, gone once the build is installed",
+      "state": "kept",
+      "review": "2026-12-17-basalt-adoption-phase-1",
+      "finding": 7,
+      "reason": "kept: Basalt imports the packages and starts none of their command scripts"
+    },
+    {
+      "fingerprint": "refactoring | src/infrastructure/cmake.rs + src/infrastructure/gateway_process.rs + src/infrastructure/uv.rs | LocalGateway::log_tail + Log + run",
+      "axis": "refactoring",
+      "effect": "none",
+      "title": "the last lines of an output are cut by the same slice in uv.rs and gateway_process.rs",
+      "state": "kept",
+      "review": "2026-12-17-basalt-adoption-phase-1",
+      "finding": 16,
+      "reason": "kept: one line of code in two places that differ around it, where a shared function would hold nothing more"
+    },
+    {
+      "fingerprint": "the CLI's contract | README.md + docs/commands.md + src/application/doctor.rs + src/domain/inventory.rs | Doctor::run + check_source + installs_python + top level",
+      "axis": "the CLI's contract",
+      "effect": "maintenance",
+      "title": "the uv check that doctor is documented to make cannot happen yet, and no test covers it through doctor",
+      "state": "kept",
+      "review": "2026-12-17-basalt-adoption-phase-1",
+      "finding": 20,
+      "reason": "closes in phase 2 of basalt-adoption, whose Dependencies name the test: no inventory reaches a Basalt backend before it adds the kind"
     }
   ]
 }
