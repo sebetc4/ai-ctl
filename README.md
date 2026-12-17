@@ -158,7 +158,7 @@ build becomes the current one, but the gateway runs on the build it started with
   builds/basalt/v0.8.0/            bin/basalt, serve/, data/, tools/, docs/, python/, build.json, build.log
 ```
 
-`build.json` records the commit, the CUDA toolkit, the compiler, every CMake option, the patches
+`build.json` records the commit, the CUDA toolkit, the compiler, every CMake option but ccache's launchers, the patches
 its recipe applied to the sources, kept in the build's `patches/`, the Python installed in it, when
 one is, and the date.
 A build loads the CUDA libraries of its toolkit's major version at run time (`libcudart.so.13`):

@@ -227,8 +227,8 @@ the `audio-image-backends` roadmap.
 Captured on 2026-12-17 from a hand build of Basalt `v0.8.0`, commit `bb70ebecd4`, for `qwen4exp` and `qwen35`, nvcc 13.5 and
 g++ 16.2.1, on the packs of Qwen4-35B-A3B (`--kv nvfp4 --max-context 524288 --mmap-experts`) and Qwen3.8-27B (`--kv int8`). Each
 server ran with `--health-loading 503 --image-remote-only --vision dynamic --max-running 1` and a key; each `.http` is
-`curl -i --http1.0` on its port. The recipe and its smoke test read `basalt-git-tag-list.txt` and `basalt-0.8.0-doctor.txt`; no code reads
-the others yet. Report: phase 0's, `phase-0-probes-and-decisions-report.md`, of the `basalt-adoption` roadmap.
+`curl -i --http1.0` on its port. The recipe and its smoke test read `basalt-git-tag-list.txt`, `basalt-0.8.0-doctor.txt` and
+`basalt-0.8.0-doctor-no-gpu.txt`; no code reads the others yet. Report: phase 0's, `phase-0-probes-and-decisions-report.md`, of the `basalt-adoption` roadmap.
 
 | Fixture | Captured from |
 |---|---|

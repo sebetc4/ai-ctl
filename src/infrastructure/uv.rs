@@ -293,6 +293,14 @@ fi
                 "UV_PYTHON_DOWNLOADS_JSON_URL",
                 "UV_CONFIG_FILE",
                 "UV_WORKING_DIR",
+                // Said by `uv`'s reference to choose an index, a package, a
+                // Python or a project.
+                "UV_INDEX",
+                "UV_EXTRA_INDEX_URL",
+                "UV_FIND_LINKS",
+                "UV_EXCLUDE",
+                "UV_PYTHON_ARCH",
+                "UV_PROJECT",
             ] {
                 assert!(removed.contains(&name), "{step}: {name} reaches uv");
             }

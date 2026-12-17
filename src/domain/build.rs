@@ -133,7 +133,9 @@ pub struct Build {
     pub toolkit: Version,
     /// The compiler passed to CMake for C, C++ and as the CUDA host compiler.
     pub host_compiler: HostCompiler,
-    /// Every `-D` option passed to CMake, by variable name.
+    /// Every `-D` option that makes the build, by variable name: all those
+    /// passed to CMake but the launchers of ccache, which change nothing in
+    /// the binary.
     pub cmake_flags: BTreeMap<String, String>,
     /// The recipe's patches applied to the sources, by name, in order.
     pub patches: Vec<String>,

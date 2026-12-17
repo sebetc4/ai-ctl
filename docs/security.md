@@ -385,7 +385,7 @@ and its change, and one whose change differs takes a new name.
 
 Decided: a build compared with its recipe by its patches' names and its recipe's CMake options
 (the user, 2026-11-06, in the closing pass of `review-skill-v2`), and by the Python its recipe
-installs (2026-12-17, in phase 1 of `basalt-adoption`). Set aside: each patch's
+installs (the session's choice, 2026-12-17, told in the report of phase 1 of `basalt-adoption`). Set aside: each patch's
 content compared with the build's copy, which refuses a build of an older release made as
 intended, the patch rebased for a newer one no longer applying to it.
 
