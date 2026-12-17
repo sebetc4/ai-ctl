@@ -638,13 +638,14 @@ inventory still serves the 27B on llama.cpp alone. The adoption, a later roadmap
 
 - Set aside: Qwen3.8-Flash-Next, whose experts sit in RAM: 28 to 32 GiB held, too much for the user beside daily
   development, where 15 GiB are accepted. Qwen4-35B-A3B's 8-bit pack, for the same reason.
-- Set aside: another engine made for mixtures of experts, as fast as Basalt on Qwen4-35B-A3B in a smaller quantization, 334 tok/s
+- Set aside: Strata, an engine made for mixtures of experts, as fast as Basalt on Qwen4-35B-A3B in a smaller quantization, 334 tok/s
   for 14.9 GiB, and level in quality; it runs no dense model, so the 27B would have needed a second engine beside it.
 - Set aside: Qwen4-35B-A3B on llama.cpp, at 184 tok/s at 8K. In quality it is not told apart from Basalt: 90 then 80
-  over two passes, against 81 then 94, the two tasks on images left out. The model therefore has no fallback.
-- Set aside: more passes of the quality bench, which would have ranked nothing: one pass moves a total by about 5 points,
-  so the three above are level, and speed and memory decided. The inventory's 27B file is still the earlier upload.
-- Facts: speeds are medians of three requests on 2026-12-13, at night after a reboot, at a context of 98,304, on Basalt v0.7.3 and
+  over two passes, against 81 then 94, the two tasks on images left out. The model therefore has no
+  fallback, which the user accepted on 2026-12-17.
+- Set aside: more passes of the quality bench, which would have ranked nothing: the same pair moved by up to 14 points
+  between passes, so the three above are level, and speed and memory decided. The inventory's 27B file is still the earlier upload.
+- Facts: every pair measured, with the method, is in [bench-results.md](bench-results.md). Speeds are medians of three requests on 2026-12-13, at night after a reboot, at a context of 98,304, on Basalt v0.7.3 and
   llama.cpp v1.1.1; Qwen4-35B-A3B on llama.cpp was timed on 2026-12-09. The tasks ran once each, from 2026-12-13 to
   2026-12-15, and no hosted model ran them.
 - Facts: Basalt died once on a SIGBUS, on the 8-bit pack with 28 GiB of experts in RAM, on 2026-12-14, and

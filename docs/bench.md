@@ -3,7 +3,8 @@
 How ai-ctl's LLM stack is measured: what a comparison holds fixed, the measures and how
 `ai-ctl bench run` takes them through the gateway, and how its GPU and memory readings read. The
 engine, the models and their settings are in [stack.md](stack.md); the command's arguments, its
-output and its saved runs in [commands.md](commands.md#bench).
+output and its saved runs in [commands.md](commands.md#bench). What the models and engines compared in
+December 2026 gave is in [bench-results.md](bench-results.md).
 
 ---
 
