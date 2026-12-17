@@ -103,6 +103,7 @@ fn builder(services: &Services) -> Builder<'_> {
         compiler: services.compiler.as_ref(),
         store: services.builds.as_ref(),
         gateway: services.gateway.as_ref(),
+        python: services.python.as_ref(),
         programs: services.programs.as_ref(),
         clock: &services.clock,
     }
@@ -144,6 +145,9 @@ impl<W: Write> Reporter<W> {
             Event::Compile(Progress::Building { done, total }) => {
                 self.progress(done, total);
                 return;
+            }
+            Event::Environment { python } => {
+                format!("Installing Python {python} and the server's packages")
             }
             Event::Testing => "Testing the new binary".to_owned(),
             Event::Updating { project } => format!("Updating {project}"),
@@ -321,6 +325,9 @@ pub fn render_built(built: &Built, elapsed: Duration) -> String {
     if !build.patches.is_empty() {
         let _ = writeln!(out, "Patches applied: {}", build.patches.join(", "));
     }
+    if let Some(python) = build.python {
+        let _ = writeln!(out, "Runs on its own Python {python}");
+    }
     current_line(&mut out, "build", &built.binary, built.previous.as_ref());
     out
 }
@@ -437,6 +444,7 @@ mod tests {
             },
             cmake_flags: BTreeMap::new(),
             patches: vec![],
+            python: None,
             built_at: Timestamp::parse(at).unwrap(),
         }
     }
@@ -714,6 +722,15 @@ mod tests {
              Patches applied: api-key.patch, listen-failure.patch\n\
              Current build: /data/builds/llama.cpp/b11538/llama-server\n"
         );
+        let mut on_python = patched;
+        on_python.build.patches.clear();
+        on_python.build.python = Some(Version::new(3, 13, 12));
+        assert_eq!(
+            render_built(&on_python, Duration::from_secs(52)),
+            "Built llama.cpp b11538 in 52 s: commit 79e2e74eb1, CUDA 13.4.92, g++ 16.2.1\n\
+             Runs on its own Python 3.13.12\n\
+             Current build: /data/builds/llama.cpp/b11538/llama-server\n"
+        );
     }
 
     #[test]
@@ -855,6 +872,9 @@ mod tests {
                 Event::Patched {
                     patch: "api-key.patch",
                 },
+                Event::Environment {
+                    python: Version::new(3, 13, 12),
+                },
                 Event::Warning("cannot remove /work".into()),
                 Event::Updating {
                     project: "audio.cpp".into(),
@@ -864,7 +884,7 @@ mod tests {
         assert_eq!(
             text,
             "Fetching the sources\nChecked out b11538 (79e2e74eb1) as build b11538\n\
-             Applied api-key.patch\nwarning: cannot remove /work\nUpdating audio.cpp\n"
+             Applied api-key.patch\nInstalling Python 3.13.12 and the server's packages\nwarning: cannot remove /work\nUpdating audio.cpp\n"
         );
     }
 }

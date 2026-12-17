@@ -1,10 +1,12 @@
-//! Build recipes: where a ggml project's sources live, how its releases are
-//! tagged, and which CMake target makes its server.
+//! Build recipes: where a project's sources live, how its releases are
+//! tagged, which CMake target makes its server, and what the server runs on.
 //!
 //! The builder is the same for every project; everything specific to one
 //! project is in its recipe, its patches in `patches/<project>/`.
 
 use std::path::Path;
+
+use super::machine::Version;
 
 /// How to fetch and compile one project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,8 +32,11 @@ pub struct Recipe {
     pub release_flags: &'static [(&'static str, &'static str)],
     /// The CMake target to build, and nothing else.
     pub target: &'static str,
-    /// Where the target's binary lands, relative to the CMake build tree.
-    pub artifact: &'static str,
+    /// Where the target's binary lands.
+    pub artifact: Artifact,
+    /// What the server runs on beside its binary; `None` for a binary that
+    /// runs alone.
+    pub runtime: Option<Runtime>,
     /// How the new binary shows that it runs and is the project's server.
     pub smoke_test: SmokeTest,
     /// How the binary lists the devices it sees, when it can.
@@ -39,14 +44,61 @@ pub struct Recipe {
 }
 
 impl Recipe {
-    /// The installed binary's file name, such as `llama-server`.
+    /// The binary's file name, such as `llama-server`.
     pub fn binary(&self) -> &'static str {
-        Path::new(self.artifact)
+        let path = self.artifact.path();
+        Path::new(path)
             .file_name()
             .and_then(|name| name.to_str())
-            .unwrap_or(self.artifact)
+            .unwrap_or(path)
+    }
+
+    /// The binary's path in its installed build's directory: its file name,
+    /// or the artifact's own path when it has a runtime, whose files the
+    /// server finds from the directory above its binary's.
+    pub fn installed_path(&self) -> &'static str {
+        match self.runtime {
+            Some(_) => self.artifact.path(),
+            None => self.binary(),
+        }
     }
 }
+
+/// Where a target's binary lands, relative to one of the two trees of its
+/// compilation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Artifact {
+    /// CMake's build tree.
+    BuildTree(&'static str),
+    /// The sources, for a project whose CMake puts its programs there.
+    SourceTree(&'static str),
+}
+
+impl Artifact {
+    /// The path in its tree.
+    pub fn path(self) -> &'static str {
+        match self {
+            Artifact::BuildTree(path) | Artifact::SourceTree(path) => path,
+        }
+    }
+}
+
+/// What a server written in Python runs on, installed beside its binary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Runtime {
+    /// The files and directories of the sources the server reads, each
+    /// installed at its own path. `pyproject.toml` and `uv.lock`, which name
+    /// and pin its packages, are among them.
+    pub files: &'static [&'static str],
+    /// The Python installed with it, which no other build and no package of
+    /// the system shares.
+    pub python: Version,
+}
+
+/// The directory of a build's own Python, in the build's.
+pub const PYTHON_HOME: &str = "python";
+/// The interpreter of a build's own Python, in the build's directory.
+pub const PYTHON: &str = "python/bin/python3";
 
 /// A change ai-ctl makes to a project's sources, such as the check of the
 /// key a server lacks.
@@ -186,7 +238,8 @@ pub const LLAMA_CPP: Recipe = Recipe {
     // images of a release are its nightly's, which print `1.0.0-dev`.
     release_flags: &[("LLAMA_BUILD_IS_DEV", "OFF")],
     target: "llama-server",
-    artifact: "bin/llama-server",
+    artifact: Artifact::BuildTree("bin/llama-server"),
+    runtime: None,
     smoke_test: SmokeTest {
         args: &["--version"],
         prints: "version: ",
@@ -222,7 +275,8 @@ pub const WHISPER_CPP: Recipe = Recipe {
     ],
     release_flags: &[],
     target: "whisper-server",
-    artifact: "bin/whisper-server",
+    artifact: Artifact::BuildTree("bin/whisper-server"),
+    runtime: None,
     smoke_test: SmokeTest {
         args: &["--help"],
         prints: "--inference-path",
@@ -273,7 +327,8 @@ pub const STABLE_DIFFUSION_CPP: Recipe = Recipe {
     ],
     release_flags: &[],
     target: "sd-server",
-    artifact: "bin/sd-server",
+    artifact: Artifact::BuildTree("bin/sd-server"),
+    runtime: None,
     smoke_test: SmokeTest {
         args: &["--version"],
         prints: "stable-diffusion.cpp version",
@@ -305,7 +360,8 @@ pub const AUDIO_CPP: Recipe = Recipe {
     ],
     release_flags: &[],
     target: "audiocpp_server",
-    artifact: "bin/audiocpp_server",
+    artifact: Artifact::BuildTree("bin/audiocpp_server"),
+    runtime: None,
     smoke_test: SmokeTest {
         args: &["--version"],
         prints: "audio.cpp ",
@@ -315,8 +371,58 @@ pub const AUDIO_CPP: Recipe = Recipe {
     }),
 };
 
+/// Basalt: releases are tagged `vX.Y.Z`, beside test builds such as
+/// `v0.8.0-test.vmm3`; the engine is the `basalt` target, which its CMake
+/// puts in `bin/` of the sources, and `basalt serve` runs the HTTP server,
+/// written in Python, from the directory above. It is built for the
+/// architectures of the two models it serves. It shares nothing with ggml:
+/// the ggml options the builder sets for every project change nothing here.
+pub const BASALT: Recipe = Recipe {
+    project: "basalt",
+    repository: "https://github.com/jesdga95/basalt.git",
+    tags: TagPattern::Version { prefix: "v" },
+    submodules: &[],
+    patches: &[],
+    cmake_flags: &[
+        ("BASALT_MODELS", "qwen4exp;qwen35"),
+        // The environment Basalt's build would make runs an interpreter
+        // kept in uv's cache: emptying it would break an installed build.
+        ("BASALT_PYTHON_ENV", "OFF"),
+    ],
+    release_flags: &[],
+    target: "basalt",
+    artifact: Artifact::SourceTree("bin/basalt"),
+    runtime: Some(Runtime {
+        files: &[
+            "serve",
+            "data",
+            "tools",
+            "pyproject.toml",
+            "uv.lock",
+            "LICENSE",
+            "THIRD_PARTY_LICENSES",
+        ],
+        python: Version::new(3, 13, 12),
+    }),
+    // The GPU, cuBLAS, the interpreter and its packages against `uv.lock`,
+    // in text: a failure is a line that says what is missing. `doctor` fails
+    // on a port another program holds, by default the gateway's.
+    smoke_test: SmokeTest {
+        args: &["doctor", "--python", PYTHON, "--port", "0"],
+        prints: "with the packages uv.lock pins",
+    },
+    // `doctor` fails without a GPU it can use.
+    device_listing: None,
+};
+
 /// Every recipe ai-ctl ships.
-pub const RECIPES: &[Recipe] = &[LLAMA_CPP, WHISPER_CPP, STABLE_DIFFUSION_CPP, AUDIO_CPP];
+pub const RECIPES: &[Recipe] = &[
+    LLAMA_CPP,
+    WHISPER_CPP,
+    STABLE_DIFFUSION_CPP,
+    AUDIO_CPP,
+    BASALT,
+];
 
 /// The recipe of `project`.
 pub fn recipe(project: &str) -> Option<&'static Recipe> {
@@ -424,6 +530,73 @@ mod tests {
         assert_eq!(cuda_devices(listing).len(), 1);
         let patches: Vec<&str> = recipe.patches.iter().map(|patch| patch.name).collect();
         assert_eq!(patches, ["api-key.patch"]);
+    }
+
+    #[test]
+    fn basalt_is_built_as_phase_0_installed_it_by_hand() {
+        let recipe = recipe("basalt").expect("basalt is shipped");
+        assert_eq!(recipe.repository, "https://github.com/jesdga95/basalt.git");
+        // `v0.8.0-test.vmm3` is a test build, not a release.
+        let tags = include_str!("../../tests/fixtures/basalt-git-tag-list.txt");
+        assert_eq!(recipe.tags.newest(tags.lines()), Some("v0.8.0"));
+        // Its CMake puts the binary in the sources, and the server finds its
+        // files from the directory above the binary's.
+        assert_eq!(recipe.artifact, Artifact::SourceTree("bin/basalt"));
+        assert_eq!(recipe.binary(), "basalt");
+        assert_eq!(recipe.installed_path(), "bin/basalt");
+        // The two models' architectures, and no environment of its own, whose
+        // interpreter lives in uv's cache, outside the build.
+        assert_eq!(
+            recipe.cmake_flags,
+            [
+                ("BASALT_MODELS", "qwen4exp;qwen35"),
+                ("BASALT_PYTHON_ENV", "OFF"),
+            ]
+        );
+        let runtime = recipe.runtime.expect("its server runs on Python");
+        assert_eq!(runtime.python, Version::new(3, 13, 12));
+        assert_eq!(
+            runtime.files,
+            [
+                "serve",
+                "data",
+                "tools",
+                "pyproject.toml",
+                "uv.lock",
+                "LICENSE",
+                "THIRD_PARTY_LICENSES",
+            ]
+        );
+    }
+
+    #[test]
+    fn basalts_smoke_test_passes_beside_a_running_gateway() {
+        let recipe = recipe("basalt").expect("basalt is shipped");
+        let doctor = include_str!("../../tests/fixtures/basalt-0.8.0-doctor.txt");
+        assert!(doctor.contains(recipe.smoke_test.prints));
+        // On the build's own Python; `doctor` refuses a port another program
+        // holds, 8080 by default, which is the gateway's.
+        assert_eq!(
+            recipe.smoke_test.args,
+            ["doctor", "--python", PYTHON, "--port", "0"]
+        );
+        assert_eq!(recipe.device_listing, None);
+    }
+
+    #[test]
+    fn a_recipe_with_a_runtime_installs_the_lock_its_python_is_made_from() {
+        assert!(PYTHON.starts_with(&format!("{PYTHON_HOME}/")));
+        for recipe in RECIPES {
+            let Some(runtime) = recipe.runtime else {
+                // A binary that runs alone sits at the top of its build.
+                assert_eq!(recipe.installed_path(), recipe.binary());
+                continue;
+            };
+            for file in ["pyproject.toml", "uv.lock"] {
+                assert!(runtime.files.contains(&file), "{}: {file}", recipe.project);
+            }
+            assert!(!runtime.files.contains(&PYTHON_HOME), "{}", recipe.project);
+        }
     }
 
     #[test]
@@ -597,7 +770,8 @@ mod tests {
 
     #[test]
     fn the_newest_release_of_each_captured_tag_list() {
-        // `git tag --list` of each clone, captured on 2026-10-20.
+        // `git tag --list` of each clone, captured on 2026-10-20, and on
+        // 2026-12-17 for Basalt.
         let lists = [
             (
                 VERSION_TAGS,
@@ -616,6 +790,12 @@ mod tests {
                 include_str!("../../tests/fixtures/stable-diffusion.cpp-git-tag-list.txt"),
                 539,
                 "master-975-95b3090",
+            ),
+            (
+                VERSION_TAGS,
+                include_str!("../../tests/fixtures/basalt-git-tag-list.txt"),
+                21,
+                "v0.8.0",
             ),
         ];
         for (pattern, list, releases, newest) in lists {

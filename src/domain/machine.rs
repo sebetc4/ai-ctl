@@ -273,6 +273,8 @@ pub enum Tool {
     Git,
     Podman,
     NvidiaCtk,
+    /// Installs the Python of a build whose server runs on one.
+    Uv,
 }
 
 impl Tool {
@@ -283,6 +285,7 @@ impl Tool {
             Tool::Git => "git",
             Tool::Podman => "podman",
             Tool::NvidiaCtk => "nvidia-ctk",
+            Tool::Uv => "uv",
         }
     }
 
@@ -295,6 +298,7 @@ impl Tool {
             Tool::NvidiaCtk => {
                 "sudo dnf install nvidia-container-toolkit   # from NVIDIA's repository"
             }
+            Tool::Uv => "sudo dnf install uv",
         }
     }
 
@@ -307,6 +311,9 @@ impl Tool {
             // `rev-parse` fetch missing objects lazily: 2.19.0 made clone
             // check what it receives, and 2.19.2 fixed the lazy fetch.
             Tool::Git => Some(Version::new(2, 19, 2)),
+            // The first to offer Python 3.13.12 (its changelog), which
+            // Basalt's recipe installs.
+            Tool::Uv => Some(Version::new(0, 9, 30)),
             Tool::Podman | Tool::NvidiaCtk => None,
         }
     }
@@ -321,6 +328,7 @@ mod tests {
         assert_eq!(Tool::Cmake.install(), "sudo dnf install cmake");
         assert_eq!(Tool::Git.install(), "sudo dnf install git");
         assert_eq!(Tool::Podman.install(), "sudo dnf install podman");
+        assert_eq!(Tool::Uv.install(), "sudo dnf install uv");
         assert_eq!(
             Tool::NvidiaCtk.install(),
             "sudo dnf install nvidia-container-toolkit   # from NVIDIA's repository"
@@ -509,6 +517,7 @@ mod tests {
     fn only_build_tools_have_a_minimum() {
         assert_eq!(Tool::Cmake.minimum(), Some(Version::new(3, 18, 0)));
         assert_eq!(Tool::Git.minimum(), Some(Version::new(2, 19, 2)));
+        assert_eq!(Tool::Uv.minimum(), Some(Version::new(0, 9, 30)));
         assert_eq!(Tool::Podman.minimum(), None);
         assert_eq!(Tool::NvidiaCtk.minimum(), None);
     }

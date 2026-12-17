@@ -342,8 +342,8 @@ that pins it installed it. The binary runs at once (`-version`), then as the gat
 ### Build Sources
 
 `ai-ctl build` clones a project's repository, `https://github.com/ggml-org/llama.cpp.git`,
-`https://github.com/ggml-org/whisper.cpp.git`, `https://github.com/leejet/stable-diffusion.cpp.git`
-or `https://github.com/0xShug0/audio.cpp.git`, fetches its tags with `--force`, drops those the
+`https://github.com/ggml-org/whisper.cpp.git`, `https://github.com/leejet/stable-diffusion.cpp.git`,
+`https://github.com/0xShug0/audio.cpp.git` or `https://github.com/jesdga95/basalt.git`, fetches its tags with `--force`, drops those the
 repository no longer holds, such as a release its project withdrew, resolves `latest` to the
 newest release tag and compiles that commit. stable-diffusion.cpp's `ggml`
 submodule comes from the repository its `.gitmodules` names at that commit,
@@ -370,8 +370,8 @@ runs it; no timer or unit does. llama-swap is not among what it builds.
 Before the compile, the recipe's patches change the sources: `build.json` names them, and the
 build keeps a copy of each in its `patches/`. A release one of them no longer applies to is
 refused, so that no server is built without what its patch adds. A build made before its recipe
-gained a patch, or set one of its CMake options or changed its value, such as llama.cpp's
-`LLAMA_USE_PREBUILT_UI=OFF`, is not built as its recipe says: `doctor` reports such a current
+gained a patch, set one of its CMake options or changed its value, such as llama.cpp's
+`LLAMA_USE_PREBUILT_UI=OFF`, or installed another Python, is not built as its recipe says: `doctor` reports such a current
 build, failing when the inventory runs its project, and `up` and `gateway config` refuse it when
 a model runs on it, each with `ai-ctl build <project> --ref <id> --force`, the build's full
 commit in place of an `<id>` named after its commit, or `ai-ctl build <project>` at the newest
@@ -393,9 +393,31 @@ its build downloads the UI from the Hugging Face bucket `ggml-org/llama-ui`, fal
 bucket's mutable `latest` when the release's files are missing, checks it only against a digest
 from the same place, and compiles each file's name into the server's code and each file's
 content, a symbolic link followed, into the binary: content outside the commit `build.json`
-records. b12111, built on 2026-11-04, took `latest` that way (its `build.log`). No other
-recipe downloads at build time: stable-diffusion.cpp's frontend is off, and the builds of
-whisper.cpp and audio.cpp fetch nothing.
+records. b12111, built on 2026-11-04, took `latest` that way (its `build.log`).
+stable-diffusion.cpp's frontend is off, and the builds of whisper.cpp and audio.cpp fetch nothing.
+
+Basalt's build is the one that downloads, its server being written in Python. `uv`, the one on the
+`PATH`, fetches two things into the build, and the settings of a `uv.toml` around the working
+directory change neither:
+
+- **Python 3.13.12**, from the releases of `astral-sh/python-build-standalone` on GitHub, checked
+  against the SHA-256 that `uv` itself ships: what is trusted is the `uv` installed.
+- **The server's packages**, from PyPI, at the versions the commit's `uv.lock` pins and checked
+  against the digests it records (`--locked`, `--require-hashes`): what is trusted is Basalt's
+  commit, as for its code. Wheels alone are taken, so that no package runs code of its own to
+  install itself; the server runs their code as the user.
+
+Nothing of it is updated between two builds: a package's fix reaches this machine with the Basalt
+release that pins it, and `basalt serve` refuses to start on a version other than the pinned one.
+
+**Pillow 12.3.0, which Basalt v0.8.0 pins, has an open advisory**, GHSA-78g4-xqwv-q3g8, rated high:
+its wheels, from 11.1.0 to before 13.0.0, hold an OpenJPEG whose JPEG 2000 decoder writes past a
+buffer. Read in v0.8.0's code on 2026-12-17: an image sent as such is never decoded as JPEG 2000,
+which the server leaves out of the formats it accepts, but a page of a PDF may hold one, which
+`pypdf` hands to that decoder when the server reads the page as a scan. It takes a client that holds
+the key and sends a document made for it, such as a file an agent was given to read; the decoder
+runs in the server's process, as the user. Each new release of Basalt is read for its pin of
+Pillow, 13.0.0 being the first one fixed.
 
 Decided: no web UI in llama-server (the user, 2026-11-05, in the fixes of
 `audio-image-backends`' review). Set aside: the UI from an archive whose SHA-256 the recipe

@@ -137,6 +137,8 @@ pub struct Build {
     pub cmake_flags: BTreeMap<String, String>,
     /// The recipe's patches applied to the sources, by name, in order.
     pub patches: Vec<String>,
+    /// The Python installed in the build, for a server that runs on one.
+    pub python: Option<Version>,
     pub built_at: Timestamp,
 }
 
@@ -559,6 +561,7 @@ mod tests {
             host_compiler: gxx("/usr/bin/g++", Version::new(16, 2, 1)),
             cmake_flags: BTreeMap::new(),
             patches: vec![],
+            python: None,
             built_at: Timestamp::from_unix(at).unwrap(),
         }
     }

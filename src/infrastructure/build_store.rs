@@ -24,14 +24,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
-use crate::application::ports::{BuildStore, Staged, Unreadable};
+use crate::application::ports::{BuildStore, Contents, Staged, Unreadable};
 use crate::domain::build::{Build, BuildId, CURRENT, CommitId};
 use crate::domain::machine::{HostCompiler, Version};
-use crate::domain::recipe::Patch;
 use crate::domain::timestamp::Timestamp;
 
 use super::files::{
-    json_format, lock, read_link_if_present, remove_dir_if_present, remove_hidden, replace_link,
+    copy_tree, json_format, lock, read_link_if_present, remove_dir_if_present, remove_hidden,
+    replace_link,
 };
 
 /// The metadata file in each build's directory.
@@ -57,6 +57,10 @@ struct Metadata {
     host_compiler: Compiler,
     cmake_flags: BTreeMap<String, String>,
     patches: Vec<String>,
+    /// Left out by a build without a Python of its own, as those made
+    /// before any had one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    python: Option<String>,
     built_at: String,
 }
 
@@ -84,6 +88,7 @@ fn to_json(build: &Build) -> Result<String> {
         },
         cmake_flags: build.cmake_flags.clone(),
         patches: build.patches.clone(),
+        python: build.python.map(|python| python.to_string()),
         built_at: build.built_at.to_string(),
     };
     let mut text =
@@ -115,6 +120,10 @@ fn from_json(text: &str) -> Result<Build> {
         },
         cmake_flags: metadata.cmake_flags,
         patches: metadata.patches,
+        python: metadata
+            .python
+            .map(|python| version("python", &python))
+            .transpose()?,
         built_at: Timestamp::parse(&metadata.built_at).with_context(|| {
             format!(
                 "built_at `{}` is not a UTC timestamp such as 2026-10-09T18:02:11Z",
@@ -241,21 +250,24 @@ impl BuildStore for FsBuildStore {
         self.project_dir(project).join(id.as_str()).join(name)
     }
 
-    fn stage(
-        &self,
-        build: &Build,
-        artifact: &Path,
-        log: &Path,
-        patches: &[Patch],
-    ) -> Result<Staged> {
+    fn stage(&self, build: &Build, contents: &Contents) -> Result<Staged> {
+        let Contents {
+            artifact,
+            binary,
+            log,
+            patches,
+            source,
+            files,
+        } = *contents;
         self.remove_leftovers(&build.project)?;
         let dir = self.hidden(&build.project, "staging", &build.id);
         let staged = (|| {
             fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
-            let name = artifact
-                .file_name()
-                .with_context(|| format!("{} has no file name", artifact.display()))?;
-            let binary = dir.join(name);
+            let binary = dir.join(binary);
+            if let Some(parent) = binary.parent() {
+                fs::create_dir_all(parent)
+                    .with_context(|| format!("cannot create {}", parent.display()))?;
+            }
             fs::copy(artifact, &binary).with_context(|| {
                 format!("cannot copy {} to {}", artifact.display(), binary.display())
             })?;
@@ -270,6 +282,9 @@ impl BuildStore for FsBuildStore {
                     fs::write(&copy, patch.diff)
                         .with_context(|| format!("cannot write {}", copy.display()))?;
                 }
+            }
+            for file in files {
+                copy_tree(&source.join(file), &dir.join(file))?;
             }
             let metadata = dir.join(METADATA);
             fs::write(&metadata, to_json(build)?)
@@ -395,6 +410,7 @@ mod tests {
                 ("GGML_CUDA".into(), "ON".into()),
             ]),
             patches: vec![],
+            python: None,
             built_at: Timestamp::parse("2026-10-09T18:02:11Z").unwrap(),
         }
     }
@@ -408,6 +424,25 @@ mod tests {
             ..build
         };
         assert_eq!(from_json(&to_json(&patched).unwrap()).unwrap(), patched);
+        let on_python = Build {
+            python: Some(Version::new(3, 13, 12)),
+            ..patched
+        };
+        assert_eq!(from_json(&to_json(&on_python).unwrap()).unwrap(), on_python);
+    }
+
+    #[test]
+    fn only_a_build_with_a_python_names_one() {
+        let json = |build: &Build| -> serde_json::Value {
+            serde_json::from_str(&to_json(build).unwrap()).unwrap()
+        };
+        assert_eq!(json(&build()).get("python"), None);
+        let on_python = json(&Build {
+            python: Some(Version::new(3, 13, 12)),
+            ..build()
+        });
+        assert_eq!(on_python["python"], "3.13.12");
+        assert_eq!(on_python["format"], 2);
     }
 
     #[test]
@@ -465,7 +500,12 @@ mod tests {
 
     #[test]
     fn invalid_fields_are_refused_with_their_value() {
-        let cases: [(&str, serde_json::Value, &str); 5] = [
+        let cases: [(&str, serde_json::Value, &str); 6] = [
+            (
+                "python",
+                "system".into(),
+                "python `system` is not a version",
+            ),
             ("id", "../b1".into(), "`../b1` is not a build id"),
             (
                 "commit",
@@ -497,12 +537,14 @@ mod tests {
 #[cfg(test)]
 mod store_tests {
     use super::*;
+    use crate::domain::recipe::Patch;
 
     struct Fixture {
         _root: tempfile::TempDir,
         store: FsBuildStore,
         artifact: PathBuf,
         log: PathBuf,
+        source: PathBuf,
     }
 
     fn fixture() -> Fixture {
@@ -515,6 +557,7 @@ mod store_tests {
         fs::write(&log, "[1/1] done\n").unwrap();
         Fixture {
             store: FsBuildStore::new(root.path().join("builds")),
+            source: root.path().join("sources"),
             _root: root,
             artifact,
             log,
@@ -534,17 +577,30 @@ mod store_tests {
             },
             cmake_flags: BTreeMap::new(),
             patches: vec![],
+            python: None,
             built_at: Timestamp::from_unix(at).unwrap(),
         }
     }
 
     impl Fixture {
+        /// Stages `build` with the fixture's binary alone, and `patches`.
+        fn stage(&self, build: &Build, patches: &[Patch]) -> Result<Staged> {
+            self.store.stage(
+                build,
+                &Contents {
+                    artifact: &self.artifact,
+                    binary: "llama-server",
+                    log: &self.log,
+                    patches,
+                    source: &self.source,
+                    files: &[],
+                },
+            )
+        }
+
         fn install(&self, id: &str, at: i64) -> Build {
             let build = build(id, at);
-            let staged = self
-                .store
-                .stage(&build, &self.artifact, &self.log, &[])
-                .unwrap();
+            let staged = self.stage(&build, &[]).unwrap();
             self.store.publish(&staged, false).unwrap();
             build
         }
@@ -608,10 +664,7 @@ mod store_tests {
             patches: vec!["api-key.patch".into(), "listen-failure.patch".into()],
             ..build("b2", 20)
         };
-        let staged = f
-            .store
-            .stage(&build, &f.artifact, &f.log, &patches)
-            .unwrap();
+        let staged = f.stage(&build, &patches).unwrap();
         f.store.publish(&staged, false).unwrap();
         let dir = f.store.project_dir("llama.cpp").join("b2/patches");
         for patch in patches {
@@ -623,6 +676,76 @@ mod store_tests {
         assert_eq!(f.store.builds("llama.cpp").unwrap().0, [build]);
     }
 
+    /// The sources of a server that runs on Python, and what stages it.
+    fn python_server(f: &Fixture) -> Contents<'_> {
+        fs::create_dir_all(f.source.join("serve/web")).unwrap();
+        fs::write(f.source.join("serve/server.py"), "import json\n").unwrap();
+        fs::write(f.source.join("serve/web/index.html"), "<html>").unwrap();
+        fs::write(f.source.join("uv.lock"), "version = 1\n").unwrap();
+        fs::write(f.source.join("CMakeLists.txt"), "project(basalt)\n").unwrap();
+        Contents {
+            artifact: &f.artifact,
+            binary: "bin/basalt",
+            log: &f.log,
+            patches: &[],
+            source: &f.source,
+            files: &["serve", "uv.lock"],
+        }
+    }
+
+    #[test]
+    fn a_server_that_runs_on_python_is_staged_with_its_files_at_their_paths() {
+        let f = fixture();
+        let contents = python_server(&f);
+        let staged = f.store.stage(&build("v1", 10), &contents).unwrap();
+        assert_eq!(staged.binary, staged.dir.join("bin/basalt"));
+        f.store.publish(&staged, false).unwrap();
+
+        let dir = f.store.project_dir("llama.cpp").join("v1");
+        let read = |path: &str| fs::read_to_string(dir.join(path)).unwrap();
+        assert_eq!(read("bin/basalt"), "binary");
+        assert_eq!(read("serve/server.py"), "import json\n");
+        assert_eq!(read("serve/web/index.html"), "<html>");
+        assert_eq!(read("uv.lock"), "version = 1\n");
+        // The rest of the sources stays there.
+        assert!(!dir.join("CMakeLists.txt").exists());
+        assert!(!dir.join("llama-server").exists());
+    }
+
+    #[test]
+    fn a_file_the_sources_lack_leaves_nothing_staged() {
+        let f = fixture();
+        let contents = Contents {
+            files: &["serve", "tools"],
+            ..python_server(&f)
+        };
+        let staged = f.store.stage(&build("v1", 10), &contents);
+        let message = format!("{:#}", staged.unwrap_err());
+        let missing = f.source.join("tools");
+        assert!(
+            message.starts_with(&format!("cannot read {}: ", missing.display())),
+            "{message}"
+        );
+        assert!(f.project_entries().is_empty(), "{:?}", f.project_entries());
+    }
+
+    #[test]
+    fn a_build_killed_while_its_python_installs_is_no_build() {
+        let f = fixture();
+        let contents = python_server(&f);
+        // Its metadata is written, its Python half there: ai-ctl is killed,
+        // so nothing discards it.
+        let staged = f.store.stage(&build("v1", 10), &contents).unwrap();
+        fs::create_dir_all(staged.dir.join(".python/.temp")).unwrap();
+        assert_eq!(f.store.builds("llama.cpp").unwrap(), (vec![], vec![]));
+        assert!(f.store.set_current("llama.cpp", &id("v1")).is_err());
+        assert_eq!(f.store.current("llama.cpp").unwrap(), None);
+
+        // The next build takes it away, and can be the same one.
+        f.install("v1", 20);
+        assert_eq!(f.project_entries(), ["v1"]);
+    }
+
     #[test]
     fn a_patch_that_cannot_be_kept_leaves_nothing_staged() {
         let f = fixture();
@@ -630,13 +753,7 @@ mod store_tests {
             name: "no/such/directory.patch",
             diff: "diff --git a/server.cpp b/server.cpp\n",
         }];
-        let message = format!(
-            "{:#}",
-            f.store
-                .stage(&build("b2", 20), &f.artifact, &f.log, &patches)
-                .err()
-                .unwrap()
-        );
+        let message = format!("{:#}", f.stage(&build("b2", 20), &patches).err().unwrap());
         assert!(message.starts_with("cannot write "), "{message}");
         assert!(f.project_entries().is_empty(), "{:?}", f.project_entries());
     }
@@ -645,7 +762,7 @@ mod store_tests {
     fn a_staged_build_is_out_of_sight_until_published() {
         let f = fixture();
         let build = build("b2", 20);
-        let staged = f.store.stage(&build, &f.artifact, &f.log, &[]).unwrap();
+        let staged = f.stage(&build, &[]).unwrap();
         assert!(
             staged
                 .dir
@@ -683,7 +800,7 @@ mod store_tests {
         let f = fixture();
         f.install("b1", 10);
         let again = build("b1", 99);
-        let staged = f.store.stage(&again, &f.artifact, &f.log, &[]).unwrap();
+        let staged = f.stage(&again, &[]).unwrap();
         let message = f.store.publish(&staged, false).unwrap_err().to_string();
         assert!(message.ends_with("b1 already exists"), "{message}");
         f.store.publish(&staged, true).unwrap();
@@ -695,10 +812,7 @@ mod store_tests {
     #[test]
     fn a_discarded_build_leaves_nothing() {
         let f = fixture();
-        let staged = f
-            .store
-            .stage(&build("b1", 10), &f.artifact, &f.log, &[])
-            .unwrap();
+        let staged = f.stage(&build("b1", 10), &[]).unwrap();
         f.store.discard(&staged).unwrap();
         assert!(f.project_entries().is_empty());
     }
@@ -742,10 +856,7 @@ mod store_tests {
         let dir = f.store.project_dir("llama.cpp");
         // Killed after `publish`'s two renames, while removing the old b1:
         // the new b1 in place, the old one aside and half removed.
-        let staged = f
-            .store
-            .stage(&build("b1", 99), &f.artifact, &f.log, &[])
-            .unwrap();
+        let staged = f.stage(&build("b1", 99), &[]).unwrap();
         fs::rename(dir.join("b1"), dir.join(".replaced-b1-4242")).unwrap();
         fs::rename(&staged.dir, dir.join("b1")).unwrap();
         fs::remove_file(dir.join(".replaced-b1-4242/llama-server")).unwrap();
@@ -759,10 +870,7 @@ mod store_tests {
     fn a_replacement_that_cannot_be_installed_puts_the_old_build_back() {
         let f = fixture();
         let old = f.install("b1", 10);
-        let staged = f
-            .store
-            .stage(&build("b1", 99), &f.artifact, &f.log, &[])
-            .unwrap();
+        let staged = f.stage(&build("b1", 99), &[]).unwrap();
         // The staged build is gone: its rename into place fails.
         fs::remove_dir_all(&staged.dir).unwrap();
         let message = format!("{:#}", f.store.publish(&staged, true).unwrap_err());

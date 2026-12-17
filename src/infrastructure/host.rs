@@ -424,13 +424,15 @@ pub fn parse_max_gcc_major(header: &str) -> Option<u32> {
 }
 
 /// The version after the word `version` on the first line that has one, as
-/// printed by `cmake`, `git`, `podman` and `nvidia-ctk`.
+/// printed by `cmake`, `git`, `podman` and `nvidia-ctk`, or else after the
+/// tool's name, as printed by `uv`.
 pub fn parse_version_output(output: &str) -> Option<Version> {
-    output.lines().find_map(|line| {
+    let after_the_word = output.lines().find_map(|line| {
         let mut words = line.split_whitespace();
         words.find(|word| *word == "version")?;
         Version::parse(words.next()?)
-    })
+    });
+    after_the_word.or_else(|| Version::parse(output.split_whitespace().nth(1)?))
 }
 
 /// Whether nothing is at `path`, a link included that names nothing, as
@@ -664,6 +666,7 @@ mod tests {
     fn tool_versions_parse() {
         let cases = [
             ("cmake-version.txt", Version::new(4, 3, 0)),
+            ("uv-version.txt", Version::new(0, 11, 3)),
             ("git-version.txt", Version::new(2, 56, 0)),
             ("podman-version.txt", Version::new(5, 8, 7)),
             ("nvidia-ctk-version.txt", Version::new(1, 20, 1)),

@@ -160,7 +160,7 @@ struct ModelJson {
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 enum SourceJson {
     Build {
-        build: BuildJson,
+        build: Box<BuildJson>,
     },
     Image {
         reference: String,
@@ -183,6 +183,9 @@ struct BuildJson {
     /// saved before builds had patches.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     patches: Vec<String>,
+    /// Left out when the build has no Python of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    python: Option<String>,
     built_at: String,
 }
 
@@ -431,7 +434,7 @@ fn setup_json(setup: &Setup) -> Result<SetupJson> {
         },
         source: match &setup.source {
             Source::Build(build) => SourceJson::Build {
-                build: build_json(build),
+                build: Box::new(build_json(build)),
             },
             Source::Image { reference, digest } => SourceJson::Image {
                 reference: reference.clone(),
@@ -464,6 +467,7 @@ fn build_json(build: &Build) -> BuildJson {
         },
         cmake_flags: build.cmake_flags.clone(),
         patches: build.patches.clone(),
+        python: build.python.map(|python| python.to_string()),
         built_at: build.built_at.to_string(),
     }
 }
@@ -484,6 +488,10 @@ fn build(json: BuildJson) -> Result<Build> {
         },
         cmake_flags: json.cmake_flags,
         patches: json.patches,
+        python: json
+            .python
+            .map(|python| version("python", &python))
+            .transpose()?,
         built_at: Timestamp::parse(&json.built_at)
             .with_context(|| format!("built_at `{}` is not a UTC timestamp", json.built_at))?,
     })
@@ -512,7 +520,7 @@ fn setup(json: SetupJson) -> Result<Setup> {
             sd: Default::default(),
         },
         source: match json.source {
-            SourceJson::Build { build } => Source::Build(self::build(build)?),
+            SourceJson::Build { build } => Source::Build(self::build(*build)?),
             SourceJson::Image { reference, digest } => Source::Image { reference, digest },
         },
         command: json.command,
@@ -740,6 +748,7 @@ mod tests {
             },
             cmake_flags: BTreeMap::from([("GGML_CUDA".into(), "ON".into())]),
             patches: vec![],
+            python: None,
             built_at: Timestamp::parse("2026-10-09T20:48:47Z").unwrap(),
         }
     }
@@ -778,6 +787,7 @@ mod tests {
         let mut patched = run.clone();
         patched.setup.source = Source::Build(crate::domain::build::Build {
             patches: vec!["api-key.patch".into()],
+            python: Some(Version::new(3, 13, 12)),
             ..build()
         });
         assert_eq!(from_json(&to_json(&patched).unwrap()).unwrap(), patched);
@@ -795,6 +805,7 @@ mod tests {
         assert_eq!(build["host_compiler"]["version"], "16.2.1");
         assert_eq!(build.get("format"), None);
         assert_eq!(build.get("patches"), None);
+        assert_eq!(build.get("python"), None);
         assert_eq!(json["setup"]["model"]["flags"]["temp"], 0.6);
         assert_eq!(json["depths"][0]["samples"][0]["gaps_us"][0], 41_250);
         assert_eq!(json["gpu"][1]["scenario"], "depth");

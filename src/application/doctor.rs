@@ -94,7 +94,12 @@ impl Doctor<'_> {
                 Section::new("GPU and driver", gpu_checks(&gpu, &accounted)),
                 Section::new(
                     "Toolchain",
-                    toolchain::inspect(self.toolchain, gpu.found()).checks,
+                    toolchain::inspect(
+                        self.toolchain,
+                        gpu.found(),
+                        installs_python(&used_projects(&inventory)),
+                    )
+                    .checks,
                 ),
                 Section::new(
                     "Containers (image backends only)",
@@ -376,17 +381,7 @@ impl Doctor<'_> {
     /// Each project's current build runs. A project a model runs on needs
     /// one; the others are reported when they have one.
     fn build_checks(&self, inventory: &Result<Option<Inventory>>) -> Vec<Check> {
-        // The projects the inventory runs, a model's backend being a build of
-        // each, as `up` resolves them; none known when it could not be read.
-        let used: Option<BTreeSet<&str>> = match inventory {
-            Ok(Some(inventory)) => Some(built_projects(
-                inventory
-                    .models()
-                    .iter()
-                    .filter_map(|model| inventory.backend(&model.backend)),
-            )),
-            _ => None,
-        };
+        let used = used_projects(inventory);
         let mut checks: Vec<Check> = RECIPES
             .iter()
             .map(|recipe| {
@@ -458,7 +453,9 @@ impl Doctor<'_> {
         if let Some(unlike) = unlike_recipe(recipe, &build) {
             return problem(unlike, use_first(self.builds, recipe, current, rebuild));
         }
-        let binary = self.builds.binary(project, current, recipe.binary());
+        let binary = self
+            .builds
+            .binary(project, current, recipe.installed_path());
         match self.programs.run(&binary, recipe.smoke_test.args) {
             Ok(output) => match smoke_test_failure(recipe, &output) {
                 None => Check::ok(
@@ -988,6 +985,29 @@ fn shell_quote(word: &str) -> Cow<'_, str> {
     }
 }
 
+/// The projects the inventory runs, a model's backend being a build of each,
+/// as `up` resolves them; `None` when it could not be read.
+fn used_projects(inventory: &Result<Option<Inventory>>) -> Option<BTreeSet<&str>> {
+    let Ok(Some(inventory)) = inventory else {
+        return None;
+    };
+    Some(built_projects(
+        inventory
+            .models()
+            .iter()
+            .filter_map(|model| inventory.backend(&model.backend)),
+    ))
+}
+
+/// Whether a build of one of `projects` installs a Python of its own.
+fn installs_python(projects: &Option<BTreeSet<&str>>) -> bool {
+    projects
+        .iter()
+        .flatten()
+        .filter_map(|project| recipe(project))
+        .any(|recipe| recipe.runtime.is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -1202,6 +1222,40 @@ mod tests {
                  recipe's patches no longer apply to it"
             )
         );
+    }
+
+    #[test]
+    fn a_project_run_by_python_alone_asks_for_uv() {
+        let runs = |projects: &[&'static str]| Some(projects.iter().copied().collect());
+        assert!(installs_python(&runs(&["llama.cpp", "basalt"])));
+        assert!(!installs_python(&runs(&["llama.cpp", "nope.cpp"])));
+        assert!(!installs_python(&None));
+    }
+
+    #[test]
+    fn a_build_that_runs_on_python_is_tested_where_its_server_finds_its_files() {
+        let mut builds = FakeBuilds::current_b11538();
+        let basalt = &crate::domain::recipe::BASALT;
+        let v0_8_0 = crate::domain::build::BuildId::parse("v0.8.0").unwrap();
+        builds.builds.push(Build {
+            project: "basalt".into(),
+            cmake_flags: crate::application::fakes::recipe_flags(basalt),
+            id: v0_8_0.clone(),
+            python: basalt.runtime.map(|runtime| runtime.python),
+            ..b11538()
+        });
+        builds.other_currents.insert("basalt".into(), v0_8_0);
+        let programs = FakePrograms::default();
+        let report = diagnose_builds(
+            Probed::Found(gpu()),
+            &healthy_host(),
+            installed(),
+            &builds,
+            &programs,
+        );
+        assert_eq!(check(&report, "basalt").status, Status::Ok);
+        let binary = PathBuf::from("/data/builds/basalt/v0.8.0/bin/basalt");
+        assert!(programs.ran.borrow().contains(&binary));
     }
 
     #[test]
@@ -1722,7 +1776,8 @@ mod tests {
             [
                 ("whisper.cpp", Status::Skip),
                 ("stable-diffusion.cpp", Status::Skip),
-                ("audio.cpp", Status::Skip)
+                ("audio.cpp", Status::Skip),
+                ("basalt", Status::Skip)
             ]
         );
         assert_eq!(

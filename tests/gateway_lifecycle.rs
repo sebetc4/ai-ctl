@@ -23,13 +23,12 @@ use std::time::{Duration, Instant};
 use ai_ctl::application::gateway_config::Configurator;
 use ai_ctl::application::lifecycle::{Configuration, Down, Event, Lifecycle, Up};
 use ai_ctl::application::ports::{
-    BuildStore, Containers, GatewayProcess, GatewayStore, GpuProbe, RunningModel, Staged,
+    BuildStore, Containers, Contents, GatewayProcess, GatewayStore, GpuProbe, RunningModel, Staged,
     Unreadable,
 };
 use ai_ctl::domain::build::{Build, BuildId, CommitId};
 use ai_ctl::domain::machine::{Gpu, GpuProcess, HostCompiler, Probed, Version};
 use ai_ctl::domain::recipe::LLAMA_CPP;
-use ai_ctl::domain::recipe::Patch;
 use ai_ctl::domain::timestamp::Timestamp;
 use ai_ctl::infrastructure::api_key::KeyFile;
 use ai_ctl::infrastructure::gateway_api::LlamaSwapApi;
@@ -433,6 +432,7 @@ fn build_b1() -> Build {
             .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
             .collect(),
         patches: vec![],
+        python: None,
         built_at: Timestamp::parse("2026-10-11T00:00:00Z").unwrap(),
     }
 }
@@ -450,7 +450,7 @@ impl BuildStore for ThisBinary {
     fn binary(&self, _: &str, _: &BuildId, _: &str) -> PathBuf {
         self.0.clone()
     }
-    fn stage(&self, _: &Build, _: &Path, _: &Path, _: &[Patch]) -> Result<Staged> {
+    fn stage(&self, _: &Build, _: &Contents) -> Result<Staged> {
         unreachable!("read-only")
     }
     fn publish(&self, _: &Staged, _: bool) -> Result<()> {

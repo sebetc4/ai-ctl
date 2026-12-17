@@ -13,15 +13,17 @@ use crate::domain::diagnostics::{Check, Status};
 use crate::domain::gateway::{PINNED, Release, SwapStanding, swap_standing};
 use crate::domain::gateway_config::starts_program;
 use crate::domain::inventory::built_projects;
-use crate::domain::recipe::{PatchRefused, RECIPES, Recipe, cuda_devices, recipe};
+use crate::domain::machine::Version;
+use crate::domain::recipe::{PatchRefused, RECIPES, Recipe, Runtime, cuda_devices, recipe};
 use crate::domain::timestamp::Timestamp;
 
 use super::doctor::gpu_checks;
 use super::gateway_config::required_inventory;
 use super::lifecycle::live_record;
 use super::ports::{
-    BuildStore, Checkout, CompileJob, Compiler, GatewayProcess, GatewayStore, GpuProbe,
-    InventoryStore, ProgramOutput, Programs, Progress, Sources, ToolchainProbe, Unreadable,
+    BuildStore, Checkout, CompileJob, Compiler, Contents, GatewayProcess, GatewayStore, GpuProbe,
+    InventoryStore, ProgramOutput, Programs, Progress, PythonEnvironment, Sources, Staged,
+    ToolchainProbe, Unreadable,
 };
 use super::toolchain;
 
@@ -57,6 +59,10 @@ pub enum Event {
         patch: &'static str,
     },
     Compile(Progress),
+    /// Installing the build's own Python and the server's packages.
+    Environment {
+        python: Version,
+    },
     /// Running the new binary.
     Testing,
     /// `build update` goes on to this project.
@@ -98,6 +104,7 @@ pub struct Builder<'a> {
     pub compiler: &'a dyn Compiler,
     pub store: &'a dyn BuildStore,
     pub gateway: &'a dyn GatewayProcess,
+    pub python: &'a dyn PythonEnvironment,
     pub programs: &'a dyn Programs,
     pub clock: &'a dyn Fn() -> Timestamp,
 }
@@ -127,7 +134,7 @@ impl Builder<'_> {
         // The gate: `doctor`'s GPU and Toolchain checks.
         let gpu = self.gpu.gpu();
         let mut refused: Vec<Check> = gpu_checks(&gpu, &[]).into_iter().take(1).collect();
-        let inspection = toolchain::inspect(self.toolchain, gpu.found());
+        let inspection = toolchain::inspect(self.toolchain, gpu.found(), recipe.runtime.is_some());
         refused.extend(inspection.checks);
         refused.retain(|check| check.status == Status::Fail);
         let toolchain = match inspection.toolchain {
@@ -158,13 +165,16 @@ impl Builder<'_> {
         // which a gateway serving it would run from: refused before the
         // compile, and again under the gateway's lock before the install.
         let replaced = taken.then(|| {
-            let binary = self.store.binary(recipe.project, &id, recipe.binary());
+            let binary = self
+                .store
+                .binary(recipe.project, &id, recipe.installed_path());
             (format!("{} {id}", recipe.project), binary)
         });
         if let Some(replaced) = &replaced {
             refuse_served(self.gateway, std::slice::from_ref(replaced), &REBUILD)?;
         }
 
+        self.refuse_lacking(recipe, &checkout, &id)?;
         self.apply_patches(recipe, &checkout, &id, events)?;
         let flags = cmake_flags(recipe, &toolchain, &id);
         let job = CompileJob {
@@ -191,13 +201,21 @@ impl Builder<'_> {
                 .iter()
                 .map(|patch| patch.name.to_owned())
                 .collect(),
+            python: recipe.runtime.map(|runtime| runtime.python),
             built_at: (self.clock)(),
         };
-        let staged = self
-            .store
-            .stage(&build, &compiled.artifact, &compiled.log, recipe.patches)?;
-        events(Event::Testing);
-        let installed = self.smoke_test(recipe, &staged.binary).and_then(|()| {
+        let staged = self.store.stage(
+            &build,
+            &Contents {
+                artifact: &compiled.artifact,
+                binary: recipe.installed_path(),
+                log: &compiled.log,
+                patches: recipe.patches,
+                source: &checkout.dir,
+                files: recipe.runtime.map_or(&[], |runtime| runtime.files),
+            },
+        )?;
+        let installed = self.complete(recipe, &staged, events).and_then(|()| {
             let _gateway_lock = match &replaced {
                 Some(replaced) => {
                     let lock = self.gateway.lock("replacing an installed build")?;
@@ -222,7 +240,9 @@ impl Builder<'_> {
             .set_current(recipe.project, &id)
             .with_context(|| format!("{} {id} is installed but not current", recipe.project))?;
         Ok(Built {
-            binary: self.store.binary(recipe.project, &id, recipe.binary()),
+            binary: self
+                .store
+                .binary(recipe.project, &id, recipe.installed_path()),
             build,
             previous: current.filter(|previous| *previous != id),
         })
@@ -349,6 +369,29 @@ impl Builder<'_> {
         newest_release(recipe, &self.sources.release_tags(recipe)?)
     }
 
+    /// Refuses, before the compile, a release whose sources lack a file its
+    /// server reads, such as one from before its project wrote that file.
+    fn refuse_lacking(&self, recipe: &Recipe, checkout: &Checkout, id: &BuildId) -> Result<()> {
+        let lacking: Vec<&str> = recipe
+            .runtime
+            .map_or(&[][..], |runtime| runtime.files)
+            .iter()
+            .copied()
+            .filter(|file| {
+                let path = checkout.dir.join(file);
+                !self.toolchain.is_file(&path) && !self.toolchain.is_dir(&path)
+            })
+            .collect();
+        ensure!(
+            lacking.is_empty(),
+            "{} {id} cannot be built: its sources lack {}, which its recipe installs; `--ref` \
+             builds a release that holds them",
+            recipe.project,
+            lacking.join(", ")
+        );
+        Ok(())
+    }
+
     /// Applies the recipe's patches to the checkout, in order; a release
     /// one of them does not apply to cannot be built.
     fn apply_patches(
@@ -375,6 +418,27 @@ impl Builder<'_> {
             events(Event::Patched { patch: patch.name });
         }
         Ok(())
+    }
+
+    /// Makes the staged build the one it is installed as, with the Python its
+    /// server runs on, and tests it.
+    fn complete(
+        &self,
+        recipe: &Recipe,
+        staged: &Staged,
+        events: &mut dyn FnMut(Event),
+    ) -> Result<()> {
+        if let Some(Runtime { python, .. }) = recipe.runtime {
+            events(Event::Environment { python });
+            self.python.install(&staged.dir, python).with_context(|| {
+                format!(
+                    "cannot install Python {python} and the packages {} runs on",
+                    recipe.binary()
+                )
+            })?;
+        }
+        events(Event::Testing);
+        self.smoke_test(recipe, &staged.binary)
     }
 
     /// The binary runs and prints what its recipe expects, and lists a
@@ -452,13 +516,13 @@ fn newest_release(recipe: &Recipe, tags: &[String]) -> Result<String> {
 /// How `build` was not built as `recipe` says now, such as `v1.9.5 was
 /// built without reuse-address.patch, which its recipe applies` or `b12111
 /// was built without LLAMA_USE_PREBUILT_UI=OFF, which its recipe sets`, or
-/// `None` when it was built with each of its patches and each of its CMake
-/// options at its value: a patch or an option a later ai-ctl adds reaches
-/// only the builds made after it. The options the builder sets for every
-/// project are not compared, nor the recipe's release options, nor an option
-/// the recipe no longer sets; a patch is matched by name: one rebased under
-/// the same name adds the same lines to a newer release, and one whose
-/// change differs takes a new name.
+/// `None` when it was built with each of its patches, each of its CMake
+/// options at its value and its Python: a patch, an option or a Python a
+/// later ai-ctl adds or changes reaches only the builds made after it. The
+/// options the builder sets for every project are not compared, nor the
+/// recipe's release options, nor an option the recipe no longer sets; a
+/// patch is matched by name: one rebased under the same name adds the same
+/// lines to a newer release, and one whose change differs takes a new name.
 pub(super) fn unlike_recipe(recipe: &Recipe, build: &Build) -> Option<String> {
     let mut differences = Vec::new();
     let missing: Vec<&str> = recipe
@@ -488,6 +552,17 @@ pub(super) fn unlike_recipe(recipe: &Recipe, build: &Build) -> Option<String> {
             "without {}, which its recipe sets",
             unset.join(", ")
         ));
+    }
+    if let Some(Runtime { python, .. }) = recipe.runtime {
+        match build.python {
+            Some(built) if built == python => {}
+            Some(built) => differences.push(format!(
+                "with Python {built}, where its recipe installs {python}"
+            )),
+            None => differences.push(format!(
+                "without Python {python}, which its recipe installs"
+            )),
+        }
     }
     (!differences.is_empty())
         .then(|| format!("{} was built {}", build.id, differences.join(", and ")))
@@ -812,7 +887,7 @@ pub fn prune(
             .map(|build| build.id.clone())
             .collect();
         doomed_binaries.extend(doomed.iter().map(|id| {
-            let binary = store.binary(recipe.project, id, recipe.binary());
+            let binary = store.binary(recipe.project, id, recipe.installed_path());
             (format!("{} {id}", recipe.project), binary)
         }));
         pruned.push(Pruned {
@@ -1029,8 +1104,8 @@ mod tests {
 
     use super::*;
     use crate::application::fakes::{
-        FakeBuilds, FakeGateway, FakeGpu, FakeInventory, FakePrograms, FakeReleases, FakeToolchain,
-        b11538, gpu, inventory, inventory_parts, printed, recipe_flags, record,
+        FakeBuilds, FakeGateway, FakeGpu, FakeInventory, FakePrograms, FakePython, FakeReleases,
+        FakeToolchain, b11538, gpu, inventory, inventory_parts, printed, recipe_flags, record,
     };
     use crate::application::gateway_config::Configurator;
     use crate::application::ports::{Compiled, Liveness, Staged};
@@ -1038,7 +1113,7 @@ mod tests {
     use crate::domain::inventory::{Backend, BackendKind, BackendSource, Inventory};
     use crate::domain::machine::{Probed, Version};
     use crate::domain::recipe::{
-        AUDIO_CPP, LLAMA_CPP, Patch, STABLE_DIFFUSION_CPP, SmokeTest, WHISPER_CPP,
+        AUDIO_CPP, Artifact, BASALT, LLAMA_CPP, Patch, STABLE_DIFFUSION_CPP, SmokeTest, WHISPER_CPP,
     };
 
     /// llama.cpp's `v1.0.0`, which its nightly `b12359` and
@@ -1177,7 +1252,7 @@ mod tests {
             }
             progress(Progress::Building { done: 2, total: 2 });
             Ok(Compiled {
-                artifact: Path::new("/data/work/llama.cpp").join(job.artifact),
+                artifact: Path::new("/data/work/llama.cpp").join(job.artifact.path()),
                 log: "/state/logs/build-llama.cpp.log".into(),
             })
         }
@@ -1210,6 +1285,8 @@ mod tests {
         staged: RefCell<Vec<Build>>,
         /// The patches staged with each build, by name.
         staged_patches: RefCell<Vec<Vec<&'static str>>>,
+        /// The sources' files staged with the last build.
+        staged_files: RefCell<Vec<String>>,
         discarded: Cell<usize>,
         replaced: Cell<bool>,
         publish_fails: bool,
@@ -1250,13 +1327,18 @@ mod tests {
                 .join(id.as_str())
                 .join(name)
         }
-        fn stage(&self, build: &Build, _: &Path, _: &Path, patches: &[Patch]) -> Result<Staged> {
+        fn stage(&self, build: &Build, contents: &Contents) -> Result<Staged> {
             self.staged.borrow_mut().push(build.clone());
-            let names = patches.iter().map(|patch| patch.name).collect();
+            let names = contents.patches.iter().map(|patch| patch.name).collect();
             self.staged_patches.borrow_mut().push(names);
+            let files = contents.files.iter().map(|&file| file.to_owned()).collect();
+            *self.staged_files.borrow_mut() = files;
+            let dir = Path::new("/data/builds")
+                .join(&build.project)
+                .join(".staging");
             Ok(Staged {
-                dir: "/data/builds/llama.cpp/.staging".into(),
-                binary: "/data/builds/llama.cpp/.staging/llama-server".into(),
+                binary: dir.join(contents.binary),
+                dir,
                 build: build.clone(),
             })
         }
@@ -1315,6 +1397,7 @@ mod tests {
         compiler: FakeCompiler,
         store: FakeStore,
         gateway: FakeGateway,
+        python: FakePython,
         programs: FakePrograms,
         /// The project built.
         project: &'static str,
@@ -1331,6 +1414,7 @@ mod tests {
                 compiler: FakeCompiler::default(),
                 store: FakeStore::default(),
                 gateway: FakeGateway::default(),
+                python: FakePython::default(),
                 programs: FakePrograms::default(),
                 project: "llama.cpp",
                 jobs: None,
@@ -1356,6 +1440,7 @@ mod tests {
                 compiler,
                 store: &self.store,
                 gateway: &self.gateway,
+                python: &self.python,
                 programs: &self.programs,
                 clock: &clock,
             };
@@ -1381,6 +1466,7 @@ mod tests {
                 compiler: &self.compiler,
                 store: &self.store,
                 gateway: &self.gateway,
+                python: &self.python,
                 programs: &self.programs,
                 clock: &clock,
             };
@@ -1400,6 +1486,7 @@ mod tests {
                 compiler: &self.compiler,
                 store: &self.store,
                 gateway: &self.gateway,
+                python: &self.python,
                 programs: &self.programs,
                 clock: &clock,
             };
@@ -1416,6 +1503,7 @@ mod tests {
             host_compiler: crate::application::fakes::gxx("g++", Version::new(16, 2, 1)),
             cmake_flags: crate::application::fakes::recipe_flags(&LLAMA_CPP),
             patches: vec![],
+            python: None,
             built_at: Timestamp::from_unix(at).unwrap(),
         }
     }
@@ -1476,6 +1564,184 @@ mod tests {
                 Event::Testing,
             ]
         );
+    }
+
+    /// A world building Basalt, whose newest release is `v0.8.0`.
+    fn basalt() -> World {
+        let mut world = World::new();
+        world.project = "basalt";
+        let tags = vec!["v0.7.3", "v0.8.0", "v0.8.0-test.vmm3"];
+        world.sources.project_tags.insert("basalt", tags);
+        // The sources hold what its server reads, files and directories.
+        let sources = Path::new("/data/sources/llama.cpp");
+        for file in BASALT.runtime.unwrap().files {
+            let path = sources.join(file);
+            if ["serve", "data", "tools"].contains(file) {
+                world.toolchain.dirs.insert(path);
+            } else {
+                world.toolchain.files.insert(path);
+            }
+        }
+        world
+    }
+
+    #[test]
+    fn a_release_without_the_files_its_server_reads_is_not_compiled() {
+        // Before v0.8.0, Basalt pinned its packages in `requirements.txt`.
+        let mut world = basalt();
+        for file in ["uv.lock", "pyproject.toml"] {
+            let path = Path::new("/data/sources/llama.cpp").join(file);
+            assert!(world.toolchain.files.remove(&path));
+        }
+        assert_eq!(
+            message(world.build(Some("v0.7.3"), false).0),
+            "basalt v0.7.3 cannot be built: its sources lack pyproject.toml, uv.lock, which its \
+             recipe installs; `--ref` builds a release that holds them"
+        );
+        assert!(world.compiler.flags.borrow().is_none(), "nothing compiled");
+        assert!(world.store.staged.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_server_that_runs_on_python_is_installed_with_its_files_and_its_python() {
+        let world = basalt();
+        let (built, events) = world.build(None, false);
+        let built = built.unwrap();
+        let python = Version::new(3, 13, 12);
+        assert_eq!(built.build.id, id("v0.8.0"));
+        assert_eq!(built.build.python, Some(python));
+        assert_eq!(
+            built.binary,
+            Path::new("/data/builds/basalt/v0.8.0/bin/basalt")
+        );
+        assert_eq!(
+            *world.store.staged_files.borrow(),
+            BASALT.runtime.unwrap().files
+        );
+        // The Python goes in the staged build, which is then tested.
+        let staging = PathBuf::from("/data/builds/basalt/.staging");
+        assert_eq!(
+            *world.python.installed.borrow(),
+            [(staging.clone(), python)]
+        );
+        assert_eq!(*world.programs.ran.borrow(), [staging.join("bin/basalt")]);
+        assert_eq!(
+            events[events.len() - 3..],
+            [
+                Event::Compile(Progress::Building { done: 2, total: 2 }),
+                Event::Environment { python },
+                Event::Testing,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_server_that_runs_alone_gets_no_python() {
+        let world = World::new();
+        let built = world.build(None, false).0.unwrap();
+        assert_eq!(built.build.python, None);
+        assert!(world.python.installed.borrow().is_empty());
+        assert!(world.store.staged_files.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_python_that_cannot_be_installed_leaves_no_build() {
+        let mut world = basalt();
+        world.python.install_fails = true;
+        assert_eq!(
+            message(world.build(None, false).0),
+            "cannot install Python 3.13.12 and the packages basalt runs on: `uv python install` \
+             failed:\nerror: Failed to install cpython-3.13.12-linux-x86_64-gnu"
+        );
+        assert_eq!(world.store.discarded.get(), 1);
+        assert!(world.store.builds.borrow().is_empty());
+        assert!(world.store.other_currents.borrow().is_empty());
+        assert!(world.programs.ran.borrow().is_empty(), "nothing to test");
+    }
+
+    #[test]
+    fn a_server_whose_python_lacks_a_package_is_discarded() {
+        let mut world = basalt();
+        world.programs.doctor = printed(
+            false,
+            "",
+            "basalt doctor: error: the Python environment lacks jinja2\n\
+             basalt doctor: error: a problem above stops `basalt serve`\n",
+        );
+        assert_eq!(
+            message(world.build(None, false).0),
+            "the new basalt does not run: `basalt doctor --python python/bin/python3 --port 0` \
+             failed: basalt doctor: error: the Python environment lacks jinja2 | basalt doctor: \
+             error: a problem above stops `basalt serve`"
+        );
+        assert_eq!(world.store.discarded.get(), 1);
+        assert!(world.store.builds.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_build_that_installs_a_python_is_refused_without_uv() {
+        let mut world = basalt();
+        world.toolchain.uv = Probed::Missing;
+        assert_eq!(
+            message(world.build(None, false).0),
+            format!("{REFUSED}\n  uv: uv not found\n    fix: sudo dnf install uv")
+        );
+        assert!(world.sources.calls.borrow().is_empty());
+
+        // No other project needs it.
+        let mut world = World::new();
+        world.toolchain.uv = Probed::Missing;
+        world.build(None, false).0.unwrap();
+    }
+
+    #[test]
+    fn a_build_on_another_python_is_off_its_recipe() {
+        let built = |python: Option<Version>| Build {
+            python,
+            ..faithful(&BASALT, "v0.8.0")
+        };
+        assert_eq!(
+            unlike_recipe(&BASALT, &built(Some(Version::new(3, 13, 12)))),
+            None
+        );
+        assert_eq!(
+            unlike_recipe(&BASALT, &built(Some(Version::new(3, 13, 11)))).as_deref(),
+            Some("v0.8.0 was built with Python 3.13.11, where its recipe installs 3.13.12")
+        );
+        assert_eq!(
+            unlike_recipe(&BASALT, &built(None)).as_deref(),
+            Some("v0.8.0 was built without Python 3.13.12, which its recipe installs")
+        );
+    }
+
+    #[test]
+    fn prune_refuses_a_build_served_from_its_own_directory() {
+        let store = FakeStore::default();
+        store
+            .builds
+            .borrow_mut()
+            .extend([faithful(&BASALT, "v0.7.3"), {
+                Build {
+                    built_at: Timestamp::from_unix(20).unwrap(),
+                    ..faithful(&BASALT, "v0.8.0")
+                }
+            }]);
+        let serves = |binary: &str| FakeGateway {
+            record: RefCell::new(Some(record(1234))),
+            config: RefCell::new(Some(format!(
+                "models:\n  \"qwen\":\n    cmd: |\n      {binary}\n        serve /m/qwen.basalt\n"
+            ))),
+            ..FakeGateway::default()
+        };
+        let old = "/data/builds/basalt/v0.7.3/bin/basalt";
+        let text = message(prune(&store, &serves(old), Some("basalt"), 1));
+        assert!(
+            text.starts_with("the running gateway serves basalt v0.7.3"),
+            "{text}"
+        );
+        let new = "/data/builds/basalt/v0.8.0/bin/basalt";
+        let pruned = prune(&store, &serves(new), Some("basalt"), 1).unwrap();
+        assert_eq!(pruned[0].removed, [id("v0.7.3")]);
     }
 
     #[test]
@@ -2142,7 +2408,7 @@ mod tests {
         // whisper-server: no `--version`, an unknown argument exits 0, and
         // no device listing.
         const WHISPER_SERVER: Recipe = Recipe {
-            artifact: "bin/whisper-server",
+            artifact: Artifact::BuildTree("bin/whisper-server"),
             smoke_test: SmokeTest {
                 args: &["--help"],
                 prints: "--inference-path",
@@ -2285,6 +2551,7 @@ mod tests {
             compiler: &world.compiler,
             store: &world.store,
             gateway: &world.gateway,
+            python: &world.python,
             programs: &world.programs,
             clock: &clock,
         };
@@ -2298,7 +2565,7 @@ mod tests {
         assert_eq!(
             text,
             "no recipe for `nope.cpp`; ai-ctl builds llama.cpp, whisper.cpp, stable-diffusion.cpp, \
-             audio.cpp"
+             audio.cpp, basalt"
         );
 
         assert!(message(world.build(Some("b1"), false).0).contains("is not a tag"));
@@ -2571,7 +2838,8 @@ mod tests {
                 "llama.cpp",
                 "whisper.cpp",
                 "stable-diffusion.cpp",
-                "audio.cpp"
+                "audio.cpp",
+                "basalt"
             ]
         );
         let ids = |listing: &Listing| -> Vec<String> {
@@ -3119,7 +3387,7 @@ mod tests {
         assert_eq!(
             message(outdated),
             "no recipe for `nope.cpp`; ai-ctl builds llama.cpp, whisper.cpp, \
-             stable-diffusion.cpp, audio.cpp"
+             stable-diffusion.cpp, audio.cpp, basalt"
         );
     }
 
@@ -3349,6 +3617,7 @@ mod tests {
                 compiler: &self.compiler,
                 store: &self.store,
                 gateway: &self.gateway,
+                python: &self.python,
                 programs: &self.programs,
                 clock: &clock,
             };

@@ -72,9 +72,9 @@ path.
 | Path | Written by | Content |
 |---|---|---|
 | `~/.config/ai-ctl/inventory.toml` | `init` | The inventory: backends, models, flags, the gateway's address |
-| `~/.local/share/ai-ctl/sources/<project>/` | `build` | The project's git clone |
+| `~/.local/share/ai-ctl/sources/<project>/` | `build` | The project's git clone; for Basalt, whose build writes there, with the last binary built, until the next build |
 | `~/.local/share/ai-ctl/work/<project>/` | `build` | The CMake build tree: removed after a build that installs, kept after one that fails, until the next build |
-| `~/.local/share/ai-ctl/builds/<project>/<id>/` | `build` | One build: its binary, `build.json`, `build.log`, and `patches/`, a copy of each patch its recipe applied to the sources |
+| `~/.local/share/ai-ctl/builds/<project>/<id>/` | `build` | One build: its binary, `build.json`, `build.log`, and `patches/`, a copy of each patch its recipe applied to the sources; for Basalt, `bin/basalt`, the files of the sources its server reads, and `python/`, its own Python |
 | `~/.local/share/ai-ctl/builds/<project>/current` | `build`, `build use` | Link to the current build |
 | `~/.local/share/ai-ctl/llama-swap/v<N>/llama-swap` | `gateway install` | One llama-swap release |
 | `~/.local/share/ai-ctl/llama-swap/current` | `gateway install` | Link to the current release |
@@ -133,7 +133,8 @@ are GPU and driver, Toolchain, Containers (image backends only), Power, Builds, 
 Gateway; the
 [README](../README.md#diagnose-the-machine) lists each section's checks. Builds and Inventory
 cover every backend kind: the build of each project a model runs on, and each model's files as
-its server reads them.
+its server reads them. Toolchain checks `uv` when a model runs on a build of Basalt, the one whose
+making needs it.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -160,7 +161,8 @@ ai-ctl build <outdated|update|list|use|prune> …
 Compiles a project from its sources for the RTX 5090's architecture, `120a-real`, and installs the
 result as a new build that becomes the current one. The progress goes to stderr, rewritten in
 place on a terminal; the build's id, commit, CUDA toolkit, host compiler and duration to stdout,
-with the patches applied, the current binary's path and the build it replaces.
+with the patches applied, the Python it installed, the current binary's path and the build it
+replaces.
 
 | Argument | Meaning |
 |---|---|
@@ -180,17 +182,27 @@ Each project's recipe:
 | `whisper.cpp` | `ggml-org/whisper.cpp` | `vX.Y.Z` | `whisper-server` | `--help` names `--inference-path` | — | `api-key.patch`, `reuse-address.patch` |
 | `stable-diffusion.cpp` | `leejet/stable-diffusion.cpp`, with `ggml` and CUTLASS, `thirdparty/cutlass` | `master-<N>-<hash>` | `sd-server` | `--version` prints `stable-diffusion.cpp version` | `--list-devices` | `listen-failure.patch`, `reuse-address.patch`, `wait-for-job.patch`, `z-image-parts.patch` |
 | `audio.cpp` | `0xShug0/audio.cpp` | `vX.Y.Z` | `audiocpp_server` | `--version` prints `audio.cpp ` | `--list-devices` | `api-key.patch` |
+| `basalt` | `jesdga95/basalt` | `vX.Y.Z`; its test builds `vX.Y.Z-test.…` are none | `basalt`, for the architectures `qwen4exp` and `qwen35` | `doctor` prints `with the packages uv.lock pins` | — | — |
 
-A build passes `doctor`'s GPU and Toolchain checks or is refused with their remedies, then clones
+Basalt's server is written in Python, and its build holds all it runs on: the binary in `bin/`, the
+files of the sources the server reads, `serve/`, `data/`, `tools/`, `pyproject.toml` and `uv.lock`,
+the licences, and Python 3.13.12 in `python/`, which no other build and no package of the system
+shares. `uv` 0.9.30 or newer installs that Python, then the packages `uv.lock` pins, wheels only,
+each checked against the digest the lock records, the list kept as `requirements.txt`. The smoke
+test is `basalt doctor` on that Python: the driver, the GPU, cuBLAS, and each package at its pinned
+version; it takes port 0, since it fails on a port in use and its default is the gateway's. The
+build takes some 400 MB, and goes whole with `build prune`.
+
+A build passes `doctor`'s GPU and Toolchain checks, `uv`'s with them for Basalt, or is refused with their remedies, then clones
 the repository once (`--filter=blob:none`), checks out the commit with the submodules its recipe
 names, fetched the same way, a submodule's own within it and none the commit does not hold, a submodule a kill left without a commit during its first fetch cloned again, applies the recipe's patches, configures a fresh CMake tree with every
-compiler named, builds the target, runs the new binary's smoke test, which must exit 0 and print
+compiler named, builds the target, installs the server's Python for Basalt, runs the new binary's smoke test, which must exit 0 and print
 its text, and its device listing, which must list a CUDA device, and installs it under its id: the
 release tag, or the commit's first ten digits. A release's build also takes the options its recipe
 sets for a release alone: llama.cpp's `LLAMA_BUILD_IS_DEV=OFF`, with which `--version` prints the
 release's version, `1.0.0`, where a commit no release tags prints `1.0.0-dev`; a commit both forms
 tag, such as `b12359`, which `v1.0.0` tags too, is built as `v1.0.0`. Nothing is installed when a step fails: a release one of the patches does not apply to is refused before the
-compile, naming the patch; a failed compile's error quotes the last lines of
+compile, naming the patch, and so is one of Basalt without a file its server reads, such as those before `v0.8.0`, which had no `uv.lock`; a failed compile's error quotes the last lines of
 `logs/build-<project>.log`, the other steps' errors their own cause, such as the new binary's
 output, and the build tree stays in `work/<project>/` until the next build. A build whose id is
 installed already, or whose directory is there but not a readable build, is refused without

@@ -23,3 +23,4 @@ pub mod paths;
 pub mod podman;
 pub mod run_store;
 pub mod server_api;
+pub mod uv;

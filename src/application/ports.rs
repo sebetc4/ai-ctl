@@ -17,7 +17,7 @@ use crate::domain::inventory::Inventory;
 use crate::domain::machine::{
     CdiSpec, CudaRepository, CudaToolkit, Gpu, HostCompiler, Probed, Tool, Version,
 };
-use crate::domain::recipe::{Patch, Recipe};
+use crate::domain::recipe::{Artifact, Patch, Recipe};
 
 /// Reads the NVIDIA GPU and its driver.
 pub trait GpuProbe {
@@ -167,8 +167,8 @@ pub struct CompileJob<'a> {
     pub source: &'a Path,
     pub flags: &'a BTreeMap<String, String>,
     pub target: &'a str,
-    /// Where the target's binary lands, relative to the build tree.
-    pub artifact: &'a str,
+    /// Where the target's binary lands.
+    pub artifact: Artifact,
     /// Parallel compile jobs; `None` for one per processor.
     pub jobs: Option<usize>,
 }
@@ -176,7 +176,7 @@ pub struct CompileJob<'a> {
 /// What a successful [`Compiler::compile`] produced.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Compiled {
-    /// The target's binary, in the build tree.
+    /// The target's binary.
     pub artifact: PathBuf,
     /// The complete output of CMake and the compilers.
     pub log: PathBuf,
@@ -201,6 +201,24 @@ pub trait Compiler {
     fn compile(&self, job: &CompileJob, progress: &mut dyn FnMut(Progress)) -> Result<Compiled>;
     /// Removes the project's build tree.
     fn clean(&self, project: &str) -> Result<()>;
+}
+
+/// What [`BuildStore::stage`] copies into a build's directory.
+#[derive(Debug, Clone, Copy)]
+pub struct Contents<'a> {
+    /// The target's binary, where the compilation left it.
+    pub artifact: &'a Path,
+    /// Its path in the build's directory.
+    pub binary: &'a str,
+    /// The build log.
+    pub log: &'a Path,
+    /// The patches applied to the sources.
+    pub patches: &'a [Patch],
+    /// The sources, at the build's commit.
+    pub source: &'a Path,
+    /// The files and directories of the sources the server reads, each
+    /// copied to its own path.
+    pub files: &'a [&'a str],
 }
 
 /// A build made but not yet installed: its directory, out of sight of the
@@ -230,15 +248,8 @@ pub trait BuildStore {
     fn current(&self, project: &str) -> Result<Option<BuildId>>;
     /// The installed binary of a build.
     fn binary(&self, project: &str, id: &BuildId, name: &str) -> PathBuf;
-    /// Copies `artifact` and `log` beside the build's metadata, with the
-    /// patches applied to its sources, out of sight.
-    fn stage(
-        &self,
-        build: &Build,
-        artifact: &Path,
-        log: &Path,
-        patches: &[Patch],
-    ) -> Result<Staged>;
+    /// Copies `contents` beside the build's metadata, out of sight.
+    fn stage(&self, build: &Build, contents: &Contents) -> Result<Staged>;
     /// Installs a staged build under its id; with `replace`, an installed
     /// build of the same id gives way to it.
     fn publish(&self, staged: &Staged, replace: bool) -> Result<()>;
@@ -251,6 +262,15 @@ pub trait BuildStore {
     /// Whether `program` lies in the store: the binary of a build, installed
     /// or removed since.
     fn contains(&self, program: &Path) -> bool;
+}
+
+/// Makes the Python a build's server runs on.
+pub trait PythonEnvironment {
+    /// Installs Python `version` in `dir`, a staged build's directory, where
+    /// `domain::recipe::PYTHON` names it, with the packages pinned by the
+    /// `uv.lock` there, each checked against the digest it records. A
+    /// failure leaves `dir` to be discarded.
+    fn install(&self, dir: &Path, version: Version) -> Result<()>;
 }
 
 /// What a program printed, and whether it succeeded.

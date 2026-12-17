@@ -127,7 +127,7 @@ The tests follow four conventions:
   like the real adapter's: a `bool`, or what picks the call that fails, such as the id whose
   removal fails. A state that a later call changes, such as a `current` link that names nothing
   until `set_current` replaces it, keeps a name of its own.
-- `Cmake` and `Podman` hold the program they run as a field, and `SystemHost` the search path
+- `Cmake`, `Podman` and `Uv` hold the program they run as a field, and `SystemHost` the search path
   it finds `nvcc`, `g++`, `rpm` and `busctl` through. Their tests run a script that
   `command::script` writes under `command::exclusive()`, which keeps the other tests from forking
   while the script is written; the script checks the arguments it is given. The other adapters run the real program on what

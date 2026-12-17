@@ -75,10 +75,10 @@ problem. `doctor` never installs anything and never runs `sudo`; it prints the c
 | Section | Checks |
 |---|---|
 | GPU and driver | The NVIDIA GPU through NVML (fails without a driver, warns off Blackwell); the driver and the newest CUDA version it supports; processes other than the gateway's holding more than 64 MiB of VRAM, a sign the display runs on the NVIDIA GPU |
-| Toolchain | `nvcc`, failing on CUDA 13.2, below 12.8, or newer than the driver, with the install steps of [docs/toolchain.md](docs/toolchain.md) for the running Fedora release; a warning for an enabled NVIDIA CUDA repository that offers driver packages, and for an unversioned `cuda-toolkit` meta-package; the GCC `nvcc` accepts, read from the toolkit's `crt/host_config.h`, and the one a build would use; CMake 3.18 and git 2.19.2 at least |
+| Toolchain | `nvcc`, failing on CUDA 13.2, below 12.8, or newer than the driver, with the install steps of [docs/toolchain.md](docs/toolchain.md) for the running Fedora release; a warning for an enabled NVIDIA CUDA repository that offers driver packages, and for an unversioned `cuda-toolkit` meta-package; the GCC `nvcc` accepts, read from the toolkit's `crt/host_config.h`, and the one a build would use; CMake 3.18 and git 2.19.2 at least, and `uv` 0.9.30 when a model runs on Basalt |
 | Containers | Podman, the NVIDIA Container Toolkit, and a CDI specification listing `nvidia.com/gpu=all` that mounts the loaded driver's libraries; warnings only, since only image backends need them |
 | Power | The AC adapter, and the `performance` power profile, read over D-Bus (`power-profiles-daemon` or `tuned-ppd`) |
-| Builds | Each project's current build holds each patch its recipe applies now and each CMake option it sets, at its value, and passes its recipe's smoke test (`--version` for llama.cpp), which also catches CUDA libraries removed with a toolkit; a project a model of the inventory runs on without a build fails, one no model runs on is skipped, and so is each when the inventory cannot be read |
+| Builds | Each project's current build holds each patch its recipe applies now, each CMake option it sets, at its value, and its Python, and passes its recipe's smoke test (`--version` for llama.cpp), which also catches CUDA libraries removed with a toolkit; a project a model of the inventory runs on without a build fails, one no model runs on is skipped, and so is each when the inventory cannot be read |
 | Inventory | The inventory is installed and valid, and every model file it names exists, an `audiocpp_server` model's directory, holding more than `hf download`'s `.cache`, when it names no file, each shard an `sd-server` model's safetensors index names (a `.json` file but its `tokenizer`), within the model's directory, and a model's voices' directory, with the `hf download` command that fetches the missing ones at a pinned commit, to check before use |
 | Gateway | llama-swap is installed (fails without it), at the release ai-ctl pins (warns on one behind it, with `ai-ctl gateway install`, and on one ahead of it, which this ai-ctl was not tested with; fails on one older than v267, which cannot read the configuration, on the pinned release when its directory records no check against the pinned digest, and on another release when its directory records no check by the ai-ctl that pins it, as an older ai-ctl's `--version` installed them); the inventory gives a configuration `up` can write (fails on each value llama-swap cannot read, such as `${` in a flag, or a path a container cannot mount, and on a margin that leaves the models none of the GPU's memory, all listed in one check); the gateway runs or is stopped, with a warning when it runs on an outdated configuration, when whether it does cannot be told (with the reason), or when its record outlived it; the inventory's address is free for `up`; no process an earlier gateway left holds GPU memory (fails otherwise, since `up` refuses to start); a "Gateway inspection" warning names what could not be read, such as ai-ctl's containers when podman fails |
 
@@ -97,7 +97,7 @@ ai-ctl build use llama.cpp v0.9.0         # back to an older build, without comp
 ai-ctl build prune --keep 3               # remove all but the 3 newest and the current one
 ```
 
-The shipped inventory runs models on builds of the four projects, and `up` needs the current build
+The shipped inventory runs models on builds of four projects, and `up` needs the current build
 of each project a model runs on:
 
 ```bash
@@ -114,7 +114,8 @@ still need.
 `build` compiles a project from its sources for the RTX 5090's architecture, `120a-real`, and
 installs the result as a new build that becomes the current one. Each project has a recipe in ai-ctl:
 llama.cpp, its `llama-server` target; whisper.cpp, `whisper-server`; stable-diffusion.cpp,
-`sd-server`; and audio.cpp, `audiocpp_server`. [docs/commands.md](docs/commands.md#build) gives
+`sd-server`; audio.cpp, `audiocpp_server`; and Basalt, `basalt`, which no model of the shipped
+inventory runs on. [docs/commands.md](docs/commands.md#build) gives
 each recipe. A build:
 
 1. passes the GPU and Toolchain checks of `doctor`, or is refused with their remedies;
@@ -127,9 +128,11 @@ each recipe. A build:
 4. configures a fresh CMake tree with every compiler named — `nvcc`, and the GCC `nvcc` accepts for
    C, C++ and as its host compiler, never ccache's wrapper — and builds the target only, with Ninja
    when it is installed and one job per processor (`--jobs N` to change it);
-5. runs the new binary as its recipe says (for llama.cpp, `--version`, which must print
+5. for Basalt, whose server is written in Python, installs with `uv` a Python of its own in the
+   build and the packages its `uv.lock` pins;
+6. runs the new binary as its recipe says (for llama.cpp, `--version`, which must print
    `version: `, and `--list-devices`, which must list a CUDA device);
-6. installs it under its id — the release tag, or the first ten digits of the commit — and points
+7. installs it under its id — the release tag, or the first ten digits of the commit — and points
    the project's `current` link at it.
 
 Nothing is installed when a step fails. The output of CMake and the compilers is in
@@ -151,10 +154,12 @@ build becomes the current one, but the gateway runs on the build it started with
   builds/llama.cpp/v1.0.0/         llama-server, build.json, build.log
   builds/llama.cpp/current -> v1.0.0
   builds/whisper.cpp/v1.9.5/       whisper-server, build.json, build.log, patches/
+  builds/basalt/v0.8.0/            bin/basalt, serve/, data/, tools/, python/, build.json, build.log
 ```
 
 `build.json` records the commit, the CUDA toolkit, the compiler, every CMake option, the patches
-its recipe applied to the sources, kept in the build's `patches/`, and the date.
+its recipe applied to the sources, kept in the build's `patches/`, the Python installed in it, when
+one is, and the date.
 A build loads the CUDA libraries of its toolkit's major version at run time (`libcudart.so.13`):
 it keeps working after a minor toolkit change and stops when no toolkit of that major version is
 left, which `doctor` reports.

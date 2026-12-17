@@ -137,7 +137,7 @@ impl Configurator<'_> {
                 Ok(Runtime::Native(self.builds.binary(
                     project,
                     &build.id,
-                    recipe.binary(),
+                    recipe.installed_path(),
                 )))
             }
             BackendSource::Image(reference) => Ok(Runtime::Image(reference.clone())),
@@ -683,7 +683,7 @@ mod tests {
         ));
         assert_eq!(
             message,
-            "backend `whisper`, which `qwen3.8-27b` uses: no recipe for `nope.cpp`; ai-ctl builds llama.cpp, whisper.cpp, stable-diffusion.cpp, audio.cpp"
+            "backend `whisper`, which `qwen3.8-27b` uses: no recipe for `nope.cpp`; ai-ctl builds llama.cpp, whisper.cpp, stable-diffusion.cpp, audio.cpp, basalt"
         );
     }
 }

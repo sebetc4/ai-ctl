@@ -22,6 +22,7 @@ roadmap `v2-review-fixes`: `phase-5-closing-review-report.md` where marked (5).
 | `busctl-active-profile.txt` | `busctl get-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile` |
 | `busctl-not-activatable.txt` | The same request for a name no daemon serves: busctl's error on stderr |
 | `cmake-version.txt` | `cmake --version`, CMake 4.3.0 |
+| `uv-version.txt` | `uv --version`, uv 0.11.3, on 2026-12-17 (roadmap `basalt-adoption`: `phase-1-the-native-build-report.md`) |
 | `git-version.txt` | `git --version`, git 2.56.0 |
 | `podman-version.txt` | `podman --version`, podman 5.8.7 |
 | `nvidia-ctk-version.txt` | `nvidia-ctk --version`, toolkit 1.20.1 |
@@ -226,12 +227,14 @@ the `audio-image-backends` roadmap.
 Captured on 2026-12-17 from a hand build of Basalt `v0.8.0`, commit `bb70ebecd4`, for `qwen4exp` and `qwen35`, nvcc 13.5 and
 g++ 16.2.1, on the packs of Qwen4-35B-A3B (`--kv nvfp4 --max-context 524288 --mmap-experts`) and Qwen3.8-27B (`--kv int8`). Each
 server ran with `--health-loading 503 --image-remote-only --vision dynamic --max-running 1` and a key; each `.http` is
-`curl -i --http1.0` on its port. No code reads them yet. Report: phase 0's, `phase-0-probes-and-decisions-report.md`, of the
-`basalt-adoption` roadmap.
+`curl -i --http1.0` on its port. The recipe and its smoke test read `basalt-git-tag-list.txt` and `basalt-0.8.0-doctor.txt`; no code reads
+the others yet. Report: phase 0's, `phase-0-probes-and-decisions-report.md`, of the `basalt-adoption` roadmap.
 
 | Fixture | Captured from |
 |---|---|
+| `basalt-git-tag-list.txt` | `git tag --list` in a clone of `jesdga95/basalt`, three test builds among its 24 tags |
 | `basalt-0.8.0-version.txt` | `basalt --version` |
+| `basalt-0.8.0-doctor.txt` | `basalt doctor --port 0`, on stderr, the source tree's path replaced with `/opt/basalt` |
 | `basalt-0.8.0-doctor.json` | `basalt doctor --json --models-dir /ai/models/llm`, the source tree's path replaced with `/opt/basalt` |
 | `basalt-0.8.0-gpu-plan-ram.json` | `basalt --model <Qwen4-35B-A3B> --vision --kv nvfp4 --max-context 524288 --mmap-experts --serve --gpu-plan` |
 | `basalt-0.8.0-gpu-plan-refused.json` | The same for Qwen3.8-27B with `--kv int8 --max-context 131072`, which does not fit |

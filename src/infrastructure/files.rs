@@ -3,7 +3,7 @@
 use std::any::Any;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow};
@@ -28,6 +28,34 @@ pub fn remove_dir_if_present(dir: &Path) -> Result<()> {
         }
         _ => Ok(()),
     }
+}
+
+/// Copies the file, the directory with its content, or the symbolic link
+/// `from` to `to`, where nothing is. A file keeps its permissions, a link its
+/// target as it is written.
+pub fn copy_tree(from: &Path, to: &Path) -> Result<()> {
+    let kind = from
+        .symlink_metadata()
+        .with_context(|| format!("cannot read {}", from.display()))?
+        .file_type();
+    let cannot_create = || format!("cannot create {}", to.display());
+    if kind.is_symlink() {
+        let target =
+            fs::read_link(from).with_context(|| format!("cannot read {}", from.display()))?;
+        return symlink(target, to).with_context(cannot_create);
+    }
+    if !kind.is_dir() {
+        fs::copy(from, to)
+            .with_context(|| format!("cannot copy {} to {}", from.display(), to.display()))?;
+        return Ok(());
+    }
+    fs::create_dir(to).with_context(cannot_create)?;
+    let cannot_list = || format!("cannot read {}", from.display());
+    for entry in fs::read_dir(from).with_context(cannot_list)? {
+        let name = entry.with_context(cannot_list)?.file_name();
+        copy_tree(&from.join(&name), &to.join(&name))?;
+    }
+    Ok(())
 }
 
 /// The content of `path`; `None` when there is no file.
@@ -251,6 +279,54 @@ mod tests {
         assert!(
             error.starts_with(&format!("cannot read {}: ", root.path().display())),
             "{error}"
+        );
+    }
+
+    #[test]
+    fn a_tree_is_copied_with_its_modes_and_its_links() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let from = root.path().join("serve");
+        fs::create_dir_all(from.join("web/empty")).unwrap();
+        fs::write(from.join("server.py"), "import json\n").unwrap();
+        fs::write(from.join("web/check.sh"), "#!/bin/sh\n").unwrap();
+        let executable = fs::Permissions::from_mode(0o755);
+        fs::set_permissions(from.join("web/check.sh"), executable).unwrap();
+        symlink("../server.py", from.join("web/link.py")).unwrap();
+        symlink("nowhere", from.join("dangling")).unwrap();
+
+        let to = root.path().join("build/serve");
+        fs::create_dir(root.path().join("build")).unwrap();
+        copy_tree(&from, &to).unwrap();
+        let text = fs::read_to_string(to.join("server.py")).unwrap();
+        assert_eq!(text, "import json\n");
+        assert_eq!(mode(&to.join("web/check.sh")), 0o755);
+        assert!(to.join("web/empty").is_dir());
+        let target = |link: &str| fs::read_link(to.join(link)).unwrap();
+        assert_eq!(target("web/link.py"), Path::new("../server.py"));
+        assert_eq!(target("dangling"), Path::new("nowhere"));
+
+        // A file alone.
+        copy_tree(&from.join("server.py"), &root.path().join("build/uv.lock")).unwrap();
+        assert!(root.path().join("build/uv.lock").is_file());
+    }
+
+    #[test]
+    fn a_tree_that_cannot_be_copied_names_the_path() {
+        let root = tempfile::tempdir().unwrap();
+        let missing = root.path().join("tools");
+        let error = |to: &Path| format!("{:#}", copy_tree(&missing, to).unwrap_err());
+        let message = error(&root.path().join("build"));
+        assert!(
+            message.starts_with(&format!("cannot read {}: ", missing.display())),
+            "{message}"
+        );
+        // Nothing is written over what is there.
+        fs::create_dir(&missing).unwrap();
+        let message = error(root.path());
+        assert!(
+            message.starts_with(&format!("cannot create {}: ", root.path().display())),
+            "{message}"
         );
     }
 

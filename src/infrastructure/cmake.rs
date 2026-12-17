@@ -12,6 +12,7 @@ use anyhow::{Context, Result, bail};
 
 use crate::application::ports::{CompileJob, Compiled, Compiler, Progress};
 use crate::domain::machine::Tool;
+use crate::domain::recipe::Artifact;
 
 use super::command;
 use super::files::{create_private_dir, remove_dir_if_present};
@@ -91,7 +92,10 @@ impl Compiler for Cmake {
         })?;
         log.finish()?;
 
-        let artifact = tree.join(job.artifact);
+        let artifact = match job.artifact {
+            Artifact::BuildTree(path) => tree.join(path),
+            Artifact::SourceTree(path) => job.source.join(path),
+        };
         if !artifact.is_file() {
             bail!(
                 "the build succeeded but {} is missing; see {}",
@@ -416,7 +420,7 @@ mod tests {
             source: Path::new("/data/sources/llama.cpp"),
             flags: &flags,
             target: "llama-server",
-            artifact: "bin/llama-server",
+            artifact: Artifact::BuildTree("bin/llama-server"),
             jobs: Some(3),
         };
 
@@ -482,6 +486,40 @@ mod tests {
     }
 
     #[test]
+    fn a_binary_its_project_puts_in_the_sources_is_found_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let cmake = dir.path().join("cmake");
+        script(&cmake, "true");
+        let compiler = Cmake {
+            program: cmake,
+            ..Cmake::new(dir.path().join("work"), dir.path().join("logs"))
+        };
+        let source = dir.path().join("sources/basalt");
+        let flags = BTreeMap::new();
+        let job = CompileJob {
+            project: "basalt",
+            source: &source,
+            flags: &flags,
+            target: "basalt",
+            artifact: Artifact::SourceTree("bin/basalt"),
+            jobs: Some(1),
+        };
+        let binary = source.join("bin/basalt");
+        let message = compiler.compile(&job, &mut |_| {}).unwrap_err().to_string();
+        assert!(
+            message.starts_with(&format!(
+                "the build succeeded but {} is missing; see ",
+                binary.display()
+            )),
+            "{message}"
+        );
+        fs::create_dir_all(source.join("bin")).unwrap();
+        fs::write(&binary, "binary").unwrap();
+        let compiled = compiler.compile(&job, &mut |_| {}).unwrap();
+        assert_eq!(compiled.artifact, binary);
+    }
+
+    #[test]
     fn cleaning_a_missing_build_tree_is_not_an_error() {
         let dir = tempfile::tempdir().unwrap();
         let compiler = Cmake::new(dir.path().join("work"), dir.path().join("logs"));
@@ -512,7 +550,7 @@ mod tests {
             source: Path::new("/data/sources/llama.cpp"),
             flags: &flags,
             target: "llama-server",
-            artifact: "bin/llama-server",
+            artifact: Artifact::BuildTree("bin/llama-server"),
             jobs: Some(1),
         };
         let message = compiler.compile(&job, &mut |_| {}).unwrap_err().to_string();

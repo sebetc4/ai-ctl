@@ -26,6 +26,7 @@ use ai_ctl::infrastructure::paths::Paths;
 use ai_ctl::infrastructure::podman::Podman;
 use ai_ctl::infrastructure::run_store::FsRunStore;
 use ai_ctl::infrastructure::server_api::LlamaServerApi;
+use ai_ctl::infrastructure::uv::Uv;
 use ai_ctl::presentation::{self, Services, cli::Cli};
 use anyhow::Result;
 use clap::Parser;
@@ -53,6 +54,7 @@ fn services() -> Result<Services> {
         sources: Box::new(GitSources::new(paths.sources_dir())),
         compiler: Box::new(Cmake::new(paths.work_dir(), paths.logs_dir())),
         builds: Box::new(FsBuildStore::new(paths.builds_dir())),
+        python: Box::new(Uv::new()),
         programs: Box::new(SystemPrograms),
         downloads: Box::new(Curl::new()),
         releases: Box::new(FsGatewayStore::new(paths.gateway_dir())),

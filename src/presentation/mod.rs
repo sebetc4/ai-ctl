@@ -26,7 +26,7 @@ use crate::application::init;
 use crate::application::ports::{
     BuildStore, CdiProbe, ChatClient, Compiler, Containers, Downloads, GatewayApi, GatewayProcess,
     GatewayStore, GpuMonitor, GpuProbe, InventoryStore, ModelServer, PortCheck, PowerProbe,
-    ProcessTable, Programs, RunStore, Sources, ToolchainProbe,
+    ProcessTable, Programs, PythonEnvironment, RunStore, Sources, ToolchainProbe,
 };
 use crate::domain::timestamp::Timestamp;
 use cli::{Cli, Command};
@@ -41,6 +41,7 @@ pub struct Services {
     pub sources: Box<dyn Sources>,
     pub compiler: Box<dyn Compiler>,
     pub builds: Box<dyn BuildStore>,
+    pub python: Box<dyn PythonEnvironment>,
     pub programs: Box<dyn Programs>,
     pub downloads: Box<dyn Downloads>,
     /// The installed llama-swap releases.

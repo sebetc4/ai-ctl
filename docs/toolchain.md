@@ -15,8 +15,9 @@ and prints these commands as remedies.
 | NVIDIA driver | Any recent driver; its CUDA version caps the toolkit | `akmod-nvidia`, `xorg-x11-drv-nvidia-cuda` (RPM Fusion) | The driver's CUDA version, shown by `doctor` and `nvidia-smi`, is the newest toolkit it can run |
 | CUDA toolkit | 12.8 or newer, not 13.2, not newer than the driver's CUDA version | `cuda-toolkit-<major>-<minor>` (NVIDIA) | 12.8 adds the `120a-real` architecture; 13.2 is reported to produce wrong output in llama.cpp builds (llama.cpp issue #21255) |
 | Host compiler | A GCC the toolkit accepts | `gcc-c++`, or `gcc<N>-c++` when the default is too new | `nvcc` refuses a GCC newer than the one its `crt/host_config.h` names; 13.2 stops at GCC 15, 13.4 and 13.5 at GCC 16 |
-| CMake | 3.18 or newer | `cmake` | ggml's CUDA backend requires it |
+| CMake | 3.18 or newer; 3.24 for Basalt, which `doctor` does not check, its configure step doing so | `cmake` | ggml's CUDA backend requires it |
 | git | 2.19.2 or newer | `git` | Builds use a partial clone (`--filter=blob:none`) whose checkout fetches the files lazily: 2.19.0 made `clone` check the objects it receives, and 2.19.2 fixed the lazy fetch (git's release notes) |
+| uv | 0.9.30 or newer, for Basalt alone | `uv` | Installs the Python Basalt's server runs on, with its packages, inside the build; 0.9.30 is the first to offer Python 3.13.12 |
 | Ninja | Optional | `ninja-build` | Builds use it when it is installed: an exact progress line, and better scheduling of the CUDA compilations than Make |
 | ccache | Optional | `ccache` | ggml compiles through it when it is installed (`GGML_CCACHE`), which speeds up a rebuild; builds never use its `g++` wrapper as a compiler |
 
@@ -77,6 +78,7 @@ and at `/usr/local/cuda/bin/nvcc` otherwise.
 
 ```bash
 sudo dnf install gcc-c++ cmake git ninja-build
+sudo dnf install uv   # only to build Basalt
 ```
 
 When `doctor` reports that `nvcc` does not accept the default GCC, install the newest one it
@@ -135,6 +137,10 @@ never runs: glibc reads that empty element as the working directory, searched be
 system's libraries, so such a server loads a `libgomp.so.1` or a `libc.so.6` it finds in the
 directory it runs in (CMake 4.3.0 and glibc 2.43, 2026-11-18). `CMAKE_NO_BUILTIN_CHRPATH=ON`,
 CMake's other way, stops the Ninja generator at configure.
+
+Basalt holds the CUDA runtime inside its binary and loads cuBLAS alone, from the toolkit its
+`RUNPATH` names, or from `/usr/local/cuda` once that one is removed. The Python of its build depends on no package
+of the system: a new Fedora release, or an emptied cache of `uv`, leaves it as it is.
 
 ---
 

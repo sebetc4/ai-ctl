@@ -26,15 +26,15 @@ use crate::domain::machine::{
     CdiSpec, CudaRepository, CudaToolkit, Gpu, GpuProcess, HostCompiler, Probed, Tool, Version,
 };
 
-use crate::domain::recipe::{LLAMA_CPP, Patch, Recipe};
+use crate::domain::recipe::{LLAMA_CPP, Recipe};
 use crate::domain::timestamp::Timestamp;
 
 use super::ports::{
-    BuildStore, CdiProbe, ChatClient, ChatRequest, Containers, GatewayApi, GatewayProcess,
-    GatewayRecord, GatewayStore, GpuMonitor, GpuProbe, Installed, InventoryStore, Liveness,
-    ModelServer, Monitoring, PortCheck, PowerProbe, ProcessStat, ProcessTable, ProgramOutput,
-    Programs, Readings, Reply, RunStore, RunningModel, Signal, Staged, StagedRelease,
-    StartedGateway, ToolchainProbe, Unreadable,
+    BuildStore, CdiProbe, ChatClient, ChatRequest, Containers, Contents, GatewayApi,
+    GatewayProcess, GatewayRecord, GatewayStore, GpuMonitor, GpuProbe, Installed, InventoryStore,
+    Liveness, ModelServer, Monitoring, PortCheck, PowerProbe, ProcessStat, ProcessTable,
+    ProgramOutput, Programs, PythonEnvironment, Readings, Reply, RunStore, RunningModel, Signal,
+    Staged, StagedRelease, StartedGateway, ToolchainProbe, Unreadable,
 };
 
 thread_local! {
@@ -69,6 +69,7 @@ pub struct FakeToolchain {
     pub git: Probed<Version>,
     pub podman: Probed<Version>,
     pub nvidia_ctk: Probed<Version>,
+    pub uv: Probed<Version>,
     pub files: HashSet<PathBuf>,
     pub dirs: HashSet<PathBuf>,
     /// The text of each file `read_text` reads.
@@ -96,6 +97,7 @@ impl FakeToolchain {
             git: Probed::Found(Version::new(2, 56, 0)),
             podman: Probed::Found(Version::new(5, 8, 7)),
             nvidia_ctk: Probed::Found(Version::new(1, 20, 1)),
+            uv: Probed::Found(Version::new(0, 11, 3)),
             files: ["/usr/bin/gcc", "/usr/bin/gcc-15"]
                 .into_iter()
                 .map(PathBuf::from)
@@ -145,6 +147,7 @@ impl ToolchainProbe for FakeToolchain {
             Tool::Git => self.git.clone(),
             Tool::Podman => self.podman.clone(),
             Tool::NvidiaCtk => self.nvidia_ctk.clone(),
+            Tool::Uv => self.uv.clone(),
         }
     }
     fn is_file(&self, path: &Path) -> bool {
@@ -292,13 +295,35 @@ pub fn printed(success: bool, stdout: &str, stderr: &str) -> ProgramOutput {
     }
 }
 
+/// The Python of a build, installed at once; with `install_fails`, `uv`
+/// cannot download it.
+#[derive(Default)]
+pub struct FakePython {
+    pub install_fails: bool,
+    /// Each install, in turn: the build's directory and the version.
+    pub installed: RefCell<Vec<(PathBuf, Version)>>,
+}
+
+impl PythonEnvironment for FakePython {
+    fn install(&self, dir: &Path, version: Version) -> Result<()> {
+        self.installed.borrow_mut().push((dir.to_owned(), version));
+        ensure!(
+            !self.install_fails,
+            "`uv python install` failed:\nerror: Failed to install \
+             cpython-{version}-linux-x86_64-gnu"
+        );
+        Ok(())
+    }
+}
+
 /// A llama-server build answering `--version` and `--list-devices` as
-/// b11538 does on this machine, and `--help` as whisper-server v1.9.5 does;
-/// with `run_fails`, it cannot be run.
+/// b11538 does on this machine, `--help` as whisper-server v1.9.5 does, and
+/// `doctor` as Basalt v0.8.0 does; with `run_fails`, it cannot be run.
 pub struct FakePrograms {
     pub version: ProgramOutput,
     pub devices: ProgramOutput,
     pub help: ProgramOutput,
+    pub doctor: ProgramOutput,
     pub run_fails: bool,
     /// The program of each run, in turn.
     pub ran: RefCell<Vec<PathBuf>>,
@@ -322,6 +347,11 @@ impl Default for FakePrograms {
                 "",
                 include_str!("../../tests/fixtures/whisper-server-v1.9.5-help.txt"),
             ),
+            doctor: printed(
+                true,
+                "",
+                include_str!("../../tests/fixtures/basalt-0.8.0-doctor.txt"),
+            ),
             run_fails: false,
             ran: RefCell::new(vec![]),
         }
@@ -340,6 +370,7 @@ impl Programs for FakePrograms {
             ["--version"] => self.version.clone(),
             ["--list-devices"] => self.devices.clone(),
             ["--help"] => self.help.clone(),
+            ["doctor", ..] => self.doctor.clone(),
             other => panic!("unexpected arguments {other:?}"),
         })
     }
@@ -364,6 +395,7 @@ pub fn b11538() -> Build {
         host_compiler: gxx("g++", Version::new(16, 2, 1)),
         cmake_flags: recipe_flags(&LLAMA_CPP),
         patches: vec![],
+        python: None,
         built_at: Timestamp::parse("2026-10-09T20:48:47Z").unwrap(),
     }
 }
@@ -445,7 +477,7 @@ impl BuildStore for FakeBuilds {
             .join(id.as_str())
             .join(name)
     }
-    fn stage(&self, _: &Build, _: &Path, _: &Path, _: &[Patch]) -> Result<Staged> {
+    fn stage(&self, _: &Build, _: &Contents) -> Result<Staged> {
         unreachable!("read-only")
     }
     fn publish(&self, _: &Staged, _: bool) -> Result<()> {

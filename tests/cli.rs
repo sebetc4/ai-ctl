@@ -205,7 +205,8 @@ fn build_list_on_a_fresh_machine_says_how_to_build() {
         "llama.cpp: no build yet; `ai-ctl build llama.cpp` makes one\n\
          whisper.cpp: no build yet; `ai-ctl build whisper.cpp` makes one\n\
          stable-diffusion.cpp: no build yet; `ai-ctl build stable-diffusion.cpp` makes one\n\
-         audio.cpp: no build yet; `ai-ctl build audio.cpp` makes one\n"
+         audio.cpp: no build yet; `ai-ctl build audio.cpp` makes one\n\
+         basalt: no build yet; `ai-ctl build basalt` makes one\n"
     );
 }
 

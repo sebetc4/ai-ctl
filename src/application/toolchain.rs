@@ -25,8 +25,9 @@ pub struct Inspection {
 
 /// Checks the CUDA toolkit against `gpu`'s driver, NVIDIA's repositories
 /// and the installed toolkit packages, the host compiler against the
-/// toolkit, and the build tools against their minimums.
-pub fn inspect(host: &dyn ToolchainProbe, gpu: Option<&Gpu>) -> Inspection {
+/// toolkit, and the build tools against their minimums: `uv` with them when
+/// `installs_python`, for a build whose server runs on a Python of its own.
+pub fn inspect(host: &dyn ToolchainProbe, gpu: Option<&Gpu>, installs_python: bool) -> Inspection {
     let toolkit = host.cuda_toolkit();
     let repositories = host.cuda_repositories();
     let driver_cuda = gpu.map(|gpu| gpu.cuda_version);
@@ -53,6 +54,9 @@ pub fn inspect(host: &dyn ToolchainProbe, gpu: Option<&Gpu>) -> Inspection {
         minimum_check(host, "CMake", Tool::Cmake),
         minimum_check(host, "Git", Tool::Git),
     ];
+    if installs_python {
+        checks.push(minimum_check(host, "uv", Tool::Uv));
+    }
     let failed = checks.iter().any(|check| check.status == Status::Fail);
     let toolchain = match (failed, toolkit.found(), picked) {
         (false, Some(toolkit), Some((compiler, c_compiler))) => {
@@ -464,7 +468,7 @@ mod tests {
     }
 
     fn toolkit_remedy(host: &FakeToolchain, gpu: Option<&Gpu>) -> String {
-        let inspection = inspect(host, gpu);
+        let inspection = inspect(host, gpu, false);
         check(&inspection, "CUDA toolkit")
             .remedy
             .clone()
@@ -606,7 +610,7 @@ mod tests {
             FakeToolchain::before_the_upgrade(),
             newer_than_the_driver(&["cuda-toolkit", "cuda-toolkit-13-5"]),
         ] {
-            let inspection = inspect(&host, Some(&gpu()));
+            let inspection = inspect(&host, Some(&gpu()), false);
             assert_eq!(
                 check(&inspection, "Toolkit packages").remedy.as_deref(),
                 Some("1. sudo dnf install cuda-toolkit-13-4\n2. sudo dnf remove cuda-toolkit")
@@ -631,7 +635,7 @@ mod tests {
                 "xorg-x11-nvidia".into(),
             ],
         }]);
-        let inspection = inspect(&host, Some(&gpu()));
+        let inspection = inspect(&host, Some(&gpu()), false);
         let repositories = check(&inspection, "CUDA repositories");
         assert_eq!(repositories.status, Status::Warn);
         assert_eq!(
@@ -656,7 +660,7 @@ mod tests {
                 "nvidia-settings".into(),
             ],
         }]);
-        let inspection = inspect(&host, Some(&gpu()));
+        let inspection = inspect(&host, Some(&gpu()), false);
         assert_eq!(
             check(&inspection, "CUDA repositories").detail,
             "cuda-fedora44-x86_64 offers 3 driver packages (kmod-nvidia-open-dkms, nvidia-driver, \
@@ -666,20 +670,20 @@ mod tests {
 
     #[test]
     fn repositories_without_driver_packages_pass() {
-        let inspection = inspect(&FakeToolchain::healthy(), Some(&gpu()));
+        let inspection = inspect(&FakeToolchain::healthy(), Some(&gpu()), false);
         assert_eq!(
             check(&inspection, "CUDA repositories").detail,
             "cuda-fedora44-x86_64: driver packages excluded"
         );
         let mut host = FakeToolchain::healthy();
         host.repositories = Probed::Found(vec![]);
-        let inspection = inspect(&host, Some(&gpu()));
+        let inspection = inspect(&host, Some(&gpu()), false);
         assert_eq!(
             check(&inspection, "CUDA repositories").detail,
             "none enabled"
         );
         host.repositories = Probed::Missing;
-        let inspection = inspect(&host, Some(&gpu()));
+        let inspection = inspect(&host, Some(&gpu()), false);
         assert_eq!(check(&inspection, "CUDA repositories").status, Status::Skip);
     }
 
@@ -691,7 +695,7 @@ mod tests {
             "cuda-toolkit-13".into(),
             "cuda-toolkit-13-4".into(),
         ]);
-        let inspection = inspect(&host, Some(&gpu()));
+        let inspection = inspect(&host, Some(&gpu()), false);
         let packages = check(&inspection, "Toolkit packages");
         assert_eq!(packages.status, Status::Warn);
         assert!(
@@ -712,7 +716,7 @@ mod tests {
         let mut host = FakeToolchain::healthy();
         host.toolkit = Probed::Missing;
         host.toolkit_packages = Probed::Found(vec!["cuda-toolkit".into()]);
-        let inspection = inspect(&host, Some(&gpu()));
+        let inspection = inspect(&host, Some(&gpu()), false);
         assert_eq!(
             check(&inspection, "Toolkit packages").remedy.as_deref(),
             Some("1. sudo dnf install cuda-toolkit-13-4\n2. sudo dnf remove cuda-toolkit")
@@ -724,7 +728,7 @@ mod tests {
         let mut host = FakeToolchain::healthy();
         host.toolkit = Probed::Found(toolkit(Version::new(13, 1, 80)));
         host.toolkit_packages = Probed::Found(vec!["cuda-toolkit".into()]);
-        let inspection = inspect(&host, Some(&gpu()));
+        let inspection = inspect(&host, Some(&gpu()), false);
         assert_eq!(
             check(&inspection, "Toolkit packages").remedy.as_deref(),
             Some("1. sudo dnf install cuda-toolkit-13-1\n2. sudo dnf remove cuda-toolkit")
@@ -735,7 +739,7 @@ mod tests {
     fn the_packages_of_the_drivers_and_the_toolkits_releases_are_asked() {
         let mut host = FakeToolchain::healthy();
         host.toolkit = Probed::Found(toolkit(Version::new(13, 1, 80)));
-        inspect(&host, Some(&gpu()));
+        inspect(&host, Some(&gpu()), false);
         assert_eq!(*host.asked.borrow(), [(13, 4), (13, 1)]);
     }
 
@@ -748,7 +752,7 @@ mod tests {
         host.compilers = Probed::Failed("x".into());
         host.cmake = Probed::Failed("x".into());
         host.git = Probed::Failed("x".into());
-        let inspection = inspect(&host, Some(&gpu()));
+        let inspection = inspect(&host, Some(&gpu()), false);
         let outcomes: Vec<(&str, Status, &str, Option<&str>)> = inspection
             .checks
             .iter()
@@ -791,7 +795,7 @@ mod tests {
         let (cmake, git) = (Tool::Cmake.minimum().unwrap(), Tool::Git.minimum().unwrap());
         host.cmake = Probed::Found(cmake);
         host.git = Probed::Found(git);
-        let inspection = inspect(&host, Some(&gpu()));
+        let inspection = inspect(&host, Some(&gpu()), false);
         for (name, minimum) in [("CMake", cmake), ("Git", git)] {
             let check = check(&inspection, name);
             assert_eq!(
@@ -803,8 +807,35 @@ mod tests {
     }
 
     #[test]
+    fn uv_is_checked_only_for_a_build_that_installs_a_python() {
+        let mut host = FakeToolchain::healthy();
+        host.uv = Probed::Missing;
+        let without = inspect(&host, Some(&gpu()), false);
+        assert!(without.checks.iter().all(|check| check.name != "uv"));
+        assert!(without.toolchain.is_some());
+
+        let missing = inspect(&host, Some(&gpu()), true);
+        let uv = check(&missing, "uv");
+        assert_eq!(
+            (uv.status, uv.detail.as_str(), uv.remedy.as_deref()),
+            (Status::Fail, "uv not found", Some("sudo dnf install uv"))
+        );
+        assert!(missing.toolchain.is_none());
+
+        // The first uv that offers the Python a recipe installs.
+        for (version, status) in [
+            (Version::new(0, 9, 29), Status::Fail),
+            (Version::new(0, 9, 30), Status::Ok),
+        ] {
+            host.uv = Probed::Found(version);
+            let inspection = inspect(&host, Some(&gpu()), true);
+            assert_eq!(check(&inspection, "uv").status, status, "{version}");
+        }
+    }
+
+    #[test]
     fn versioned_toolkit_packages_pass() {
-        let inspection = inspect(&FakeToolchain::healthy(), Some(&gpu()));
+        let inspection = inspect(&FakeToolchain::healthy(), Some(&gpu()), false);
         let packages = check(&inspection, "Toolkit packages");
         assert_eq!(
             (packages.status, packages.detail.as_str()),
@@ -814,7 +845,7 @@ mod tests {
 
     #[test]
     fn a_healthy_machine_settles_the_toolchain() {
-        let inspection = inspect(&FakeToolchain::healthy(), Some(&gpu()));
+        let inspection = inspect(&FakeToolchain::healthy(), Some(&gpu()), false);
         assert!(
             inspection.checks.iter().all(|c| c.status == Status::Ok),
             "{:#?}",
@@ -840,7 +871,7 @@ mod tests {
         let mut no_cmake = FakeToolchain::healthy();
         no_cmake.cmake = Probed::Missing;
         for host in [broken, old_git, no_cmake] {
-            let inspection = inspect(&host, Some(&gpu()));
+            let inspection = inspect(&host, Some(&gpu()), false);
             assert!(inspection.checks.iter().any(|c| c.status == Status::Fail));
             assert_eq!(inspection.toolchain, None);
         }
@@ -850,7 +881,7 @@ mod tests {
     fn a_missing_c_compiler_fails_the_compiler_check() {
         let mut host = FakeToolchain::healthy();
         host.files.remove(Path::new("/usr/bin/gcc-15"));
-        let inspection = inspect(&host, Some(&gpu()));
+        let inspection = inspect(&host, Some(&gpu()), false);
         let compiler = check(&inspection, "Host compiler");
         assert_eq!(compiler.status, Status::Fail);
         assert_eq!(
@@ -867,7 +898,7 @@ mod tests {
         let mut kit = toolkit(Version::new(13, 4, 92));
         kit.max_gcc_major = Probed::Failed("unreadable".into());
         host.toolkit = Probed::Found(kit);
-        let inspection = inspect(&host, Some(&gpu()));
+        let inspection = inspect(&host, Some(&gpu()), false);
         assert_eq!(check(&inspection, "Host compiler").status, Status::Warn);
         let toolchain = inspection.toolchain.unwrap();
         assert_eq!(toolchain.compiler().command, "g++");
@@ -885,7 +916,7 @@ mod tests {
         let mut kit = toolkit(Version::new(13, 4, 92));
         kit.nvcc = PathBuf::from(OsStr::from_bytes(b"/opt/cuda-\xff/bin/nvcc"));
         host.toolkit = Probed::Found(kit);
-        let inspection = inspect(&host, Some(&gpu()));
+        let inspection = inspect(&host, Some(&gpu()), false);
         let last = inspection.checks.last().unwrap();
         assert_eq!(
             (last.name.as_str(), last.status),
