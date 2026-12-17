@@ -206,7 +206,9 @@ release's version, `1.0.0`, where a commit no release tags prints `1.0.0-dev`; a
 tag, such as `b12359`, which `v1.0.0` tags too, is built as `v1.0.0`. Nothing is installed when a step fails: a release one of the patches does not apply to is refused before the
 compile, naming the patch, and so is one of Basalt without a file its server reads, such as those before `v0.8.0`, which had no `uv.lock`; a failed compile's error quotes the last lines of
 `logs/build-<project>.log`, the other steps' errors their own cause, such as the new binary's
-output, and the build tree stays in `work/<project>/` until the next build. A build whose id is
+output, and the build tree stays in `work/<project>/` until the next build. A build stopped by a
+Ctrl-C or a kill leaves a hidden folder beside the builds, `.staging-<id>-<pid>`, some 200 MB for
+Basalt during its compile, which the project's next build removes. A build whose id is
 installed already, or whose directory is there but not a readable build, is refused without
 `--force`: a release tag given to `--ref` is refused at once, before the checks and the fetch, any
 other reference once checked out, since the checkout decides its id. With `--force`, the new build
