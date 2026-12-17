@@ -397,15 +397,20 @@ records. b12111, built on 2026-11-04, took `latest` that way (its `build.log`).
 stable-diffusion.cpp's frontend is off, and the builds of whisper.cpp and audio.cpp fetch nothing.
 
 Basalt's build is the one that downloads, its server being written in Python. `uv`, the one on the
-`PATH`, fetches two things into the build, and the settings of a `uv.toml` around the working
-directory change neither:
+`PATH`, fetches two things into the build. Neither the settings of a `uv.toml` around the working
+directory nor the caller's variables that choose `uv`'s indexes, versions, Python or configuration
+file, such as `UV_INDEX_URL`, `UV_EXCLUDE_NEWER` or `UV_FROZEN`, change them; a mirror of PyPI set
+that way does not serve this build. The variables of the network, of a mirror of the Python's
+releases, of the certificates and of the cache reach it, the digests checked all the same, and
+`UV_PYTHON_DOWNLOADS=never` refuses the build:
 
 - **Python 3.13.12**, from the releases of `astral-sh/python-build-standalone` on GitHub, checked
   against the SHA-256 that `uv` itself ships: what is trusted is the `uv` installed.
 - **The server's packages**, from PyPI, at the versions the commit's `uv.lock` pins and checked
   against the digests it records (`--locked`, `--require-hashes`): what is trusted is Basalt's
-  commit, as for its code. Wheels alone are taken, so that no package runs code of its own to
-  install itself; the server runs their code as the user.
+  commit, as for its code. Wheels alone are taken, in reading the lock (`--no-build`) as in the
+  install (`--only-binary :all:`), so that no package runs code of its own to install itself, nor to
+  say what it requires when a release's lock is stale; the server runs their code as the user.
 
 Nothing of it is updated between two builds: a package's fix reaches this machine with the Basalt
 release that pins it, and `basalt serve` refuses to start on a version other than the pinned one.

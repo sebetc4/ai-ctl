@@ -124,8 +124,8 @@
       "id": "M16",
       "kind": "another binary tested",
       "file": "src/application/build.rs",
-      "text": "        let installed = self.smoke_test(recipe, &staged.binary).and_then(|()| {",
-      "replacement": "        let installed = self.smoke_test(recipe, &self.store.binary(recipe.project, &id, recipe.binary())).and_then(|()| {",
+      "text": "        self.smoke_test(recipe, &staged.binary)\n",
+      "replacement": "        self.smoke_test(recipe, &self.store.binary(recipe.project, &staged.build.id, recipe.installed_path()))\n",
       "test": "application::build::tests::the_smoke_test_runs_the_staged_binary_not_the_installed_one",
       "review": "2026-11-04-audio-image-backends",
       "finding": 34
@@ -134,8 +134,8 @@
       "id": "M17",
       "kind": "another binary tested",
       "file": "src/application/doctor.rs",
-      "text": "        let binary = self.builds.binary(project, current, recipe.binary());",
-      "replacement": "        let binary = self.builds.binary(project, current, \"llama-server\");",
+      "text": "            .binary(project, current, recipe.installed_path());",
+      "replacement": "            .binary(project, current, \"llama-server\");",
       "test": "application::doctor::tests::each_projects_current_build_is_run_from_its_own_binary",
       "review": "2026-11-04-audio-image-backends",
       "finding": 34
@@ -304,8 +304,8 @@
       "id": "M34",
       "kind": "the backends declared taken for the models'",
       "file": "src/application/doctor.rs",
-      "text": "                inventory\n                    .models()\n                    .iter()\n                    .filter_map(|model| inventory.backend(&model.backend)),\n",
-      "replacement": "                inventory.backends(),\n",
+      "text": "        inventory\n            .models()\n            .iter()\n            .filter_map(|model| inventory.backend(&model.backend)),\n",
+      "replacement": "        inventory.backends(),\n",
       "test": "application::doctor::tests::a_backend_no_model_uses_needs_no_build",
       "review": "2026-11-04-audio-image-backends",
       "finding": 7
@@ -1129,6 +1129,36 @@
       "test": "infrastructure::git::tests::a_recipes_submodules_are_checked_out_with_the_sources",
       "review": "2026-12-17-basalt-adoption-phase-1",
       "finding": 9
+    },
+    {
+      "id": "M125",
+      "kind": "an option dropped",
+      "file": "src/infrastructure/uv.rs",
+      "text": ".args([\"--locked\", \"--no-build\"])",
+      "replacement": ".args([\"--locked\"])",
+      "test": "infrastructure::uv::tests::a_build_gets_its_own_python_then_the_packages_of_its_lock",
+      "review": "2026-12-17-basalt-adoption-phase-1",
+      "finding": 1
+    },
+    {
+      "id": "M126",
+      "kind": "an environment variable let through",
+      "file": "src/infrastructure/uv.rs",
+      "text": "            command.env_remove(name);",
+      "replacement": "            let _ = name;",
+      "test": "infrastructure::uv::tests::the_callers_variables_choose_no_package_of_a_build",
+      "review": "2026-12-17-basalt-adoption-phase-1",
+      "finding": 4
+    },
+    {
+      "id": "M127",
+      "kind": "another remedy",
+      "file": "src/application/toolchain.rs",
+      "text": "            fix(tool.upgrade()),",
+      "replacement": "            fix(remedy),",
+      "test": "application::toolchain::tests::a_uv_too_old_is_updated_where_it_is_installed",
+      "review": "2026-12-17-basalt-adoption-phase-1",
+      "finding": 6
     }
   ]
 }

@@ -302,6 +302,16 @@ impl Tool {
         }
     }
 
+    /// The command that replaces the tool when it is too old. `uv` may be
+    /// the one its own installer puts in `~/.local/bin`, ahead on the `PATH`
+    /// of the package's, which would change nothing.
+    pub fn upgrade(self) -> &'static str {
+        match self {
+            Tool::Uv => "uv self update   # or, installed by dnf: sudo dnf upgrade uv",
+            Tool::Cmake | Tool::Git | Tool::Podman | Tool::NvidiaCtk => self.install(),
+        }
+    }
+
     /// The oldest version a native build accepts, for the build tools.
     pub fn minimum(self) -> Option<Version> {
         match self {

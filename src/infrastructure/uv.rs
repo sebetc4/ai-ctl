@@ -23,6 +23,37 @@ use super::files::remove_dir_if_present;
 const DOWNLOADS: &str = ".python";
 /// The build's packages with their digests, as exported from its `uv.lock`.
 const REQUIREMENTS: &str = "requirements.txt";
+/// The caller's variables that would have `uv` (0.11.3, or a later one by
+/// its reference) refuse the build's `uv.lock`, take other packages or
+/// another Python than its recipe's, or work elsewhere: a user sets them for
+/// projects of their own. Those of the network and its mirrors, of the
+/// certificates and of the cache reach it, as does `UV_PYTHON_DOWNLOADS`,
+/// the user's refusal of any download.
+const SET_ASIDE: &[&str] = &[
+    "UV_FROZEN",
+    "UV_NO_GROUP",
+    "UV_INDEX",
+    "UV_DEFAULT_INDEX",
+    "UV_INDEX_URL",
+    "UV_EXTRA_INDEX_URL",
+    "UV_FIND_LINKS",
+    "UV_EXCLUDE",
+    "UV_EXCLUDE_NEWER",
+    "UV_PRERELEASE",
+    "UV_RESOLUTION",
+    "UV_FORK_STRATEGY",
+    "UV_CONSTRAINT",
+    "UV_OVERRIDE",
+    "UV_LIBC",
+    "UV_PYTHON_ARCH",
+    "UV_PYTHON_CPYTHON_BUILD",
+    // Another list of Pythons, with its own digests.
+    "UV_PYTHON_DOWNLOADS_JSON_URL",
+    "UV_PROJECT",
+    "UV_WORKING_DIR",
+    // Read despite `--no-config`.
+    "UV_CONFIG_FILE",
+];
 /// Lines of a failed step's output that its error quotes.
 const TAIL: usize = 20;
 
@@ -40,10 +71,14 @@ impl Uv {
     }
 
     /// `uv` on `step`, such as `pip install`, without the settings of a
-    /// `uv.toml` or a `pyproject.toml` around the working directory.
+    /// `uv.toml` or a `pyproject.toml` around the working directory, nor the
+    /// variables [`SET_ASIDE`].
     fn step(&self, step: &str) -> Command {
         let mut command = Command::new(&self.program);
         command.arg("--no-config").args(step.split(' '));
+        for name in SET_ASIDE {
+            command.env_remove(name);
+        }
         command
     }
 }
@@ -71,14 +106,18 @@ impl PythonEnvironment for Uv {
         take_python(&downloads, version, &dir.join(PYTHON_HOME))?;
 
         // Read with the build's own Python: `uv` would look for another one,
-        // or download it.
+        // or download it. `--locked` resolves a lock that disagrees with its
+        // `pyproject.toml` again before it refuses it, and without
+        // `--no-build` runs the code of a package that has no wheel to read
+        // what it requires.
         let mut export = self.step("export");
         export
             .arg("--project")
             .arg(dir)
             .arg("--python")
             .arg(&interpreter)
-            .args(["--locked", "--no-dev", "--no-emit-project"])
+            .args(["--locked", "--no-build"])
+            .args(["--no-dev", "--no-emit-project"])
             .args(["--format", "requirements.txt", "--output-file"])
             .arg(&requirements);
         run("uv export", export)?;
@@ -207,8 +246,8 @@ fi
             [
                 format!("--no-config python install 3.13.12 --install-dir {dir}/.python --no-bin"),
                 format!(
-                    "--no-config export --project {dir} --python {dir}/{PYTHON} --locked --no-dev \
-                     --no-emit-project --format requirements.txt --output-file \
+                    "--no-config export --project {dir} --python {dir}/{PYTHON} --locked --no-build \
+                     --no-dev --no-emit-project --format requirements.txt --output-file \
                      {dir}/requirements.txt"
                 ),
                 format!(
@@ -226,6 +265,50 @@ fi
             .map(|entry| entry.unwrap().file_name())
             .collect();
         assert_eq!(left, ["python"]);
+    }
+
+    #[test]
+    fn the_callers_variables_choose_no_package_of_a_build() {
+        for step in ["python install", "export", "pip install"] {
+            let command = Uv::new().step(step);
+            let removed: Vec<_> = command
+                .get_envs()
+                .filter(|(_, value)| value.is_none())
+                .map(|(name, _)| name.to_str().unwrap())
+                .collect();
+            // Seen to fail a step, or to change what it installs.
+            for name in [
+                "UV_FROZEN",
+                "UV_NO_GROUP",
+                "UV_DEFAULT_INDEX",
+                "UV_INDEX_URL",
+                "UV_EXCLUDE_NEWER",
+                "UV_PRERELEASE",
+                "UV_RESOLUTION",
+                "UV_FORK_STRATEGY",
+                "UV_CONSTRAINT",
+                "UV_OVERRIDE",
+                "UV_LIBC",
+                "UV_PYTHON_CPYTHON_BUILD",
+                "UV_PYTHON_DOWNLOADS_JSON_URL",
+                "UV_CONFIG_FILE",
+                "UV_WORKING_DIR",
+            ] {
+                assert!(removed.contains(&name), "{step}: {name} reaches uv");
+            }
+            // The network, its mirrors, the certificates, the cache and the
+            // user's refusal of a download stay the user's.
+            for name in [
+                "UV_OFFLINE",
+                "UV_HTTP_TIMEOUT",
+                "UV_PYTHON_INSTALL_MIRROR",
+                "UV_SYSTEM_CERTS",
+                "UV_CACHE_DIR",
+                "UV_PYTHON_DOWNLOADS",
+            ] {
+                assert!(!removed.contains(&name), "{step}: {name} is lost");
+            }
+        }
     }
 
     #[test]

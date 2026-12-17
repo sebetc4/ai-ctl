@@ -430,7 +430,7 @@ fn minimum_check(host: &dyn ToolchainProbe, name: &str, tool: Tool) -> Check {
         Probed::Found(version) => Check::fail(
             name,
             format!("{version} is older than the {minimum} required"),
-            fix(remedy),
+            fix(tool.upgrade()),
         ),
         Probed::Missing => Check::fail(name, format!("{} not found", tool.command()), fix(remedy)),
         Probed::Failed(err) => Check::fail(name, format!("{}: {err}", tool.command()), None),
@@ -831,6 +831,18 @@ mod tests {
             let inspection = inspect(&host, Some(&gpu()), true);
             assert_eq!(check(&inspection, "uv").status, status, "{version}");
         }
+    }
+
+    #[test]
+    fn a_uv_too_old_is_updated_where_it_is_installed() {
+        // Its own installer puts it in `~/.local/bin`, ahead of the
+        // `/usr/bin` of Fedora's package.
+        let mut host = FakeToolchain::healthy();
+        host.uv = Probed::Found(Version::new(0, 9, 29));
+        let inspection = inspect(&host, Some(&gpu()), true);
+        let remedy = check(&inspection, "uv").remedy.as_deref().unwrap();
+        assert!(remedy.contains("uv self update"), "{remedy}");
+        assert!(remedy.contains("sudo dnf upgrade uv"), "{remedy}");
     }
 
     #[test]

@@ -85,7 +85,7 @@ pub struct Built {
 /// The message of a build the gate refused: each check that refused it,
 /// with its remedy.
 fn refusal(checks: &[Check]) -> String {
-    let mut text = "the build is refused; `ai-ctl doctor` shows every check".to_owned();
+    let mut text = "the build is refused by these checks:".to_owned();
     for check in checks {
         let _ = write!(text, "\n  {}: {}", check.name, check.detail);
         for (i, line) in check.remedy.iter().flat_map(|r| r.lines()).enumerate() {
@@ -1516,8 +1516,9 @@ mod tests {
         format!("{:#}", result.unwrap_err())
     }
 
-    /// The first line of a refused build.
-    const REFUSED: &str = "the build is refused; `ai-ctl doctor` shows every check";
+    /// The first line of a refused build: it lists what refused it, and sends
+    /// to no `doctor`, which checks `uv` only for a model on Basalt.
+    const REFUSED: &str = "the build is refused by these checks:";
 
     #[test]
     fn latest_builds_the_newest_release_and_makes_it_current() {
@@ -2618,7 +2619,7 @@ mod tests {
         ]);
         assert_eq!(
             refused,
-            "the build is refused; `ai-ctl doctor` shows every check\n  CMake: cmake not found\n    fix: sudo dnf install cmake\n  \
+            "the build is refused by these checks:\n  CMake: cmake not found\n    fix: sudo dnf install cmake\n  \
              CUDA toolkit: CUDA 13.2 is reported\n    fix: 1. add NVIDIA's repository\n         \
              2. sudo dnf remove cuda-toolkit-13-2\n         3. sudo dnf install cuda-toolkit-13-4\n  \
              Git: git: broken"
