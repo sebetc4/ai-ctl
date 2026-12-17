@@ -621,6 +621,39 @@ connection, the empty task model and autocomplete turned off among them.
 
 ## Decisions
 
+### 2026-12-15 — Qwen3.8-27B and Qwen4-35B-A3B on Basalt, the 27B on llama.cpp as the fallback
+
+Decided by the user on 2026-12-15, in the roadmap `moe-engines-trial`, on its benches of 2026-12-02 to 2026-12-15:
+ai-ctl will serve Qwen3.8-27B and Qwen4-35B-A3B on [Basalt](https://github.com/jesdga95/basalt), an
+inference engine with its own NVFP4 packs, and keep the 27B on llama.cpp should Basalt fail. Nothing is built yet: the
+inventory still serves the 27B on llama.cpp alone. The adoption, a later roadmap, will change §1 and §4 to §7.
+
+| | Qwen4-35B-A3B, Basalt | Qwen3.8-27B, Basalt | Qwen3.8-27B, llama.cpp |
+|---|---|---|---|
+| File | NVFP4 pack, 34.4 GB | QUASAR NVFP4 pack, 21.1 GB | Unsloth UD-Q4_K_M as re-uploaded on 2026-11-11, 16.6 GB, and its MTP head |
+| Decode at 8K, tok/s | 320 | 154 | 79 |
+| Prefill at 8K, tok/s | 15,517 | 6,076 | 1,757 |
+| The processes' own memory in RAM | 15.1 GiB | 6.1 GiB | 5.7 GiB |
+| Quality, mean of 24 tasks on 100 | 93.1 | 88.7, on 23 tasks | 88.3 |
+
+- Set aside: Qwen3.8-Flash-Next, whose experts sit in RAM: 28 to 32 GiB held, too much for the user beside daily
+  development, where 15 GiB are accepted. Qwen4-35B-A3B's 8-bit pack, for the same reason.
+- Set aside: another engine made for mixtures of experts, as fast as Basalt on Qwen4-35B-A3B in a smaller quantization, 334 tok/s
+  for 14.9 GiB, and level in quality; it runs no dense model, so the 27B would have needed a second engine beside it.
+- Set aside: Qwen4-35B-A3B on llama.cpp, at 184 tok/s at 8K. In quality it is not told apart from Basalt: 90 then 80
+  over two passes, against 81 then 94, the two tasks on images left out. The model therefore has no fallback.
+- Set aside: more passes of the quality bench, which would have ranked nothing: one pass moves a total by about 5 points,
+  so the three above are level, and speed and memory decided. The inventory's 27B file is still the earlier upload.
+- Facts: speeds are medians of three requests on 2026-12-13, at night after a reboot, at a context of 98,304, on Basalt v0.7.3 and
+  llama.cpp v1.1.1; Qwen4-35B-A3B on llama.cpp was timed on 2026-12-09. The tasks ran once each, from 2026-12-13 to
+  2026-12-15, and no hosted model ran them.
+- Facts: Basalt died once on a SIGBUS, on the 8-bit pack with 28 GiB of experts in RAM, on 2026-12-14, and
+  restarted once the same night after an image ran past its time. Bounded at 26 GiB, it finished the next night's tasks. Only real
+  use will tell how stable it is.
+- Left to the adoption: the packs come from Basalt's author, the 27B's built on a third party's checkpoint, QUASAR, and both
+  hold their drafters: sources the rules of §5 do not admit yet.
+- Revisit: when Basalt fails in real use, or when a model that fits the same memory does clearly better.
+
 ### 2026-12-13 — Qwen3.6-35B-A3B removed, no fast model until its successor
 
 Decided by the user on 2026-12-13, in the roadmap `moe-engines-trial`: Qwen3.6-35B-A3B, far behind
@@ -629,7 +662,7 @@ the machine; the 27B is the one chat model until the trial names a fast one (§1
 
 - Set aside: keeping it until its successor enters the inventory; the user removed it at once.
 - Facts: 19926 MiB of VRAM at its peak, `ai-ctl bench run` on 2026-11-14; 18.6 GB on disk.
-- Revisit: when the trial's decision names a fast model.
+- Revisit: when Qwen4-35B-A3B, which the decision of 2026-12-15 names, enters the inventory.
 
 ### 2026-11-14 — llama.cpp built from its releases `vX.Y.Z`
 
