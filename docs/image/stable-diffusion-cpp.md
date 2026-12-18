@@ -20,20 +20,28 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
   The rest are 206 older `master-<hash>` tags and two `workflow-` tags. A pattern of
   `master-<N>-<hash>`, ordered by `<N>`, picks the releases.
 - **The release built.** `master-1203-da1c031`, the release the models of [models.md](models.md)
-  were measured on. `ai-ctl build stable-diffusion.cpp` takes the newest release, which nothing
-  here was measured on, `master-1204-682da3a` from 2026-12-07, unless
-  `--ref master-1203-da1c031` names this one. Between `master-1098-b521db4`, built until then, and it: #2436 loads
+  were measured on, is the current build. `master-1257-9496c7b`, the newest release on 2026-12-18,
+  is installed beside it for Ideogram 4.6 dev, which #2565 adds in `master-1218`, its bench run on
+  it (roadmap `image-video-models`); no other model was measured on it. `ai-ctl build
+  stable-diffusion.cpp` takes the newest release. Between `master-1098-b521db4`, built until then, and it: #2436 loads
   LTX's INT8 ConvRot checkpoints, the only form of LTX-2.5's transformer the gateway serves; #2407 removes
   HiDream-O1-Image's speckles; #2492 fixes a crash of the VAE's decode from 2048×2048 up; #2538
   gives the server `--max-ram`, which bounds the weights two video models hold in RAM; #2537 and
   #2541 lower MiniMax-H3's VRAM. `ai-ctl build stable-diffusion.cpp` built it on 2026-12-07 in
-  468 steps and 9 min 52 s, its four patches applied (§2, [security.md §7](../security.md#7-what-ai-ctl-runs)), into a 126.2 MB `sd-server` whose
-  `--version` prints `stable-diffusion.cpp version master-1203-da1c031+, commit da1c031`. A build
-  of an earlier release lacks two of those patches, and `ai-ctl up` refuses it. Its own release
-  cannot be built again: `reuse-address.patch` and `wait-for-job.patch` do not apply to
-  `master-1098-b521db4` (2026-12-07). This release is built in its place by
-  `ai-ctl build stable-diffusion.cpp --ref master-1203-da1c031`, which names `ai-ctl build use`
-  where it is installed already, and the newest one by `ai-ctl build stable-diffusion.cpp`.
+  468 steps and 9 min 52 s, the four patches of its recipe then applied (§2, [security.md §7](../security.md#7-what-ai-ctl-runs)), into a 126.2 MB `sd-server` whose
+  `--version` prints `stable-diffusion.cpp version master-1203-da1c031+, commit da1c031`. It built
+  `master-1257-9496c7b` on 2026-12-18 in 479 steps and 9 min 24 s with CUDA 13.5.79, its three
+  patches applied, into a 131.1 MB `sd-server` whose `--version` prints
+  `stable-diffusion.cpp version master-1257-9496c7b+, commit 9496c7b`. The recipe builds the releases
+  from `master-1213` on, `reuse-address.patch` applying to the bind #2540 brought, checked at
+  `master-1218`, `master-1223` and `master-1257` (2026-12-18): `master-1203-da1c031` cannot be built
+  again, and stays accepted by `doctor` and `up` while it is installed, the recipe asking no patch it
+  lacks; `ai-ctl build use stable-diffusion.cpp master-1203-da1c031` goes back to it. A build of a
+  release before it lacks `wait-for-job.patch` and `z-image-parts.patch`, and `ai-ctl up` refuses it.
+  Since #2632, in `master-1257`, a request holding the key can make `sd-server` download the model
+  files a DGL script declares, over HTTPS, which `SD_OPENSSL` builds by default
+  (`examples/server/routes_dgl.cpp:117-124`, `:395-473`): to weigh in
+  [security.md §7](../security.md#7-what-ai-ctl-runs) before the gateway serves such a build by default.
 - **Submodules.** There are four:
   - `ggml` comes from `https://github.com/leejet/ggml.git`, a fork, on its branch `sd.cpp`
     (`dc998771`, 2026-10-17, ggml 0.27.0);
@@ -178,30 +186,27 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
   the key while no weight is read (above). Up to `master-1098` the context was built before
   `listen`, so nothing answered while it loaded; then `GET /v1/models` answered 200
   `{"data":[{"id":"sd-cpp-local",…}]}`. SIGTERM ends it with 143: it installs no handler.
-- **A port it cannot bind ends it with 0, without a word** (2026-10-21). `main.cpp` logs
-  "listening on" before `svr.listen`, and ignores its failure: it stops its worker and returns 0
-  (`examples/server/main.cpp:157–166`). Started on a port another process holds, it exits 0 with
-  that log, where `whisper-server` and `audiocpp_server` exit 1 with a message.
+- **A port it cannot bind ends it with 1** since `master-1213` (#2540, the Unix socket): `main.cpp`
+  binds with `bind_to_port`, then listens with `listen_after_bind`, and a failed bind logs
+  `failed to listen on: <address>` and returns 1 (`examples/server/main.cpp:396-426` at
+  `master-1257-9496c7b`). Until `master-1203` it logged "listening on" before `svr.listen` and
+  returned 0 on its failure (2026-10-21), which ai-ctl's `listen-failure.patch` turned into 1,
+  the patch taken out of the recipe on 2026-12-18 (Decisions).
   - The vendored cpp-httplib sets `SO_REUSEPORT` in place of `SO_REUSEADDR` on Linux, as
     whisper.cpp's does, so the server cannot bind a port where another process's
     connection is in TIME-WAIT, for up to 60 s. Reproduced with `python3 -m http.server` on the
     port, stopped after one request: `sd-server` exited 0, and started again once the TIME-WAIT
     expired, it was ready. llama-server replaces its cpp-httplib's options with `SO_REUSEADDR`,
-    `SO_REUSEPORT` only under `--reuse-port`.
+    `SO_REUSEPORT` only under `--reuse-port`. It still does at `master-1257-9496c7b`
+    (`thirdparty/httplib.h:2303`), the server setting no socket option.
   - A server binds a port a server of its own kind still listens on (2026-10-28,
     `master-1017-be48649`): both listen, and the kernel shares the connections between them.
   - Decided: ai-ctl binds it with `SO_REUSEADDR` alone, as llama-server, by a patch of its own,
-    `reuse-address.patch` (§3; the user, 2026-10-28). Probed on the server ai-ctl built: a
-    second `sd-server` on the first's port exits 1, `[E] cannot listen`, and a port in
-    TIME-WAIT after `python3 -m http.server` no longer stops it.
-  - Decided: ai-ctl ends a failed `listen` with a message and exit 1, by a patch of its own,
-    `listen-failure.patch`. Probed on 2026-10-28 on a server rebuilt with it,
-    FLUX.3 Image Klein loaded: on a port another process held, it exited 1 once its model was
-    loaded, with `[E] cannot listen on 127.0.0.1:18977`.
-  - Both patches still apply at `master-1203`, which ignores a failed `listen` and sets
-    `SO_REUSEPORT` as before, `reuse-address.patch` on a context of two lines. Probed on
-    2026-12-06 at `master-1196` with both: a second `sd-server` on a served port exited 1 with
-    `[E] cannot listen on 127.0.0.1:6202`.
+    `reuse-address.patch` (§3; the user, 2026-10-28), set before `bind_to_port` since
+    `master-1213`. Probed on 2026-12-18 on `master-1257-9496c7b` as ai-ctl built it, Anima Turbo
+    loaded: a second `sd-server` on the first's port exited 1 with
+    `[E] failed to listen on: http://127.0.0.1:18977`, and one started on a port in TIME-WAIT after
+    `python3 -m http.server` answered within 2 s.
 - **Behind llama-swap.** Each model runs as
   `sd-server --listen-ip 127.0.0.1 --listen-port ${PORT} --eager-load --api-key-file <key file>
   <files> <defaults>`, with a `checkEndpoint` on `/`, the route that needs neither the key nor
@@ -295,6 +300,23 @@ These facts come from the OpenWebUI image installed on this machine, version 0.1
 ---
 
 ## Decisions
+
+### 2026-12-18 — sd-server's failed bind is its own; ai-ctl patches its bind alone
+
+The user's word in phase 3 of the roadmap `image-video-models`, on adding Ideogram 4.6 dev to the
+bench: ai-ctl's recipe changed so as to build the releases that serve it, the bench's night run on
+the working tree's binary and the release waiting for the inventory's task (that phase's report).
+The recipe drops `listen-failure.patch` and applies `reuse-address.patch` before `bind_to_port`
+(§1, §2).
+
+- Set aside: keeping `listen-failure.patch`, rebased, which would patch what `sd-server` does
+  itself since `master-1213`; releasing 0.4.2 before the bench's night; leaving Ideogram 4.6 dev out
+  until a later update.
+- Facts: `ai-ctl build stable-diffusion.cpp --ref master-1257-9496c7b` stopped on 2026-12-18,
+  `listen-failure.patch` not applying, `reuse-address.patch` failing on that patch's context alone
+  (`git apply --check` at `master-1218-1f84309` and `master-1257-9496c7b`); the server's failed bind
+  returns 1 at `master-1257-9496c7b`; the probes of §2 on the build the new recipe made.
+- Revisit: when `sd-server` sets its own socket options, which would end `reuse-address.patch`.
 
 ### 2026-12-07 — sd-server takes the key from ai-ctl's file, by its own `--api-key-file`
 

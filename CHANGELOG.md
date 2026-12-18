@@ -2,6 +2,7 @@
 
 ## 0.4.2 — unreleased
 
+- stable-diffusion.cpp's releases from `master-1213` build again (roadmap `image-video-models`, for Ideogram 4.6 dev, which `master-1218` adds): `sd-server` binds its port before it listens and ends with 1 and a message when it cannot (#2540), so the recipe drops `listen-failure.patch`, which did that, and applies `reuse-address.patch` to the new bind; `ai-ctl build stable-diffusion.cpp` stopped on any release since, `listen-failure.patch` not applying. A build of an earlier release, `master-1203-da1c031` among them, keeps serving and passing `doctor`, the recipe asking no patch it lacks; it can no longer be built again, `reuse-address.patch` not applying to it: `ai-ctl build use stable-diffusion.cpp master-1203-da1c031` goes back to it while it stays installed.
 - Qwen3.6-35B-A3B removed from the shipped inventory and from the OpenCode configuration ai-ctl ships, on the user's decision of 2026-12-13, the model being far behind the newer ones on the published LLM benchmarks: the 27B is the one chat model until a fast model is chosen (`docs/stack.md`, Decisions). An installed inventory keeps serving it until its `[[models]]` entry `qwen3.6-35b-a3b` and that entry's `[models.files]` table are removed from `~/.config/ai-ctl/inventory.toml`, then `ai-ctl down` and `ai-ctl up`; its files go with `rm -r <models_dir>/llm/qwen3.6-35b-a3b`, and an OpenCode configuration copied from `deploy/opencode.json` loses its `qwen3.6-35b-a3b` model by hand.
 
 ## 0.4.1 — 2026-12-10

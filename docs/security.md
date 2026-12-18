@@ -410,9 +410,9 @@ a user needs it.
 - stable-diffusion.cpp needs no patch for the key: since `master-1131`, `sd-server` requires it
   by its own `--api-key-file`, and since `master-1133` answers 403 to a foreign origin; it leaves
   `GET /` and the `OPTIONS` preflight open, the preflight answered 204 before the key is asked
-  ([stable-diffusion-cpp.md §3](image/stable-diffusion-cpp.md#3-the-key)). Its
-  `listen-failure.patch` makes a port it cannot bind end the server with 1 and a message, where
-  it exited 0 without a word, so that llama-swap sees the failure. Its `wait-for-job.patch`
+  ([stable-diffusion-cpp.md §3](image/stable-diffusion-cpp.md#3-the-key)), and since
+  `master-1213` ends with 1 and a message when it cannot bind its port, so that llama-swap sees
+  the failure. Its `wait-for-job.patch`
   lets a submission answer once its job has ended, `?wait=true` on a route the key already
   guards, so that the gateway sees the model busy for the whole of a video; the held request
   takes one of the server's threads, and its client's leaving cancels the job. Its

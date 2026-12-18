@@ -2008,7 +2008,6 @@ mod tests {
             ..b11538()
         };
         let all = [
-            "listen-failure.patch",
             "reuse-address.patch",
             "wait-for-job.patch",
             "z-image-parts.patch",
@@ -2121,17 +2120,13 @@ mod tests {
         let build = Build {
             project: "stable-diffusion.cpp".into(),
             cmake_flags: flags,
-            patches: vec![
-                "reuse-address.patch".into(),
-                "wait-for-job.patch".into(),
-                "z-image-parts.patch".into(),
-            ],
+            patches: vec!["reuse-address.patch".into(), "wait-for-job.patch".into()],
             ..b11538()
         };
         assert_eq!(
             unlike_recipe(sd_cpp, &build).as_deref(),
             Some(
-                "b11538 was built without listen-failure.patch, which its recipe applies, and \
+                "b11538 was built without z-image-parts.patch, which its recipe applies, and \
                  without SD_SERVER_BUILD_FRONTEND=OFF, which its recipe sets"
             )
         );
@@ -3485,8 +3480,8 @@ mod tests {
     #[test]
     fn a_refused_patch_stops_that_project_only() {
         let mut world = World::updating();
-        // The one patch only stable-diffusion.cpp applies.
-        world.sources.apply_fails = Some("listen-failure.patch");
+        // A patch only stable-diffusion.cpp applies.
+        world.sources.apply_fails = Some("wait-for-job.patch");
         let (updated, _) = world.update(&four_projects(), None);
         assert_eq!(
             updated.projects[0],
@@ -3498,7 +3493,7 @@ mod tests {
                 project: "stable-diffusion.cpp".into(),
                 outcome: UpdateOutcome::Failed(
                     "stable-diffusion.cpp master-1043-0a1b2c3 cannot be built: its patch \
-                     listen-failure.patch does not apply; `--ref` builds a release it applies \
+                     wait-for-job.patch does not apply; `--ref` builds a release it applies \
                      to: error: patch failed: examples/server/main.cpp:157"
                         .into()
                 ),
