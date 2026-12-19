@@ -1319,6 +1319,26 @@
       "test": "domain::inventory::tests::a_basalt_model_calls_tools_and_reads_images_unless_its_vision_is_off",
       "review": "2026-12-19-basalt-adoption-phase-2",
       "finding": 2
+    },
+    {
+      "id": "M144",
+      "kind": "a predicate negated",
+      "file": "src/application/doctor.rs",
+      "text": ".find(|model| model.loaded == Some(false))",
+      "replacement": ".find(|model| model.loaded != Some(false))",
+      "test": "application::doctor::tests::a_ready_model_whose_server_holds_none_warns",
+      "review": "2026-12-19-basalt-adoption-phase-2",
+      "finding": 3
+    },
+    {
+      "id": "M145",
+      "kind": "a predicate forced false",
+      "file": "src/application/doctor.rs",
+      "text": ".find(|model| model.loaded == Some(false))",
+      "replacement": ".find(|_| false)",
+      "test": "application::doctor::tests::a_ready_model_whose_server_holds_none_warns",
+      "review": "2026-12-19-basalt-adoption-phase-2",
+      "finding": 3
     }
   ]
 }

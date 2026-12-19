@@ -747,7 +747,15 @@ fn gateway_check(inspection: &Inspection) -> Check {
             fix("read its log: ai-ctl logs"),
         ),
         Some([]) => Check::ok(NAME, format!("{at}, no model loaded")),
-        Some(models) => Check::ok(NAME, format!("{at}: {}", models_list(models))),
+        Some(models) => {
+            let detail = format!("{at}: {}", models_list(models));
+            // A model llama-swap takes for ready answers 503 to every
+            // request while its server holds none.
+            match models.iter().find(|model| model.loaded == Some(false)) {
+                Some(model) => Check::warn(NAME, detail, fix(format!("ai-ctl logs {}", model.id))),
+                None => Check::ok(NAME, detail),
+            }
+        }
     }
 }
 
@@ -3185,6 +3193,34 @@ mod tests {
         // Read-only: nothing was signalled or removed.
         assert!(side.gateway.signals.borrow().is_empty());
         assert_eq!(side.gateway.record.borrow().as_ref(), Some(&record(1234)));
+    }
+
+    #[test]
+    fn a_ready_model_whose_server_holds_none_warns() {
+        let model = |id: &str, loaded| RunningModel {
+            id: id.into(),
+            state: "ready".into(),
+            proxy: None,
+            loaded,
+        };
+        let mut side = GatewaySide::serving();
+        side.api.models = Some(vec![
+            model("whisper-large-v3-turbo", None),
+            model("qwen3.8-27b-llama", Some(true)),
+            model("qwen3.8-27b-basalt", Some(false)),
+        ]);
+        let gateway = side.check("Gateway");
+        assert_eq!(
+            (gateway.status, gateway.remedy.as_deref()),
+            (Status::Warn, Some("ai-ctl logs qwen3.8-27b-basalt"))
+        );
+        // Every ready model holding its own, or telling nothing of it.
+        let mut side = GatewaySide::serving();
+        side.api.models = Some(vec![
+            model("whisper-large-v3-turbo", None),
+            model("qwen3.8-27b-basalt", Some(true)),
+        ]);
+        assert_eq!(side.check("Gateway").status, Status::Ok);
     }
 
     #[test]
