@@ -155,7 +155,11 @@ key on the gateway alone would leave each loaded backend open on its port, where
 CORS allows every origin. There is one key, not one per backend: llama-swap cannot rewrite the
 header for each model, and a client holds one key. The flags `api-key` and `api-key-file` are
 reserved: a second key would open a backend to it, and `--api-key` shows on the command line to
-every user.
+every user. `up` starts llama-swap without the `LLAMA_ARG_*` variables of its own environment,
+which llama-swap would pass on to each backend and llama-server would read as its options,
+`LLAMA_ARG_API_KEY_FILE`, a second key, and `LLAMA_ARG_TOOLS` and `LLAMA_ARG_AGENT`, its built-in
+tools, a shell among them (llama.cpp v1.2.0, `common/arg.cpp`): the inventory alone sets a
+backend's options. A container gets only the variables `podman run --env` names.
 
 ### What It Guards
 

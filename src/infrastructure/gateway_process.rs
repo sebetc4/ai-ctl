@@ -225,6 +225,15 @@ impl GatewayProcess for LocalGateway {
             // Out of the terminal's process group: Ctrl-C and the end of the
             // session do not reach it.
             .process_group(0);
+        // llama-swap passes its environment on to each backend, and
+        // llama-server reads a `LLAMA_ARG_*` variable as its option, a second
+        // key or its built-in tools among them: the inventory alone sets a
+        // backend's options.
+        for (name, _) in std::env::vars_os() {
+            if name.as_encoded_bytes().starts_with(b"LLAMA_ARG_") {
+                command.env_remove(name);
+            }
+        }
         let mut child = command::spawn(&mut command)
             .with_context(|| format!("cannot run {}", binary.display()))?;
         let record = RecordFile {
@@ -954,6 +963,56 @@ mod tests {
         );
         gateway.forget().unwrap();
         assert_eq!(gateway.record().unwrap(), None);
+    }
+
+    /// Run alone, by the test below, in a process whose environment holds
+    /// llama-server's options beside a variable of another program.
+    #[test]
+    #[ignore = "run by up_passes_no_llama_server_option_from_its_environment"]
+    fn the_gateway_inherits_no_llama_server_option() {
+        let root = tempfile::tempdir().unwrap();
+        let gateway = gateway(root.path());
+        let binary = root.path().join("llama-swap");
+        command::script(
+            &binary,
+            "env | grep -E '^(LLAMA_ARG_|AI_CTL_KEPT=)'; exit 0",
+        );
+        let listen = "127.0.0.1:8080".parse().unwrap();
+
+        let mut started = gateway.start(&binary, "", &[], listen).unwrap();
+        assert_eq!(wait(started.as_mut()), "exit status: 0");
+        assert_eq!(
+            fs::read_to_string(gateway.log()).unwrap(),
+            "AI_CTL_KEPT=1\n"
+        );
+    }
+
+    #[test]
+    fn up_passes_no_llama_server_option_from_its_environment() {
+        // llama-swap passes its environment on to each backend, and
+        // llama-server reads `LLAMA_ARG_TOOLS` as `--tools`, and
+        // `LLAMA_ARG_API_KEY_FILE` as a second key.
+        let child = command::spawn(
+            Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "infrastructure::gateway_process::tests::the_gateway_inherits_no_llama_server_option",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env("LLAMA_ARG_TOOLS", "all")
+                .env("LLAMA_ARG_API_KEY_FILE", "/nonexistent/second-key")
+                .env("AI_CTL_KEPT", "1")
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped()),
+        );
+        let output = child.unwrap().wait_with_output().unwrap();
+        let printed = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            printed.contains("1 passed"),
+            "{printed}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
 
     #[test]
