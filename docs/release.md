@@ -27,7 +27,7 @@ configuration's snapshots, and the gateway runs end to end on this machine, a ch
 transcription, a speech, an image and a clip. v270 took that path on 2026-11-07 and 2026-11-08, v271 on
 2026-11-08 (roadmap `capabilities-status-and-updates`, phase 1), v273 on 2026-11-17 (roadmap
 `release-0-3-1`, phase 2), v277 on 2026-11-28 (phase 3), v280 on 2026-12-09 (roadmap
-`image-video-models`, phase 2).
+`image-video-models`, phase 2), v284 on 2026-12-19 (roadmap `basalt-adoption`, phase 2).
 
 The push of the tag runs the workflow `.github/workflows/release.yml` on GitHub Actions, in the
 public repository `sebetc4/ai-ctl`. It checks the tag, checks and builds ai-ctl, and publishes

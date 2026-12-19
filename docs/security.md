@@ -45,7 +45,12 @@ the user, which can read everything ai-ctl reads.
   2026-11-17, every route above answers as on v271, `/props` with `autoload=false` included,
   whose new handler sits behind the key. On v277, probed on 2026-11-28, every route above answers
   as on v273, and the two routes v276 adds, `GET /api/peers` and `POST /api/peers/{peer}/refresh`,
-  answer 401 without the key.
+  answer 401 without the key. On v284, probed on 2026-12-19, each route above answers as on v277
+  without the key, and past the key with it, but `/ui/` and its files, which answer 200 without
+  the key since v281: they are the UI's own page, which asks for the key in a form (§3). The routes
+  v281 to v284 add, `/api/profiles`, `/api/metrics/…`, `/api/captures/{id}` and
+  `/api/ui/session`, answer 401 without the key, and the sign-in, `POST /api/ui/session`, 403 to a
+  request that is not of the gateway's own origin.
 - **The backends**, llama-server, on `127.0.0.1:${PORT}`, at ports llama-swap assigns from
   5800. Every route answers 401 without the key except `/health`, `/v1/health` and the files of
   the web UI a llama-server embeds, which ai-ctl's build leaves out (§7). ai-ctl passes
@@ -74,7 +79,13 @@ the user, which can read everything ai-ctl reads.
   models, which llama-swap does, `lazy`, `idle-unload`, `idle-sleep`, `model-cache-mib` and
   `max-loaded-models`; `mock-engine`; and `engine-bin`, the engine `basalt serve` gives its server,
   the build's. A flag written with `=` is refused, Basalt's parser reading `--api-key=k` as
-  `--api-key k`.
+  `--api-key k`. On v0.8.0, probed on 2026-12-19 on its port, without the key: its page `/`, its
+  monitor's page `/api-monitor`, `/docs`, `/redoc` and `/openapi.json` answer 200, static files that
+  hold no data; `/health` and `/api/health` answer 200 with the model's name, its context and
+  whether it reads images; `/api/extra/version` answers 200 with the version of the KoboldCpp
+  API it speaks. Every other route answers 401, or 404 when it has no handler: the APIs of
+  OpenAI, Anthropic and KoboldCpp, `/status`, `/metrics`, `/props`, `/slots`, its logs, its
+  monitor's data, and the loading, unloading and sleep of its model.
 
 Loopback keeps the network out, not the machine's other users: every local process reaches it.
 
@@ -161,20 +172,26 @@ log stream and use the GPU (finding 1 of the review of 2026-10-15).
   OpenWebUI's volume, and needs none of them to stop the gateway or kill a backend. An agent's
   shell tool, a build script and a package's install hook all run as the user. ai-ctl has no
   defence there.
-- **A browser that stored the key from llama-swap's login prompt, on a request the browser does
-  not mark as another site's.** llama-swap also takes the key as HTTP Basic credentials, and asks
-  for them with `WWW-Authenticate: Basic` on every 401. A browser that keeps them attaches them to
-  the requests a page sends to the gateway. Since v277 (GHSA-g4gp-qf3f-4x4w), llama-swap answers
-  403 to a request carrying Basic credentials whose `Sec-Fetch-Site` is `cross-site` or
-  `same-site`, but for a navigation to `/ui/`; a browser that sends no `Sec-Fetch-Site` is
-  refused only on a request other than `GET` and `HEAD` whose `Origin` is not the gateway's host.
-  A `GET` from such a browser still runs on those credentials, and so does every request from a
-  page the gateway itself serves. Probed on
-  2026-11-28: a form posted to `/api/models/unload` with `Origin: http://other.example` and the
-  key as Basic credentials answered 403 on v277 and 200 on v273, and a `GET /running` marked
-  `cross-site` 403 on v277; Bearer credentials, which a page cannot attach without the key,
-  answer as before. **Never type the key into that prompt in a browser used for browsing.**
-  ai-ctl and the clients of §6 never need it.
+- **A browser signed in to llama-swap's UI, on a request of the gateway's own origin.** Since
+  v281 the UI asks for the key in a form, sent as a Bearer token to `POST /api/ui/session` from a
+  page of the gateway's origin, and refused with 403 otherwise. llama-swap answers with a cookie,
+  `llama-swap-ui-session`, `HttpOnly` and `SameSite=Strict`, that holds the key encrypted under a
+  key of the running process, and takes the key from it on a request whose `Sec-Fetch-Site` is
+  `same-origin` or `none`, a URL the user typed, or, from a browser without that header, whose
+  `Origin` or `Referer` names the gateway's host. Until llama-swap restarts, every page of the
+  gateway's origin then runs on the key in that browser. llama-swap also still takes the key as
+  HTTP Basic credentials: since v277 (GHSA-g4gp-qf3f-4x4w) it answers 403 to Basic credentials
+  whose `Sec-Fetch-Site` is `cross-site` or `same-site`, but for a navigation to `/ui/`, and to a
+  request other than `GET` and `HEAD` whose `Origin` is not the gateway's host from a browser that
+  sends no `Sec-Fetch-Site`; since v281 it asks for them, `WWW-Authenticate: Basic`, only of a
+  request without `Sec-Fetch-Mode`, which every current browser sends, so that a browser no longer
+  shows the login prompt. Probed on v284 on 2026-12-19: the session's cookie opened `GET /running`
+  as `same-origin`, `none` or with the gateway's `Origin`, and answered 401 as `cross-site` or
+  `same-site` and to a `POST /api/models/unload` with `Origin: http://other.example`; Basic
+  credentials answered 403 as `cross-site`; a 401 asked a request with `Sec-Fetch-Mode: navigate`
+  for a Bearer token, one without for Basic credentials. **Never sign in to the UI, nor type the
+  key into a Basic prompt, in a browser used for browsing.** ai-ctl and the clients of §6 never
+  need it.
 - **The gateway's port while the gateway is down.** Between `ai-ctl down` and `ai-ctl up`,
   `127.0.0.1:8080` is free, and any account can bind it, the port being above 1024. The clients
   keep sending the key there: OpenCode reads the file and sends it as a bearer token, and
@@ -334,7 +351,7 @@ script before running it. `ai-ctl init` never overwrites the installed one.
 
 ### llama-swap Releases
 
-`ai-ctl gateway install` installs the release ai-ctl pins, v280, and no other: llama-swap is
+`ai-ctl gateway install` installs the release ai-ctl pins, v284, and no other: llama-swap is
 updated only through ai-ctl's pin. It downloads the release's archive from llama-swap's GitHub
 releases, over HTTPS only, redirects included, and checks its SHA-256 against the digest ai-ctl
 carries for that release, the only source of trust. That digest was read in the release's
@@ -591,6 +608,9 @@ and the configuration directory keep the umask's mode: they hold no secret.
 - llama-swap v277's `internal/server/auth.go`, its refusal of Basic credentials across sites,
   read on 2026-11-28, and the probes that day on v273 and v277 (roadmap `release-0-3-1`,
   phase 3).
+- llama-swap v284's `internal/server/auth.go`, `ui_auth.go` and route table, read on 2026-12-19,
+  and the probes that day of its routes, of the UI's session and of Basalt v0.8.0's routes on its
+  port (roadmap `basalt-adoption`, phase 2).
 - Phase 2 of roadmap `image-video-models`, 2026-12-07: `sd-server`'s own key probed on the build
   ai-ctl made of `master-1203-da1c031`, and its DGL jobs read in that release's source, then
   probed.
