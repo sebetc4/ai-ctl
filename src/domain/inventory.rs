@@ -2311,6 +2311,20 @@ mod tests {
     }
 
     #[test]
+    fn a_basalt_models_vision_off_overrides_the_kinds_default() {
+        // The kind's default, `dynamic`, kept under the model's own `off`.
+        let mut parts = on_basalt();
+        parts.models[1]
+            .flags
+            .insert("vision".into(), FlagValue::Text("off".into()));
+        let inventory = Inventory::new(parts).unwrap();
+        assert_eq!(
+            capabilities_of(&inventory, "qwen4-35b-a3b-basalt").map(|c| c.input),
+            Some(&[Modality::Text][..])
+        );
+    }
+
+    #[test]
     fn a_basalt_model_needs_its_pack_and_a_context_size() {
         let mut parts = on_basalt();
         parts.models[1].files.clear();

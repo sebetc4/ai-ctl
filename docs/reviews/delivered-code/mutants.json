@@ -1163,8 +1163,8 @@
     {
       "id": "M128",
       "kind": "an environment variable let through",
-      "file": "src/infrastructure/command.rs",
-      "text": "        .env(\"PYTHONNOUSERSITE\", \"1\")\n",
+      "file": "src/domain/recipe.rs",
+      "text": "    (\"PYTHONNOUSERSITE\", \"1\"),\n",
       "replacement": "",
       "test": "infrastructure::command::tests::a_programs_python_leaves_the_users_own_packages_out",
       "review": "2026-12-17-basalt-adoption-phase-1",
@@ -1173,8 +1173,8 @@
     {
       "id": "M129",
       "kind": "an environment variable let through",
-      "file": "src/infrastructure/command.rs",
-      "text": "        .env_remove(\"PYTHONPATH\")\n",
+      "file": "src/domain/recipe.rs",
+      "text": "    (\"PYTHONPATH\", \"\"),\n",
       "replacement": "",
       "test": "infrastructure::command::tests::a_programs_python_leaves_the_users_own_packages_out",
       "review": "2026-12-17-basalt-adoption-phase-1",
@@ -1239,6 +1239,26 @@
       "test": "infrastructure::command::tests::a_programs_python_leaves_the_users_own_packages_out",
       "review": "2026-12-19-basalt-adoption-phase-2",
       "finding": 1
+    },
+    {
+      "id": "M136",
+      "kind": "an overlay read in the wrong order",
+      "file": "src/domain/inventory.rs",
+      "text": "        match self.flags(BackendKind::Basalt, model).get(\"vision\") {",
+      "replacement": "        match self\n            .defaults(BackendKind::Basalt)\n            .and_then(|d| d.get(\"vision\"))\n            .or_else(|| model.flags.get(\"vision\"))\n        {",
+      "test": "domain::inventory::tests::a_basalt_models_vision_off_overrides_the_kinds_default",
+      "review": "2026-12-19-basalt-adoption-phase-2",
+      "finding": 10
+    },
+    {
+      "id": "M137",
+      "kind": "an absent value read as false",
+      "file": "src/infrastructure/gateway_api.rs",
+      "text": "            .and_then(|health| health.loaded))",
+      "replacement": "            .map(|health| health.loaded.unwrap_or(false)))",
+      "test": "infrastructure::gateway_api::tests::a_server_whose_health_names_no_loaded_model_tells_nothing",
+      "review": "2026-12-19-basalt-adoption-phase-2",
+      "finding": 11
     }
   ]
 }

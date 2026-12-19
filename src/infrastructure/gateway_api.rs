@@ -224,6 +224,17 @@ mod tests {
     }
 
     #[test]
+    fn a_server_whose_health_names_no_loaded_model_tells_nothing() {
+        // The health of llama-server, whisper-server and audiocpp_server, as
+        // llama.cpp v1.2.0 answers it (`tools/server/server-context.cpp`).
+        let (addr, server) = serve(
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 15\r\n\r\n{\"status\":\"ok\"}",
+        );
+        assert_eq!(api().model_loaded(addr).unwrap(), None);
+        server.join().unwrap();
+    }
+
+    #[test]
     fn without_a_key_file_no_key_is_sent() {
         let (addr, server) = serve(RUNNING);
         api().running(addr).unwrap();
