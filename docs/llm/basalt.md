@@ -45,6 +45,12 @@ the GPU's sharing in [gpu/llama-swap.md](../gpu/llama-swap.md).
 - **Its connections.** Its server answers in HTTP/1.0 and closes each connection after its answer,
   so llama-swap never writes to a connection the server closed, and its entry needs no
   `disableKeepAlives` ([llama-cpp.md §6](llama-cpp.md#6-arguments-behind-the-gateway)).
+- **The releases after v0.8.0.** The notes of v0.9.0 and v0.10.0, read on 2026-12-19, change
+  none of the behaviour above: `/health`, `--health-loading`, a refused load and the flags ai-ctl
+  reserves stand. v0.9.0 adds `--conversation-idle-seconds`, which moves an idle conversation out
+  of VRAM and leaves the model loaded; `BASALT_BIN_DIR`, which moves the binaries a build ships
+  out of `<source>/bin`, where ai-ctl's recipe takes them; and answers 403 to another site's page
+  on its KoboldCpp, template and token-count routes.
 
 ## 2. Arguments Behind the Gateway
 
