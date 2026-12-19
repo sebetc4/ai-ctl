@@ -108,7 +108,8 @@ or by scanning loopback. The audio and image servers are exposed the same way. E
 a message on a taken port: `whisper-server` and `sd-server` by ai-ctl's patches (§7),
 `audiocpp_server` by its own code. `whisper-server` and `audiocpp_server` bind only once their
 model is loaded, which gives a squatter the whole load; `sd-server` binds at once and reads its
-weights at its first request. What protects the backends is who else can run a process on the
+weights at its first request. Basalt is exposed the same way, its `/health` the entry's check; what
+its server does on a taken port was not probed. What protects the backends is who else can run a process on the
 machine: this one has one login account.
 
 ---
@@ -504,7 +505,9 @@ untouched. Doctor's remedy for a missing model file is
 for a commit the user pins: a shell refuses the line as it stands. The remedy points to "Where
 Models Come From" in `docs/stack.md` for the SHA-256 and template checks. The same section holds
 the rule for models other than LLM GGUF files: from their publisher, failing that from their
-engine project's conversions.
+engine project's conversions. It admits Basalt's packs by name, from Basalt's author, and compares
+the template a pack carries, or the encoder Basalt renders its prompts with when it carries none,
+with the publisher's.
 
 ### Container Images
 

@@ -1,6 +1,6 @@
 # Local Inference Stack
 
-The reference for the LLM stack ai-ctl serves: which engine, which models, which settings and
+The reference for the LLM stack ai-ctl serves: which engines, which models, which settings and
 which clients; how they are measured is in [bench.md](bench.md), how the machine is set up in
 [toolchain.md](toolchain.md). It rewrites the October 2026 study of local inference on this
 machine, corrected by the research of 2026-10-08 and adapted to ai-ctl v2: native builds, one
@@ -19,7 +19,7 @@ which `ai-ctl init` installs; that file is the source of truth for every value q
 | Topic | Decision |
 |---|---|
 | Engine | **Basalt** for Qwen3.8-27B and Qwen4-35B-A3B, **llama.cpp** (`llama-server`) for the 27B as the fallback, one process per model ([Decisions](#decisions)) |
-| Runtime | **Native build** from source for sm_120a by default, at llama.cpp's releases `vX.Y.Z`; the official `server-cuda` and `server-cuda13` images as a second runtime, for comparison |
+| Runtime | **Native builds** from source, at each project's releases `vX.Y.Z`: llama.cpp for sm_120a, its official `server-cuda` and `server-cuda13` images as a second runtime, for comparison; Basalt with the Python its server runs on, inside the build (§4.5) |
 | Gateway | **llama-swap**, the single entry point: it starts and stops the backends by the request's `model` field; **ai-ctl** runs it between `up` and `down`; no systemd unit |
 | Second engine | **vLLM**, only for a targeted NVFP4 test. **SGLang abandoned** on this machine |
 | Chat models | **Qwen3.8-27B** on Basalt, its QUASAR NVFP4 pack, preloaded; **Qwen4-35B-A3B** on Basalt, its NVFP4 pack; **Qwen3.8-27B** on llama.cpp, GGUF UD-Q4_K_M + MTP head; each under an id of its own |
@@ -88,7 +88,12 @@ philosophy.
 
 ## 4. Engine and Runtime
 
-### 4.1 llama.cpp as the Main Engine
+Basalt serves two of the three chat models, and llama.cpp the 27B should Basalt fail
+([Decisions](#decisions), 2026-12-15): §4.5 says how Basalt runs. §4.1 to §4.3 weigh llama.cpp
+against vLLM and SGLang as of October 2026, before Basalt was measured, and §4.4 how llama.cpp
+runs.
+
+### 4.1 llama.cpp, the GGUF Engine
 
 | Argument | Detail |
 |---|---|
@@ -175,30 +180,72 @@ and SELinux enforcing:
 - `--replace`: a container left behind by a crash does not block the next start. llama-server
   stops on SIGTERM (`tools/server/server.cpp`), which `podman stop` sends first.
 
+### 4.5 Basalt
+
+[Basalt](https://github.com/jesdga95/basalt) is an inference engine for NVIDIA's Blackwell cards: a
+CUDA engine under a server written in Python, `basalt serve`, which reads one file per model, its
+`.basalt` pack, the weights in NVFP4 with their drafters and vision tower inside. Its server speaks
+the APIs of OpenAI and Anthropic, `/v1/chat/completions`, `/v1/responses` and `/v1/messages` among
+them (`docs/api.md` at v0.8.0). At 8K it decodes the 27B at 154 tokens a second, where llama.cpp
+gives 79, and Qwen4-35B-A3B at 320 ([bench-results.md](bench-results.md)).
+
+- **Its build.** `ai-ctl build basalt` builds it at its releases `vX.Y.Z`, for its architectures
+  `qwen35`, the 27B's, and `qwen4exp`, Qwen4-35B-A3B's, with inside the build the Python its server
+  runs on and the packages its `uv.lock` pins by hash ([commands.md](commands.md#build),
+  [security.md §7](security.md#build-sources)). The gateway runs that build alone: the inventory
+  takes an image for `llama-server` only.
+- **One process per model**, as for llama.cpp: llama-swap starts `basalt serve` with the model's
+  pack and context (§6.4), and its `ttl` stops it. Basalt's own loading and unloading of models is
+  refused in the inventory, so that llama-swap alone swaps
+  ([security.md §2](security.md#2-what-listens)).
+- **Its memory.** The KV cache in 4 bits, `--kv nvfp4`: 18 KiB per position for the 27B, against
+  33 in `int8` (Basalt's guide of the 27B at v0.8.0). Its slots share one pool of KV pages, which
+  always holds one conversation of the whole context. The vision tower, with `--vision dynamic`,
+  borrows VRAM for the image it reads and holds none between images. Qwen4-35B-A3B's experts are
+  read from the pack's file rather than copied into RAM, `--mmap-experts`: 10 GiB of RAM given
+  back for a third of the prefill at 8K, and its n-gram table, most of the file, is read from the
+  SSD (probes of 2026-12-17, roadmap `basalt-adoption`).
+- **While it loads and when it fails.** `/health` answers 503 until the model is loaded, then 200
+  with `"loaded": true`. A load Basalt refuses, such as a context whose KV the free VRAM cannot
+  hold, has `/health` answer 200 with `"loaded": false` and each request 503 with the reason. A
+  refused first load then ends the server 2 to 3 s later; a load refused after the start, such as the
+  engine's restart after it stopped, leaves it up, which `ai-ctl status` reports
+  ([commands.md](commands.md#status)). Its engine killed during a request: a 503 that says so, the
+  VRAM given back, and the next request starts it again in 3.8 s, the Python server having lived
+  on (probes of 2026-12-17 and 2026-12-19, roadmap `basalt-adoption`).
+- **Its connections.** Its server answers in HTTP/1.0 and closes each connection after its answer,
+  so llama-swap never writes to a connection the server closed, and its entry needs no
+  `disableKeepAlives` (§6.4).
+
 ---
 
 ## 5. Models
 
-| | Qwen3.8-27B |
-|---|---|
-| Role | Main: quality, the shipped inventory's one chat model |
-| Architecture | Dense 27B, hybrid attention |
-| Files | UD-Q4_K_M (16.5 GB) + MTP Q4_0 (1.37 GB) |
-| Vision | Yes, `mmproj-F16` (~0.9 GB, kept on the CPU) |
-| Native context | 262K |
-| Licence | Apache 2.0 |
+| | Qwen3.8-27B, Basalt | Qwen4-35B-A3B, Basalt | Qwen3.8-27B, llama.cpp |
+|---|---|---|---|
+| Id | `qwen3.8-27b-basalt` | `qwen4-35b-a3b-basalt` | `qwen3.8-27b-llama` |
+| Role | The clients' default, loaded when the gateway starts | The fastest, and the longest context; no fallback | The 27B should Basalt fail |
+| Architecture | Dense 27B, hybrid attention | Mixture of experts, 35B, 3B active: 256 routed experts per layer, 8 per token, and a shared one; hybrid attention | Dense 27B, hybrid attention |
+| Files | QUASAR NVFP4 pack (21.1 GB), its MTP and DFlash 2 drafters inside | NVFP4 pack (34.4 GB), its MTP and DFlash 2 drafters inside | UD-Q4_K_M as re-uploaded on 2026-11-11, UD3.1 (16.6 GB), + MTP Q4_0 (1.37 GB) |
+| Vision | Yes, its tower inside the pack, on the GPU | Yes, its tower inside the pack, on the GPU | Yes, `mmproj-F16` (~0.9 GB, kept on the CPU) |
+| Native context | 262K | 1M | 262K |
 
-**Vision on the CPU.** The projector stays on the CPU (`no-mmproj-offload`), which saves its
-0.9 GB of VRAM but makes an image slow to read. llama-server caps a Qwen-VL image at 4096 tokens
+The architectures and the packs' contents are Basalt's guides of the two models at v0.8.0.
+
+**Vision.** On Basalt the tower reads an image on the GPU in VRAM it borrows for it (§4.5): on
+2026-12-19, through the gateway, the 27B read a picture in 1.2 s on Basalt and in 23.2 s on
+llama.cpp, Qwen4-35B-A3B in 0.6 s. On llama.cpp the projector stays on the CPU
+(`no-mmproj-offload`), which saves its 0.9 GB of VRAM but makes an image slow to read. llama-server caps a Qwen-VL image at 4096 tokens
 by default (`tools/mtmd/clip.cpp:1756` at `b11700`), a 2048×2048 image or a phone's photo; the
 27B read one in 231 s, and a 1024×1024 image, 1024 tokens, in 24 to 30 s (2026-10-30, through
 OpenWebUI). OpenWebUI compresses the images it sends to 1024 a side
 ([openwebui.md §7](openwebui.md#7-images)). On the GPU, the 27B's projector would add its 0.9 GB
 and its working set to a budget of 21422 MiB.
 
-Every file name above exists in the Unsloth repositories (checked 2026-10-08). Unsloth re-uploaded
-the Qwen3.8-27B GGUFs on 2026-08-19/20 with its Dynamic V3.0 quantization (about 10 % better
-accuracy at the same size): sizes measured before that date should be checked again.
+Every GGUF file name above exists in the Unsloth repositories (checked 2026-10-08). Unsloth
+re-uploaded the Qwen3.8-27B GGUFs on 2026-08-19/20 with its Dynamic V3.0 quantization (about 10 %
+better accuracy at the same size), then on 2026-11-11, UD3.1, the file the inventory reads from
+`ud3.1/`: §6.2's measure is of the upload of 2026-08-19.
 
 ### Where Models Come From
 
@@ -256,15 +303,18 @@ accuracy at the same size): sizes measured before that date should be checked ag
      sys.stdout.buffer.write(tokenizer_files(ModelFile(sys.argv[2])).get("chat_template.jinja", b""))' \
          "$B" "$PACK" > pack.jinja
      ```
-- **The commands**, here for the 27B (the other model differs only by its names); the download
-  itself is in [toolchain.md §5](toolchain.md#5-machine-setup). The hashes are read at the pinned commit, and the template with llama.cpp's own
+- **The commands**, for the files of one download, at one commit into one folder, here the 27B's
+  UD3.1 file. The projector and the MTP head, downloaded at an earlier commit into the folder above
+  it, and each Basalt pack take the same lines with their repository, commit, files and folder, a
+  pack's template read by the lines above. The downloads themselves are in
+  [toolchain.md §5](toolchain.md#5-machine-setup). The hashes are read at the pinned commit, and the template with llama.cpp's own
   reader from the clone `ai-ctl build` keeps (`uvx` fetches its numpy):
 
   ```bash
-  REPO=unsloth/Qwen3.8-27B-GGUF BASE=Qwen/Qwen3.8-27B DIR="$MODELS_DIR/llm/qwen3.8-27b"
-  FILES=(Qwen3.8-27B-UD-Q4_K_M.gguf mmproj-F16.gguf MTP/mtp-Qwen3.8-27B-Q4_0.gguf)
-  REV=$(curl -sf "https://huggingface.co/api/models/$REPO/revision/main" | jq -r .sha)
-  # after the download at $REV: one OK line per file
+  REPO=unsloth/Qwen3.8-27B-GGUF BASE=Qwen/Qwen3.8-27B DIR="$MODELS_DIR/llm/qwen3.8-27b/ud3.1"
+  FILES=(Qwen3.8-27B-UD-Q4_K_M.gguf)
+  REV=4af51b3542f775b0a8e4b310bfb3f17e01c306c9   # the commit downloaded, as toolchain.md §5 pins it
+  # one OK line per file
   curl -sf "https://huggingface.co/api/models/$REPO/revision/$REV?blobs=true" \
     | jq -r --args '.siblings[] | select(.rfilename | IN($ARGS.positional[]))
                     | "\(.lfs.sha256)  \(.rfilename)"' "${FILES[@]}" \
@@ -292,7 +342,9 @@ accuracy at the same size): sizes measured before that date should be checked ag
   the text rendered is the same, with no link and nothing outside ASCII. Qwen4-35B-A3B's pack
   carries none: Basalt v0.8.0 renders its prompts with `serve/models/qwen4_encoding.py`, Qwen's own
   `encoding_qwen4.py` (`Qwen/Qwen4-35B-A3B` at `c93e56b8`) whose encoder is unchanged, only its
-  methods that make tokens taken out.
+  methods that make tokens taken out. The 27B's UD3.1 file, `unsloth/Qwen3.8-27B-GGUF` at
+  `4af51b35`: its SHA-256 equal to the Hub's on 2026-12-07, and its template the same bytes as the
+  upload's of 2026-08-19, checked on 2026-10-10 above.
 - **ai-ctl neither downloads nor verifies models**: the commands above are run by hand, and the
   inventory holds no revision or hash (user's decision, 2026-10-10). A model library managed by
   ai-ctl — pins, downloads, checks, template review — is a direction for a later roadmap.
@@ -321,7 +373,9 @@ accuracy at the same size): sizes measured before that date should be checked ag
 | min_p | 0.0 | 0.0 | 0.0 |
 | presence_penalty | 0.0 | 0.0 | 1.5 |
 
-The server defaults to "precise code". Clients override per request.
+llama-server defaults to "precise code", by the inventory's `[defaults.llama-server]`. Basalt takes
+the checkpoint's `generation_config.json`: temperature 1.0, top-p 0.95, top-k 20 for
+Qwen4-35B-A3B (Basalt's guide at v0.8.0). Clients override per request.
 
 ---
 
@@ -330,9 +384,10 @@ The server defaults to "precise code". Clients override per request.
 ### 6.1 Architecture
 
 ```
-Agents' client ─┐
-OpenCode ───────┼──► llama-swap 127.0.0.1:8080 ──► llama-server (one per model, on ${PORT})
-OpenWebUI ──────┘        │                           native build (default) or official image
+Agents' client ─┐                                 ┌► basalt serve (one per model, on ${PORT})
+OpenCode ───────┼──► llama-swap 127.0.0.1:8080 ───┤    native build, its own Python
+OpenWebUI ──────┘        │                        └► llama-server (one per model, on ${PORT})
+                         │                             native build (default) or official image
                          └─ configuration generated by ai-ctl from the inventory
 
 ai-ctl up | down ──► starts and stops llama-swap
@@ -340,14 +395,28 @@ ai-ctl up | down ──► starts and stops llama-swap
 
 llama-swap reads the `model` field of each request, stops the running backend when the requested
 model needs its place, starts the right one and forwards the request. Its `capacity` router
-decides which models may run together, by their VRAM budgets; with the shipped inventory, the 27B
-and most image and video models run alone, and the speech models
-share the GPU with one another (§6.4). llama-server's router mode is not used: llama-swap is the
-only layer that swaps ([gpu/llama-swap.md](gpu/llama-swap.md)).
+decides which models may run together, by their VRAM budgets; with the shipped inventory, each chat
+model and most image and video models run alone, and the speech models
+share the GPU with one another (§6.4). Neither llama-server's router mode nor Basalt's own loading
+of models is used: llama-swap is the only layer that swaps ([gpu/llama-swap.md](gpu/llama-swap.md)).
 
-### 6.2 VRAM Budget of the 27B
+### 6.2 VRAM Budgets
 
-Estimated from its parts:
+Each chat model's `vram_mib`, its peak with its context filled, and what it leaves of the pool the
+gateway shares, 23019 MiB here (§6.4):
+
+| Model | Context | `vram_mib` | Measured |
+|---|---|---|---|
+| `qwen3.8-27b-basalt` | 163,840 | 22539 | On 2026-12-17, Basalt v0.8.0, a prompt of 154K: 480 MiB left, too few for any other model |
+| `qwen4-35b-a3b-basalt` | 524,288 | 23427 | On 2026-12-17, Basalt v0.8.0, a prompt of 358K: past the pool, which it takes whole |
+| `qwen3.8-27b-llama` | 98,304 | 21422 | On 2026-11-14, below: 1597 MiB left, too few for any other model |
+
+Both Basalt models were read with their KV in `nvfp4` and their vision on, one request at a time,
+the desktop on the other GPU (probes of 2026-12-17, roadmap `basalt-adoption`). Basalt sizes its
+pool of KV pages at its start from the VRAM free, and refuses the load when that pool cannot hold
+one conversation of the whole context (§4.5).
+
+The 27B on llama.cpp, estimated from its parts:
 
 | Item | GiB |
 |---|---|
@@ -358,19 +427,20 @@ Estimated from its parts:
 | Compute buffers (ubatch 1024) | ~1.5 |
 | **Total** | **~22.2** |
 
-Measured on 2026-11-14 by `ai-ctl bench run`, llama.cpp v1.0.0 built with CUDA 13.5, the context
-filled to its limit: 21422 MiB at its peak, 1.3 GiB under the estimate, and the inventory's
-`vram_mib` since. It leaves 2.6 GiB of the GPU's 24043 usable MiB, provided the display runs on the
-iGPU. The variant without MTP reaches ~160K tokens within the estimated budget; it is in
-`deploy/inventory.toml`, commented out, and not measured.
+Measured on 2026-11-14 by `ai-ctl bench run`, llama.cpp v1.0.0 built with CUDA 13.5, on the upload
+of 2026-08-19, the context filled to its limit: 21422 MiB at its peak, 1.3 GiB under the estimate,
+and the inventory's `vram_mib` since. It leaves 2.6 GiB of the GPU's 24043 usable MiB, provided the
+display runs on the iGPU.
 
 ### 6.3 Model Settings
 
 [`deploy/inventory.toml`](../deploy/inventory.toml) holds the settings with their reasons in
 comments: a `[defaults.llama-server]` table that every llama-server model gets whatever its backend
 (flash attention, batch sizes, `fit-target`, one slot, a 16 GiB prompt cache in RAM, the projector
-on the CPU, sampling), the backends — the native build and the two official images — and one
-`[[models]]` entry per model ID with its files, flags, context size, VRAM budget and idle `ttl`.
+on the CPU, sampling); a `[defaults.basalt]` table that every Basalt model gets (the KV in
+`nvfp4`, one request at a time, `--vision dynamic`, `fit-max-tokens`); the backends — llama.cpp's
+native build and its two official images, Basalt's native build — and one `[[models]]` entry per
+model ID with its files, flags, context size, VRAM budget and idle `ttl`.
 
 ### 6.4 Server and Gateway Arguments
 
@@ -379,7 +449,15 @@ backend's image, under `podman run` (§4.4) — with the model's files, context 
 
 ```
 llama-server --host 127.0.0.1 --port ${PORT} --alias <model id> --metrics <model flags>
+basalt serve --python python/bin/python3 --host 127.0.0.1 --port ${PORT} --alias <model id>
+  --api-key-file <key file> --model <pack> --max-context <ctx_size> --health-loading 503
+  --image-remote-only <model flags>
 ```
+
+Basalt runs on the build's own Python, which `basalt serve` reads from the build's directory; its
+`/health` answers 503 until the model is loaded, where it answers 200 by default, and
+`--image-remote-only` refuses a request that names a file of the machine as an image
+([security.md §2](security.md#2-what-listens)).
 
 `ai-ctl gateway config` prints the whole configuration. llama-swap assigns `${PORT}` and listens on
 `127.0.0.1:8080` itself; it forwards to `http://127.0.0.1:${PORT}` once the entry's
@@ -392,9 +470,13 @@ three, since it only parses the URL, but the health check never reached the back
 `logLevel: debug` llama-swap logs `health check not ready: unsupported protocol scheme "unix"`.
 The same backend on TCP passed. v270 does the same (probe of 2026-11-07): its upstream transport
 dials TCP alone.
-Each entry but `sd-server`'s also sets `env: ["LLAMA_API_KEY=${env.AI_CTL_API_KEY}"]`, and a
-`podman run` passes `--env LLAMA_API_KEY` into its container; `sd-server` reads the key file by its
-own `--api-key-file`, and its entry sets no `env`: every backend holds the gateway's API key (§7). An
+Each entry but `sd-server`'s and Basalt's also sets `env: ["LLAMA_API_KEY=${env.AI_CTL_API_KEY}"]`,
+and a `podman run` passes `--env LLAMA_API_KEY` into its container; `sd-server` and Basalt read the
+key file by their own `--api-key-file`: every backend holds the gateway's API key (§7). Basalt's
+entry sets `env: ["PYTHONNOUSERSITE=1", "PYTHONPATH=", "PYTHONHOME="]`, as its build's smoke test
+runs it: its Python imports none of the packages the user installed for a Python of their own,
+which would come before those the build pins, and the two empty variables, which Python ignores,
+take out those llama-swap would pass on from its own environment. An
 idle `ttl` of 1800 s stops the backend after 30 minutes without requests, which frees the VRAM
 entirely, CUDA context included. `--alias` makes llama-server name the model as clients do.
 
@@ -403,7 +485,8 @@ streamed response, then closes the connection, and llama-swap writes the next re
 closed connection when it arrives within a few tens of milliseconds: 502 `proxy error: EOF`, 3 in
 156 streamed requests in llama-swap #1205. An agent sends its requests back to back. The cost is
 one loopback connection per request. The cause, llama.cpp #29680, is open on 2026-11-09, its fix #30492
-not merged at b12227: once a build in use includes it, the setting goes.
+not merged at b12227: once a build in use includes it, the setting goes. Basalt's entries set
+none: its server closes each connection itself, in HTTP/1.0 (§4.5).
 
 llama-swap reads every `${…}` in its file as a macro, with no escape, and splits `cmd` like a POSIX
 shell line after dropping the lines that start with `#`: ai-ctl quotes each word for it and refuses
@@ -418,8 +501,8 @@ keeps free, and moves no layer to the CPU. Each model takes its `vram_mib` from 
 budget exceeds the pool takes all of it, and runs alone. Evicting a model costs its `vram_mib`
 (`evict_cost`): llama-swap makes room by evicting, among the idle models when they free enough
 and among all the running ones otherwise, those whose budgets add up to the least, which are the
-quickest to load again. The 27B and whisper large-v3-turbo need 23635 MiB, past the pool's 23019,
-so they never run together. A model with no `capacities` would take nothing and start beside any
+quickest to load again. The 27B on llama.cpp and whisper large-v3-turbo need 23635 MiB, past the
+pool's 23019, so they never run together; each chat model runs alone (§6.2). A model with no `capacities` would take nothing and start beside any
 other, so ai-ctl writes one for every model; a margin that leaves the pool nothing is refused by
 `doctor`'s configuration check, `gateway config` and `up`.
 
@@ -435,6 +518,8 @@ in 19.5 s and 84000 in 53.5 s, past the 30 s `up` waits for it (probed in the fi
 which refused the shipped inventory with about 26 more speech models of its sizes.
 
 ### 6.5 Settings Not to Miss
+
+On llama-server:
 
 - **`parallel = 1`**: requests arriving during a generation wait their turn. To chat in OpenWebUI
   while an agent runs, set `parallel = 2` **and** `kv-unified = true`. Without `kv-unified`, a fixed
@@ -459,7 +544,22 @@ which refused the shipped inventory with about 26 more speech models of its size
   few tens of seconds.
 - **Idle unload**: the gateway's `ttl` stops an idle backend after 30 minutes; the next request
   starts it again. llama-server's own `--sleep-idle-seconds` is not used: it keeps the process and
-  would reload the model on the next request, whatever else holds the VRAM by then.
+  would reload the model on the next request, whatever else holds the VRAM by then. Basalt's own,
+  `idle-unload` and `idle-sleep`, are refused in the inventory for the same reason.
+
+On Basalt, by `[defaults.basalt]` unless a model says otherwise:
+
+- **`max-running = 1`**: one request at a time, which gets the whole context.
+- **`kv = "nvfp4"`**: about half of `int8`'s memory, which lets the contexts of §6.2 fit the card
+  (the user's decision, 2026-12-17). Its answers on real work are still to be looked at: should
+  they turn incoherent at long contexts, go back to `int8` with a smaller `ctx_size`, 98,304 for
+  the 27B, which peaked at 22583 MiB (probes of 2026-12-17, roadmap `basalt-adoption`).
+- **`vision = "dynamic"`**: Basalt's vision is `off` by default, which reads no image (Basalt's
+  configuration reference at v0.8.0); the model's declared capabilities follow the setting ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)).
+- **`fit-max-tokens = true`**: a request whose `max_tokens` runs past the context gets an answer
+  cut to the room left, not a 400; clients send a large `max_tokens` by habit.
+- **`reasoning-effort = "medium"`** on the 27B, as on llama.cpp. Qwen4-35B-A3B's levels are
+  `xhigh`, `high`, `low` and `off`, `high` by default (Basalt's guide at v0.8.0).
 
 ---
 
@@ -487,7 +587,7 @@ v263 and llama-server `b11538` in front of a fake upstream that logged each requ
 `~/.local/state/ai-ctl/api-key` (under `$XDG_STATE_HOME` when that is set), readable by the user
 only, and keeps it. `up` passes it to llama-swap in the variable `AI_CTL_API_KEY`. The
 configuration reads it from there, `apiKeys: ["${env.AI_CTL_API_KEY}"]`, and passes it to each
-backend as `LLAMA_API_KEY`, but to `sd-server`, which reads the key file by its own
+backend as `LLAMA_API_KEY`, but to `sd-server` and Basalt, which read the key file by their own
 `--api-key-file` (§6.4), so neither the configuration nor a command line holds the key,
 and llama-swap refuses to start without it. Every client sends it as `Authorization: Bearer
 <key>`; `/health` needs none. To change it, remove the file, then run `ai-ctl down` and `ai-ctl
@@ -532,10 +632,12 @@ For a text task, later:
   `qwen3.8-27b-basalt`, `qwen4-35b-a3b-basalt` or `qwen3.8-27b-llama`, each a model on an engine:
   ai-ctl chooses none for the client, and none stands in for another when it fails.
 - If the client speaks the Anthropic protocol, `/v1/messages` is available; the Responses
-  API is at `/v1/responses`. Both stream through llama-swap unbuffered, tool calls included
-  (checked on 2026-10-12). In a Messages stream, llama-server opens the text block before it
-  closes the thinking block, which Anthropic's API never does: a strict client may refuse it.
-- **Per request**:
+  API is at `/v1/responses`, on both engines. Both stream through llama-swap unbuffered, tool
+  calls included (checked on llama-server on 2026-10-12). In a Messages stream, llama-server opens
+  the text block before it closes the thinking block, which Anthropic's API never does: a strict
+  client may refuse it.
+- **Per request**, on llama-server; Basalt names the fields it takes beyond OpenAI's in its
+  OpenAPI document, `/upstream/<model>/openapi.json` through the gateway:
   - `reasoning_effort`: `none` turns thinking off; `low`, `medium`, `high` go to the template. Use
     `none` or `low` for simple tasks.
   - `response_format` with a `json_schema` for structured, guaranteed-valid output.
@@ -544,7 +646,8 @@ For a text task, later:
     that endpoint: call it at `/upstream/<model>/v1/chat/completions/control`.
   - `chat_template_kwargs` for any other template parameter.
 - **Maximise cache hits**: keep one stable system prompt per kind of sub-agent and put the variable
-  content at the end. Each response's `timings.cache_n` tells how many tokens were reused.
+  content at the end. On llama-server, each response's `timings.cache_n` tells how many tokens
+  were reused.
 
 ### 7.2 OpenCode
 
@@ -636,6 +739,8 @@ connection, the empty task model and autocomplete turned off among them.
 
 ## 9. Checklist
 
+The items on the logs, `/metrics` and `timings.cache_n` are llama-server's.
+
 - [ ] Display on the iGPU, laptop on mains power, profile `performance`
 - [ ] CUDA toolkit other than 13.2 for native builds
 - [ ] For the image runtime: `nvidia-ctk cdi list` contains `nvidia.com/gpu=all`
@@ -648,6 +753,19 @@ connection, the empty task model and autocomplete turned off among them.
 ---
 
 ## Decisions
+
+### 2026-12-17 — One id per model and engine
+
+Decided by the user on 2026-12-17, at the opening of the roadmap `basalt-adoption`, built in its
+phase 2: each pair of model and engine has an id of its own, `qwen3.8-27b-basalt`,
+`qwen4-35b-a3b-basalt` and `qwen3.8-27b-llama`, so that two like models on two engines are told
+apart by their name. The client names the one it wants, and no engine stands in for another by
+itself. It shapes §1, §5, §7.1 and §7.2.
+
+- Set aside: one id per model, `qwen3.8-27b` as before, the engine behind it switched when one
+  fails: the client could not tell which engine answered, and ai-ctl would choose for it.
+- Facts: the 27B runs as two files on the two engines, a QUASAR NVFP4 pack on Basalt and Unsloth's
+  UD-Q4_K_M on llama.cpp, at 154 and 79 tokens a second at 8K ([bench-results.md](bench-results.md)).
 
 ### 2026-12-17 — Basalt's packs admitted by name
 
@@ -669,9 +787,8 @@ pinned, hashed and its chat template compared as every download (§5, Where Mode
 
 Decided by the user on 2026-12-15, in the roadmap `moe-engines-trial`, on its benches of 2026-12-02 to 2026-12-15:
 ai-ctl will serve Qwen3.8-27B and Qwen4-35B-A3B on [Basalt](https://github.com/jesdga95/basalt), an
-inference engine with its own NVFP4 packs, and keep the 27B on llama.cpp should Basalt fail. ai-ctl builds Basalt, `ai-ctl build basalt`, and no
-model runs on it yet: the inventory still serves the 27B on llama.cpp alone. The adoption, the
-roadmap `basalt-adoption`, will change §1 and §4 to §7.
+inference engine with its own NVFP4 packs, and keep the 27B on llama.cpp should Basalt fail. The
+roadmap `basalt-adoption` built it; it shapes §1 and §4 to §7.
 
 | | Qwen4-35B-A3B, Basalt | Qwen3.8-27B, Basalt | Qwen3.8-27B, llama.cpp |
 |---|---|---|---|
@@ -689,7 +806,7 @@ roadmap `basalt-adoption`, will change §1 and §4 to §7.
   over two passes, against 81 then 94, the two tasks on images left out. The model therefore has no
   fallback, which the user accepted on 2026-12-17.
 - Set aside: more passes of the quality bench, which would have ranked nothing: the same pair moved by up to 14 points
-  between passes, so the three above are level, and speed and memory decided. The inventory's 27B file is still the earlier upload.
+  between passes, so the three above are level, and speed and memory decided.
 - Facts: every pair measured, with the method, is in [bench-results.md](bench-results.md). Speeds are medians of three requests on 2026-12-13, at night after a reboot, at a context of 98,304, on Basalt v0.7.3 and
   llama.cpp v1.1.1; Qwen4-35B-A3B on llama.cpp was timed on 2026-12-09. The tasks ran once each, from 2026-12-13 to
   2026-12-15, and no hosted model ran them.
@@ -708,7 +825,6 @@ the machine; the 27B is the one chat model until the trial names a fast one (§1
 
 - Set aside: keeping it until its successor enters the inventory; the user removed it at once.
 - Facts: 19926 MiB of VRAM at its peak, `ai-ctl bench run` on 2026-11-14; 18.6 GB on disk.
-- Revisit: when Qwen4-35B-A3B, which the decision of 2026-12-15 names, enters the inventory.
 
 ### 2026-11-14 — llama.cpp built from its releases `vX.Y.Z`
 

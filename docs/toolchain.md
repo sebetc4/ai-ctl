@@ -188,19 +188,32 @@ order a fresh machine takes it.
    machine one written in January named driver 580.119.02 on 2026-10-12, under 615.71.09;
    `ai-ctl doctor` checks that the specification in use mounts the
    loaded driver's libraries and only paths on disk, and that no other names an older one.
-3. **Models**, with `hf download` (about 19 GB), one directory per model under `$MODELS_DIR`,
-   grouped by use (`llm/`, later `tts/`, `stt/`, `image/`); on this machine `MODELS_DIR` is
-   `/ai/models` and `HF_HOME` is `/ai/cache/huggingface`. Each download is checked before its
-   first use, as [stack.md](stack.md#where-models-come-from) says under "Where Models Come
-   From". The revisions are the commits downloaded and
-   checked on 2026-10-10; a newer one is checked the same way before it replaces them:
+3. **Models**, with `hf download`, the chat models' about 75 GB, one directory per model under
+   `$MODELS_DIR`, grouped by use (`llm/`, `stt/`, `tts/`, `image/`), one folder per engine within
+   a chat model's; on this machine `MODELS_DIR` is `/ai/models` and `HF_HOME` is
+   `/ai/cache/huggingface`. Each download is checked before its first use, as
+   [stack.md](stack.md#where-models-come-from) says under "Where Models Come From". The revisions
+   are the commits downloaded and checked: the 27B's projector and MTP head on 2026-10-10, its
+   UD3.1 file on 2026-12-07, Basalt's packs on 2026-12-19; a newer one is checked the same way
+   before it replaces them:
 
    ```bash
-   hf download unsloth/Qwen3.8-27B-GGUF \
-     Qwen3.8-27B-UD-Q4_K_M.gguf mmproj-F16.gguf MTP/mtp-Qwen3.8-27B-Q4_0.gguf \
+   hf download unsloth/Qwen3.8-27B-GGUF mmproj-F16.gguf MTP/mtp-Qwen3.8-27B-Q4_0.gguf \
      --revision 4ca720788d1e01f1bff70c033e0d0028fd02e502 \
      --local-dir "$MODELS_DIR/llm/qwen3.8-27b"
+   hf download unsloth/Qwen3.8-27B-GGUF Qwen3.8-27B-UD-Q4_K_M.gguf \
+     --revision 4af51b3542f775b0a8e4b310bfb3f17e01c306c9 \
+     --local-dir "$MODELS_DIR/llm/qwen3.8-27b/ud3.1"
+   hf download jesdga/Qwen3.8-27B-Basalt Qwen3.8-27B-QUASAR-NVFP4.basalt \
+     --revision 10c9a90e0bf9e0809c37ae439c735647b835b74e \
+     --local-dir "$MODELS_DIR/llm/qwen3.8-27b/basalt"
+   hf download jesdga/Qwen4-35B-A3B-Basalt Qwen4-35B-A3B-NVFP4.basalt \
+     --revision 4fb875b2d5464e9e0db9071a43d78f9786720b03 \
+     --local-dir "$MODELS_DIR/llm/qwen4-35b-a3b/basalt"
    ```
+
+   The speech and image models' downloads are in their documents
+   ([audio/](audio/README.md), [image/models.md](image/models.md#3-downloads)).
 
 4. **Inventory and check**: `ai-ctl init --models-dir "$MODELS_DIR"` installs the inventory, then
    `ai-ctl doctor` checks every point of this section and prints a remedy for each problem.

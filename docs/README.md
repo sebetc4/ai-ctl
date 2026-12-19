@@ -19,7 +19,7 @@ now; how they got there is in `CHANGELOG.md` and git's history.
 | [openwebui.md](openwebui.md) | OpenWebUI, the client for daily use: its container, the key, and the settings of its chat, speech and images, step by step | Running or setting OpenWebUI |
 | [release.md](release.md) | A release: the tag, the workflow that checks, builds and publishes it, what it pins and trusts, how each pin is renewed, and how production installs it | Touching the workflow or one of its pins, making a release or installing one |
 | [security.md](security.md) | Who can reach the gateway and the backends; what the API key, loopback, `expose` and CORS guard; what ai-ctl runs and keeps | Touching the key, the gateway's address, the inventory's checks, a download or an image |
-| [stack.md](stack.md) | The LLM stack: engine, models, settings, clients, with sources | Changing an engine, a model, a setting or a client |
+| [stack.md](stack.md) | The LLM stack: engines, models, settings, clients, with sources | Changing an engine, a model, a setting or a client |
 | [toolchain.md](toolchain.md) | Driver, CUDA toolkit and compilers: fresh install, version changes, the rest of the machine's setup from the container tooling to the gateway, and the record of every command run on this machine | Changing the toolchain or the machine's setup, and add an entry to its record |
 
 ## Records

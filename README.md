@@ -23,7 +23,7 @@ security pass over them.
 on 2026-10-30, added three servers built natively and served by the gateway behind its key:
 whisper.cpp and audio.cpp for speech-to-text and text-to-speech, voice cloning included, and
 stable-diffusion.cpp to make and edit images. The image-video-models roadmap brought the image
-models to 16 and added three that make videos. The shipped inventory serves 29 models on four
+models to 16 and added three that make videos. The shipped inventory serves 30 models on five
 backends, used from OpenWebUI and the agents' client.
 
 ## Build
@@ -97,10 +97,11 @@ ai-ctl build use llama.cpp v0.9.0         # back to an older build, without comp
 ai-ctl build prune --keep 3               # remove all but the 3 newest and the current one
 ```
 
-The shipped inventory runs models on builds of four projects, and `up` needs the current build
+The shipped inventory runs models on builds of five projects, and `up` needs the current build
 of each project a model runs on:
 
 ```bash
+ai-ctl build basalt
 ai-ctl build llama.cpp
 ai-ctl build whisper.cpp
 ai-ctl build stable-diffusion.cpp
@@ -114,8 +115,8 @@ still need.
 `build` compiles a project from its sources for the RTX 5090's architecture, `120a-real`, and
 installs the result as a new build that becomes the current one. Each project has a recipe in ai-ctl:
 llama.cpp, its `llama-server` target; whisper.cpp, `whisper-server`; stable-diffusion.cpp,
-`sd-server`; audio.cpp, `audiocpp_server`; and Basalt, `basalt`, which no model of the shipped
-inventory runs on. [docs/commands.md](docs/commands.md#build) gives
+`sd-server`; audio.cpp, `audiocpp_server`; and Basalt, `basalt`, with the Python its server runs
+on. [docs/commands.md](docs/commands.md#build) gives
 each recipe. A build:
 
 1. passes the GPU and Toolchain checks of `doctor`, or is refused with their remedies;

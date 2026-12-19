@@ -436,6 +436,7 @@ exceeds the pool takes all of it, and runs alone
 can do, its `capabilities` — what it reads and writes, whether it calls tools, the context of one
 request —, from its kind and its entry, which llama-swap shows clients in `/v1/models` before any
 model is loaded ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). Each server's options and routes are in its document:
+[stack.md](stack.md#4-engine-and-runtime) for llama-server and Basalt,
 [whisper-cpp.md](audio/whisper-cpp.md), [stable-diffusion-cpp.md](image/stable-diffusion-cpp.md),
 [audio-cpp.md](audio/audio-cpp.md).
 

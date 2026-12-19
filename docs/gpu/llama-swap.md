@@ -15,8 +15,9 @@ Three pieces, each with one responsibility:
 ```
 Claude's agents ──► agents' client ──┐
 OpenCode, OpenWebUI ─────────────────┼──► llama-swap (single entry point, no VRAM of its own)
-                                     │      ├─ llama-server     ├─ whisper-server
-ai-ctl ──────────────────────────────┘      └─ audiocpp_server  └─ sd-server
+                                     │      ├─ basalt serve     ├─ whisper-server
+                                     │      ├─ llama-server     └─ audiocpp_server
+ai-ctl ──────────────────────────────┘      └─ sd-server
  (doctor, builds, inventory,
   gateway config, up/down, bench)
 ```
@@ -34,9 +35,10 @@ ai-ctl ────────────────────────�
 
 What follows from it:
 
-- **llama-server's router mode is not used.** llama-swap is the only layer that swaps. Each model
-  runs as a plain `llama-server` with its own flags, so the `capacity` router counts each model's
-  VRAM, and an idle `ttl` stops the process, freeing everything including the CUDA context.
+- **Neither llama-server's router mode nor Basalt's own loading of models is used.** llama-swap is
+  the only layer that swaps. Each model runs as a server of its own, a plain `llama-server` or
+  `basalt serve` with its own flags, so the `capacity` router counts each model's VRAM, and an
+  idle `ttl` stops the process, freeing everything including the CUDA context.
 - **Clients see one endpoint.** OpenWebUI and OpenCode point at llama-swap on the host's
   `127.0.0.1:8080`, with the key ai-ctl creates
   ([security.md §6](../security.md#6-clients-that-hold-the-key)): `/v1/models` lists the
@@ -45,9 +47,9 @@ What follows from it:
   ([stack.md §7](../stack.md#7-client-configuration)).
 - **A resident process exists**, holding no VRAM: llama-swap, between `ai-ctl up` and
   `ai-ctl down`.
-- **Most switches are swaps.** The chat model needs 21422 MiB, the image and video models 12093
-  to 23937 MiB ([below](#the-backends)): the 27B and most image and video models run alone, and the
-  speech models share the GPU with one another. A sentence read
+- **Most switches are swaps.** The chat models need 21422 to 23427 MiB, the image and video models
+  12093 to 23937 MiB ([below](#the-backends)): each chat model and most image and video models run
+  alone, and the speech models share the GPU with one another. A sentence read
   aloud or an image asked from a chat evicts the chat model, which loads again for the next message
   ([openwebui.md](../openwebui.md)). The agents' client batches work by domain.
 
@@ -55,12 +57,13 @@ What follows from it:
 
 ## The Backends
 
-The shipped inventory, [`deploy/inventory.toml`](../../deploy/inventory.toml), serves four
-backends, each with several models; each model's `vram_mib` is its peak measured on this machine:
+The shipped inventory, [`deploy/inventory.toml`](../../deploy/inventory.toml), serves five
+backends, each with one model or more; each model's `vram_mib` is its peak measured on this machine:
 
 | Domain | Backend | What it is | GPU notes |
 |---|---|---|---|
-| LLM | llama.cpp (`llama-server`), [stack.md](../stack.md) | GGUF inference, OpenAI and Anthropic APIs | 21422 MiB for the 27B, measured on 2026-11-14 at v1.0.0 built with CUDA 13.5: it runs alone |
+| LLM | Basalt (`basalt serve`), [stack.md §4.5](../stack.md#45-basalt) | Its own NVFP4 packs, a CUDA engine under a Python server; OpenAI and Anthropic APIs; `qwen3.8-27b-basalt` and `qwen4-35b-a3b-basalt` | 22539 and 23427 MiB, measured on 2026-12-17 at v0.8.0, their contexts filled: each runs alone |
+| LLM | llama.cpp (`llama-server`), [stack.md](../stack.md) | GGUF inference, OpenAI and Anthropic APIs; `qwen3.8-27b-llama`, the 27B should Basalt fail | 21422 MiB for the 27B, measured on 2026-11-14 at v1.0.0 built with CUDA 13.5: it runs alone |
 | Speech-to-text | whisper.cpp (`whisper-server`), [audio/whisper-cpp.md](../audio/whisper-cpp.md) | ggml; `/v1/audio/transcriptions` | 2213 and 3895 MiB for large-v3-turbo and large-v3 |
 | Speech, all tasks | audio.cpp (`audiocpp_server`), [audio/audio-cpp.md](../audio/audio-cpp.md) | ggml; TTS, voice cloning, ASR (110+ model families); `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/tasks/run` | 5550 MiB for Qwen3-ASR, 5530 to 12610 MiB for the five TTS models, measured on 2026-11-16 at v0.9.5 built with CUDA 13.5, the cloning ones with the voice library's longest reference, 38.56 s |
 | Image and video | stable-diffusion.cpp (`sd-server`), [image/stable-diffusion-cpp.md](../image/stable-diffusion-cpp.md) | ggml; `/v1/images/generations`, `/v1/images/edits`, and its own jobs for videos | 12093 to 23937 MiB for the 16 image and three video models, measured in 2026-12 at `master-1203-da1c031`, each the highest peak its requests reached, their weights in RAM (2 to 33 GiB): each runs alone but Anima Turbo, HiDream-O1-Image Dev and Z-Image Turbo, which leave room for a speech model |
@@ -76,9 +79,9 @@ comparison drops only a model that fails. Set aside: one model per use, chosen o
 
 ### To Come
 
-- **Python backends**: Voxtral through vLLM-Omni and Fish Speech, each a command run from its own
-  virtual environment, a kind of source ai-ctl does not have yet. audio.cpp serves Voxtral 4B TTS
-  and Fish S2 Pro meanwhile.
+- **Python backends**: Voxtral through vLLM-Omni and Fish Speech, each a server run from a Python
+  environment of its own, as Basalt's build holds one ([stack.md §4.5](../stack.md#45-basalt));
+  ai-ctl has no recipe for them yet. audio.cpp serves Voxtral 4B TTS and Fish S2 Pro meanwhile.
 - **stable-diffusion.cpp's own web UI**, served by `sd-server` through the gateway with the key,
   for the editing OpenWebUI lacks: a mask, the seed, the steps, the strength.
 - **The agents' client**, in its own repository: a command-line tool with a skill that says when
@@ -249,10 +252,11 @@ The models' ports, read in v263's source (`internal/config/macros.go`) and probe
   moves that one to another port, which another server may just have left.
 - **A port another server left in TIME-WAIT binds.** A backend that llama-swap stops closes its
   connections first, which leaves TIME-WAIT sockets on its port for 60 s. Every server ai-ctl
-  runs binds with `SO_REUSEADDR`: `llama-server` and `audiocpp_server` by their own code
-  (audio.cpp's `app/server/http.cpp` at `v0.9.3`), `whisper-server` and `sd-server` by ai-ctl's
+  runs binds with `SO_REUSEADDR`: `llama-server`, `audiocpp_server` and Basalt by their own code
+  (audio.cpp's `app/server/http.cpp` at `v0.9.3`, Basalt's `serve/handler.py` at v0.8.0),
+  `whisper-server` and `sd-server` by ai-ctl's
   `reuse-address.patch`
-  ([security.md §7](../security.md#build-sources)). Each started on
+  ([security.md §7](../security.md#build-sources)). Each but Basalt, not probed, started on
   such a port, whatever server left it. Behind ai-ctl, an inventory of three models, then the
   same with `flux-3-image-klein`, whose id sorts first: after `down` and `up`, `sd-server`,
   `audiocpp_server` and `llama-server` each got the port of a server of another kind, 2 to 6
