@@ -1244,8 +1244,8 @@
       "id": "M136",
       "kind": "an overlay read in the wrong order",
       "file": "src/domain/inventory.rs",
-      "text": "        match self.flags(BackendKind::Basalt, model).get(\"vision\") {",
-      "replacement": "        match self\n            .defaults(BackendKind::Basalt)\n            .and_then(|d| d.get(\"vision\"))\n            .or_else(|| model.flags.get(\"vision\"))\n        {",
+      "text": "        self.flags(BackendKind::Basalt, model)\n            .get(\"vision\")\n            .and_then(basalt_vision)",
+      "replacement": "        self.defaults(BackendKind::Basalt)\n            .and_then(|d| d.get(\"vision\"))\n            .or_else(|| model.flags.get(\"vision\"))\n            .and_then(basalt_vision)",
       "test": "domain::inventory::tests::a_basalt_models_vision_off_overrides_the_kinds_default",
       "review": "2026-12-19-basalt-adoption-phase-2",
       "finding": 10
@@ -1259,6 +1259,66 @@
       "test": "infrastructure::gateway_api::tests::a_server_whose_health_names_no_loaded_model_tells_nothing",
       "review": "2026-12-19-basalt-adoption-phase-2",
       "finding": 11
+    },
+    {
+      "id": "M138",
+      "kind": "a match arm removed",
+      "file": "src/domain/inventory.rs",
+      "text": "            \"off\" => Some(false),\n",
+      "replacement": "",
+      "test": "domain::inventory::tests::a_basalt_models_vision_is_read_as_basalt_reads_it",
+      "review": "2026-12-19-basalt-adoption-phase-2",
+      "finding": 2
+    },
+    {
+      "id": "M139",
+      "kind": "a match arm removed",
+      "file": "src/domain/inventory.rs",
+      "text": "        FlagValue::Bool(false) => Some(false),\n",
+      "replacement": "",
+      "test": "domain::inventory::tests::a_basalt_model_calls_tools_and_reads_images_unless_its_vision_is_off",
+      "review": "2026-12-19-basalt-adoption-phase-2",
+      "finding": 2
+    },
+    {
+      "id": "M140",
+      "kind": "a normalisation removed",
+      "file": "src/domain/inventory.rs",
+      "text": "mode.trim().to_lowercase()",
+      "replacement": "mode.to_lowercase()",
+      "test": "domain::inventory::tests::a_basalt_models_vision_is_read_as_basalt_reads_it",
+      "review": "2026-12-19-basalt-adoption-phase-2",
+      "finding": 2
+    },
+    {
+      "id": "M141",
+      "kind": "a normalisation removed",
+      "file": "src/domain/inventory.rs",
+      "text": "mode.trim().to_lowercase().as_str()",
+      "replacement": "mode.trim()",
+      "test": "domain::inventory::tests::a_basalt_models_vision_is_read_as_basalt_reads_it",
+      "review": "2026-12-19-basalt-adoption-phase-2",
+      "finding": 2
+    },
+    {
+      "id": "M142",
+      "kind": "an if guard forced false",
+      "file": "src/domain/inventory.rs",
+      "text": "        if kind == BackendKind::Basalt && flag == \"vision\" && basalt_vision(value).is_none() {",
+      "replacement": "        if false {",
+      "test": "domain::inventory::tests::a_basalt_models_vision_is_read_as_basalt_reads_it",
+      "review": "2026-12-19-basalt-adoption-phase-2",
+      "finding": 2
+    },
+    {
+      "id": "M143",
+      "kind": "a default flipped",
+      "file": "src/domain/inventory.rs",
+      "text": "            .and_then(basalt_vision)\n            .unwrap_or(false)",
+      "replacement": "            .and_then(basalt_vision)\n            .unwrap_or(true)",
+      "test": "domain::inventory::tests::a_basalt_model_calls_tools_and_reads_images_unless_its_vision_is_off",
+      "review": "2026-12-19-basalt-adoption-phase-2",
+      "finding": 2
     }
   ]
 }

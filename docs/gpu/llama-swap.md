@@ -108,7 +108,7 @@ of `capabilities-status-and-updates`).
 | `audiocpp_server`, another task or none | nothing declared | | | |
 | `sd-server` | text, image; text alone with `image_input = false` | image; video with `output = "video"` | — | — |
 | `basalt`, `vision` absent, `false` or `"off"` | text | text | true | `ctx_size` |
-| `basalt`, `vision` a mode or a GPU | text, image | text | true | `ctx_size` |
+| `basalt`, `vision = "dynamic"` | text, image | text | true | `ctx_size` |
 
 - **What a client reads.** llama-swap renders them as `architecture.input_modalities` and
   `output_modalities`, a `capabilities` map derived from them — `vision` for an image in,

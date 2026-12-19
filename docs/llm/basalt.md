@@ -79,7 +79,10 @@ By `[defaults.basalt]` unless a model says otherwise:
   the 27B, which peaked at 22583 MiB (probes of 2026-12-17, roadmap `basalt-adoption`).
 - **`vision = "dynamic"`**: Basalt's vision is `off` by default, which reads no image (Basalt's
   configuration reference at v0.8.0); the model's declared capabilities follow the setting
-  ([gpu/llama-swap.md](../gpu/llama-swap.md#what-each-model-can-do)).
+  ([gpu/llama-swap.md](../gpu/llama-swap.md#what-each-model-can-do)). The inventory takes
+  `dynamic`, `off` or `false` alone, read as Basalt reads them, trimmed and in lower case: a bare
+  `--vision`, which Basalt refuses at its start, and its modes `cpu` and a GPU number, which need a
+  `basalt-vision` program the recipe does not build, are refused.
 - **`fit-max-tokens = true`**: a request whose `max_tokens` runs past the context gets an answer
   cut to the room left, not a 400; clients send a large `max_tokens` by habit.
 - **`reasoning-effort = "medium"`** on the 27B, as on llama.cpp. Qwen4-35B-A3B's levels are

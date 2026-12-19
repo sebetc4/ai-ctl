@@ -462,6 +462,11 @@ pub enum InventoryError {
         kind: BackendKind,
         flag: String,
     },
+    #[error(
+        "{scope}: flag `vision` is {value}; basalt reads images with `dynamic` and none with \
+         `off` or `false`, and the build ai-ctl makes runs no other mode"
+    )]
+    BasaltVision { scope: String, value: String },
 }
 
 /// Every rule an inventory breaks.
@@ -595,14 +600,13 @@ impl Inventory {
     }
 
     /// Whether Basalt reads a request's images for `model`: its `vision`,
-    /// the model's or the kind's, names a mode or a GPU, other than `off`.
-    /// Basalt reads none without it.
+    /// the model's or the kind's, is `dynamic`, as [`basalt_vision`] reads
+    /// it. Basalt reads none without it.
     fn basalt_reads_images(&self, model: &Model) -> bool {
-        match self.flags(BackendKind::Basalt, model).get("vision") {
-            None | Some(FlagValue::Bool(false)) => false,
-            Some(FlagValue::Text(mode)) => mode != "off",
-            Some(_) => true,
-        }
+        self.flags(BackendKind::Basalt, model)
+            .get("vision")
+            .and_then(basalt_vision)
+            .unwrap_or(false)
     }
 
     /// The tokens one request to llama-server may hold, of its context of
@@ -924,6 +928,34 @@ fn check_flags(
             });
         }
         check_finite(scope, flag, value, errors);
+        if kind == BackendKind::Basalt && flag == "vision" && basalt_vision(value).is_none() {
+            errors.push(InventoryError::BasaltVision {
+                scope: scope.to_owned(),
+                value: match value {
+                    FlagValue::Text(text) => format!("{text:?}"),
+                    FlagValue::Bool(b) => b.to_string(),
+                    FlagValue::Int(n) => n.to_string(),
+                    FlagValue::Float(n) => n.to_string(),
+                },
+            });
+        }
+    }
+}
+
+/// Whether a Basalt `vision` reads images, read as Basalt v0.8.0's
+/// `vision_mode` reads it, trimmed and lowercased; `None` for a value no
+/// build ai-ctl makes can run: a bare `--vision`, which Basalt refuses at
+/// its start, and the sidecar modes, `cpu` and a GPU number, which need a
+/// `basalt-vision` the recipe does not build.
+fn basalt_vision(value: &FlagValue) -> Option<bool> {
+    match value {
+        FlagValue::Bool(false) => Some(false),
+        FlagValue::Text(mode) => match mode.trim().to_lowercase().as_str() {
+            "off" => Some(false),
+            "dynamic" => Some(true),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
@@ -2267,7 +2299,7 @@ mod tests {
 
     #[test]
     fn a_basalt_model_calls_tools_and_reads_images_unless_its_vision_is_off() {
-        use FlagValue::{Bool, Int, Text};
+        use FlagValue::{Bool, Text};
         let text = Capabilities {
             input: &[Modality::Text],
             output: &[Modality::Text],
@@ -2286,8 +2318,7 @@ mod tests {
         );
         // The model's own `vision` over the kind's, or none.
         for (vision, expected) in [
-            (Some(Text("cpu".into())), &images),
-            (Some(Int(0)), &images),
+            (Some(Text("dynamic".into())), &images),
             (Some(Text("off".into())), &text),
             (Some(Bool(false)), &text),
             (None, &text),
@@ -2322,6 +2353,57 @@ mod tests {
             capabilities_of(&inventory, "qwen4-35b-a3b-basalt").map(|c| c.input),
             Some(&[Modality::Text][..])
         );
+    }
+
+    #[test]
+    fn a_basalt_models_vision_is_read_as_basalt_reads_it() {
+        use FlagValue::{Bool, Float, Int, Text};
+        let with_vision = |vision: FlagValue| {
+            let mut parts = on_basalt();
+            parts.models[1].flags.insert("vision".into(), vision);
+            parts
+        };
+        let input = |inventory: &Inventory| {
+            capabilities_of(inventory, "qwen4-35b-a3b-basalt").map(|c| c.input.to_vec())
+        };
+        // Basalt trims and lowercases the mode.
+        for (vision, expected) in [
+            (" off", vec![Modality::Text]),
+            ("OFF", vec![Modality::Text]),
+            ("Dynamic ", vec![Modality::Text, Modality::Image]),
+        ] {
+            let inventory = Inventory::new(with_vision(Text(vision.into()))).unwrap();
+            assert_eq!(input(&inventory), Some(expected), "{vision:?}");
+        }
+        // A bare `--vision`, which Basalt refuses at its start; the sidecar
+        // modes, whose `basalt-vision` no build ai-ctl makes holds; and any
+        // other value, in a model's flags or in the kind's defaults.
+        for vision in [
+            Bool(true),
+            Text("cpu".into()),
+            Text("0".into()),
+            Int(0),
+            Float(1.0),
+            Text("auto".into()),
+            Text(String::new()),
+        ] {
+            let errors = Inventory::new(with_vision(vision.clone())).unwrap_err().0;
+            assert!(
+                matches!(&errors[..], [InventoryError::BasaltVision { scope, .. }] if scope.contains("qwen4-35b-a3b-basalt")),
+                "{vision:?}: {errors:?}"
+            );
+            let mut parts = on_basalt();
+            parts
+                .defaults
+                .get_mut(&BackendKind::Basalt)
+                .unwrap()
+                .insert("vision".into(), vision.clone());
+            let errors = Inventory::new(parts).unwrap_err().0;
+            assert!(
+                matches!(&errors[..], [InventoryError::BasaltVision { scope, .. }] if scope == "defaults.basalt"),
+                "{vision:?}: {errors:?}"
+            );
+        }
     }
 
     #[test]
