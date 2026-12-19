@@ -1219,6 +1219,26 @@
       "test": "infrastructure::cmake::tests::every_compiler_runs_through_ccache_where_it_is_installed",
       "review": "2026-12-17-basalt-adoption-phase-1",
       "finding": 21
+    },
+    {
+      "id": "M134",
+      "kind": "an if guard forced true",
+      "file": "src/infrastructure/command.rs",
+      "text": "        if value.is_empty() {\n            command.env_remove(name);",
+      "replacement": "        if true {\n            command.env_remove(name);",
+      "test": "infrastructure::command::tests::a_programs_python_leaves_the_users_own_packages_out",
+      "review": "2026-12-19-basalt-adoption-phase-2",
+      "finding": 1
+    },
+    {
+      "id": "M135",
+      "kind": "an if guard forced false",
+      "file": "src/infrastructure/command.rs",
+      "text": "        if value.is_empty() {\n            command.env_remove(name);",
+      "replacement": "        if false {\n            command.env_remove(name);",
+      "test": "infrastructure::command::tests::a_programs_python_leaves_the_users_own_packages_out",
+      "review": "2026-12-19-basalt-adoption-phase-2",
+      "finding": 1
     }
   ]
 }

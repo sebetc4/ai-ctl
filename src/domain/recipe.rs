@@ -99,6 +99,16 @@ pub struct Runtime {
 pub const PYTHON_HOME: &str = "python";
 /// The interpreter of a build's own Python, in the build's directory.
 pub const PYTHON: &str = "python/bin/python3";
+/// The environment a build's own Python runs in, wherever ai-ctl or the
+/// gateway starts it: none of the packages the user installed for a Python
+/// of their own, which it would import ahead of those the build pins. An
+/// empty value takes the variable out: Python ignores an empty one, and the
+/// gateway's configuration can only overwrite what llama-swap passes on.
+pub const PYTHON_ISOLATION: &[(&str, &str)] = &[
+    ("PYTHONNOUSERSITE", "1"),
+    ("PYTHONPATH", ""),
+    ("PYTHONHOME", ""),
+];
 
 /// A change ai-ctl makes to a project's sources, such as the check of the
 /// key a server lacks.

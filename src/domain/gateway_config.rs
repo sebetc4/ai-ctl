@@ -18,7 +18,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use super::inventory::{BackendKind, Capabilities, FlagValue, Flags, Inventory, Modality, Model};
-use super::recipe::PYTHON;
+use super::recipe::{PYTHON, PYTHON_ISOLATION};
 use super::text::{is_control_or_separator, joined};
 
 /// The macro llama-swap replaces with the port it assigns to a model.
@@ -53,12 +53,6 @@ pub const API_KEY_VARIABLE: &str = "AI_CTL_API_KEY";
 /// The variable llama-server reads its API key from, as `--api-key`, and
 /// ai-ctl's patches make whisper-server and audiocpp_server read.
 const KEY_VARIABLE: &str = "LLAMA_API_KEY";
-/// Basalt's environment, as its build's smoke test runs it: the build's
-/// Python imports none of the packages the user installed for a Python of
-/// their own, which it would import ahead of those the build pins. Python
-/// ignores an empty variable, so the two empty ones take out those
-/// llama-swap would pass on from its own environment.
-const BASALT_ENV: &[&str] = &["PYTHONNOUSERSITE=1", "PYTHONPATH=", "PYTHONHOME="];
 
 /// What llama-swap writes to its standard output, which `up` sends to the
 /// gateway's log.
@@ -359,7 +353,11 @@ fn entry(
         // others from their environment.
         env: match kind {
             BackendKind::SdServer => Vec::new(),
-            BackendKind::Basalt => BASALT_ENV.iter().map(|&var| var.to_owned()).collect(),
+            // Basalt runs on its build's own Python, as its smoke test does.
+            BackendKind::Basalt => PYTHON_ISOLATION
+                .iter()
+                .map(|(name, value)| format!("{name}={value}"))
+                .collect(),
             _ => vec![format!("{KEY_VARIABLE}={}", key_macro())],
         },
         file,

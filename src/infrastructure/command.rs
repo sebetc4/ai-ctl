@@ -13,6 +13,7 @@ use anyhow::{Result, anyhow};
 
 use crate::application::ports::{ProgramOutput, Programs};
 use crate::domain::machine::Tool;
+use crate::domain::recipe::PYTHON_ISOLATION;
 
 /// A probe command that has not exited after this long is killed.
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -209,16 +210,18 @@ impl Programs for SystemPrograms {
     }
 }
 
-/// `program` on `args`, without the packages the user installed for a Python
-/// of their own, which a build's own Python would import ahead of those
-/// pinned in the build.
+/// `program` on `args`, in the environment a build's own Python runs in:
+/// a variable [`PYTHON_ISOLATION`] leaves empty is taken out.
 fn program_command(program: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(program);
-    command
-        .args(args)
-        .env("PYTHONNOUSERSITE", "1")
-        .env_remove("PYTHONPATH")
-        .env_remove("PYTHONHOME");
+    command.args(args);
+    for (name, value) in PYTHON_ISOLATION {
+        if value.is_empty() {
+            command.env_remove(name);
+        } else {
+            command.env(name, value);
+        }
+    }
     command
 }
 

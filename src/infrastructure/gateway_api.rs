@@ -210,11 +210,17 @@ mod tests {
             assert!(!request.contains("Authorization"), "{request}");
         }
         // The server stopped since the gateway listed it.
-        let addr = TcpListener::bind("127.0.0.1:0")
+        assert_eq!(api.model_loaded(stopped_server()).unwrap(), None);
+    }
+
+    /// An address nothing listens on: a child another test forks while the
+    /// port is bound would keep it listening until it runs its program.
+    fn stopped_server() -> SocketAddr {
+        let _releasing = crate::infrastructure::command::exclusive();
+        TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
-            .unwrap();
-        assert_eq!(api.model_loaded(addr).unwrap(), None);
+            .unwrap()
     }
 
     #[test]
@@ -302,13 +308,7 @@ mod tests {
 
     #[test]
     fn nothing_listening_is_unhealthy() {
-        // A child forked while the port is bound would keep it listening.
-        let _releasing = crate::infrastructure::command::exclusive();
-        let addr = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap();
-        assert!(!api().healthy(addr, CHECK).unwrap());
+        assert!(!api().healthy(stopped_server(), CHECK).unwrap());
     }
 
     #[test]

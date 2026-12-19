@@ -199,6 +199,16 @@
       "review": "2026-12-17-basalt-adoption-phase-1",
       "finding": 16,
       "reason": "kept: one line of code in two places that differ around it, where a shared function would hold nothing more"
+    },
+    {
+      "fingerprint": "architecture | src/application/ports.rs + src/infrastructure/gateway_api.rs | GatewayApi + GatewayApi::model_loaded + LlamaSwapApi::model_loaded + ModelServer",
+      "axis": "architecture",
+      "effect": "maintenance",
+      "title": "llama-swap's port and adapter now talk to Basalt's own server",
+      "state": "open",
+      "review": "2026-12-19-basalt-adoption-phase-2",
+      "finding": 5,
+      "reason": "a move across the ports, an adapter of its own and the wiring of status and doctor, out of proportion with a maintenance effect; taken up when another reading of a model's own server joins model_loaded"
     }
   ]
 }
