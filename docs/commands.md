@@ -347,7 +347,7 @@ The JSON document, with the gateway running:
 | `gateway.listen` | The address the gateway listens on |
 | `gateway.url` | That address as a URL |
 | `gateway.models` | Each model it runs, its `id` and its `state` as llama-swap gives it, such as `starting`, `ready` or `stopping`; `[]` when none is loaded, `null` when the gateway's API did not answer |
-| `gateway.models[].loaded` | Whether a `ready` model's server says it holds its model: `false` for Basalt once it refused to load it, its requests then answered 503 with the reason; `null` when the server tells nothing of it, as every other kind's, or for a model not `ready` |
+| `gateway.models[].loaded` | Whether a `ready` model's server says it holds its model: `false` for Basalt once it refused to load it, its requests then answered 503 with the reason; `null` when the server tells nothing of it, as every other kind's, or for a model not `ready`; `null` too when its server could not be read within 1 s, with a warning on stderr |
 | `gateway.configuration` | Its `state`: `current`; `outdated` when the inventory, a build or llama-swap changed since the gateway started; `unknown` when that cannot be worked out, with why in `reason`, `null` otherwise |
 | `gateway.gpu_mib` | The GPU memory the gateway's processes hold, `0` when they hold none; `null` when the GPU or the driver does not tell |
 | `gpu` | `used_mib` and `usable_mib`; `null` when the GPU cannot be read |

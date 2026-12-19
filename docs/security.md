@@ -83,9 +83,13 @@ the user, which can read everything ai-ctl reads.
   monitor's page `/api-monitor`, `/docs`, `/redoc` and `/openapi.json` answer 200, static files that
   hold no data; `/health` and `/api/health` answer 200 with the model's name, its context and
   whether it reads images; `/api/extra/version` answers 200 with the version of the KoboldCpp
-  API it speaks. Every other route answers 401, or 404 when it has no handler: the APIs of
-  OpenAI, Anthropic and KoboldCpp, `/status`, `/metrics`, `/props`, `/slots`, its logs, its
-  monitor's data, and the loading, unloading and sleep of its model.
+  API it speaks. Its web page's script, styles and icons under `/web/` and its fonts under
+  `/fonts/` are served without the key too, static files, and an `OPTIONS` on a route it serves
+  answers 204, a preflight that grants nothing without the key, its CORS headers given on `/v1/*`
+  to a listed origin alone (`serve/handler.py` at v0.8.0, read, not probed). Every other route
+  answers 401, or 404 when it has no handler: the APIs of OpenAI, Anthropic and KoboldCpp,
+  `/status`, `/metrics`, `/props`, `/slots`, its logs, its monitor's data, and the loading,
+  unloading and sleep of its model.
 
 Loopback keeps the network out, not the machine's other users: every local process reaches it.
 
