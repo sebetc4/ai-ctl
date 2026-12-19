@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use ai_ctl::domain::gateway_config::{self, Runtime, ServerFiles};
 use ai_ctl::domain::inventory::{BackendSource, Inventory};
+use ai_ctl::domain::recipe::recipe;
 use ai_ctl::infrastructure::inventory_file::{SHIPPED, parse, render};
 
 /// The models directory of this machine.
@@ -42,13 +43,15 @@ fn runtimes(inventory: &Inventory) -> BTreeMap<String, Runtime> {
                         "whisper.cpp" => "v1.9.5",
                         "stable-diffusion.cpp" => "master-1024-77b72a2",
                         "audio.cpp" => "v0.9.3",
+                        "basalt" => "v0.8.0",
                         other => panic!("no build of {other}"),
                     };
+                    let recipe = recipe(project).expect("a shipped project");
                     Runtime::Native(
                         PathBuf::from(BUILDS)
                             .join(project)
                             .join(tag)
-                            .join(backend.kind.to_string()),
+                            .join(recipe.installed_path()),
                     )
                 }
                 BackendSource::Image(image) => Runtime::Image(image.clone()),
@@ -117,9 +120,12 @@ fn the_shipped_inventory_gives_the_snapshot() {
 
 #[test]
 fn the_shipped_inventory_with_a_model_on_an_image_gives_the_snapshot() {
-    let native = "id = \"qwen3.8-27b\"\nbackend = \"llama-native\"\n";
+    let native = "id = \"qwen3.8-27b-llama\"\nbackend = \"llama-native\"\n";
     assert_eq!(SHIPPED.matches(native).count(), 1, "the 27B's backend line");
-    let text = SHIPPED.replace(native, "id = \"qwen3.8-27b\"\nbackend = \"llama-cuda13\"\n");
+    let text = SHIPPED.replace(
+        native,
+        "id = \"qwen3.8-27b-llama\"\nbackend = \"llama-cuda13\"\n",
+    );
     assert_snapshot("gateway-shipped-image.yaml", &yaml(&inventory(&text)));
 }
 

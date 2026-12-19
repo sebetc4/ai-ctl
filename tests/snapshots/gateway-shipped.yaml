@@ -11,14 +11,82 @@ logToStdout: "proxy,upstream"
 apiKeys: ["${env.AI_CTL_API_KEY}"]
 
 models:
-  "qwen3.8-27b":
+  "qwen3.8-27b-basalt":
+    cmd: |
+      /home/user/.local/share/ai-ctl/builds/basalt/v0.8.0/bin/basalt
+      serve
+      --python python/bin/python3
+      --host 127.0.0.1
+      --port ${PORT}
+      --alias qwen3.8-27b-basalt
+      --api-key-file /home/user/.local/state/ai-ctl/api-key
+      --model /ai/models/llm/qwen3.8-27b/basalt/Qwen3.8-27B-QUASAR-NVFP4.basalt
+      --max-context 163840
+      --health-loading 503
+      --image-remote-only
+      --fit-max-tokens
+      --kv nvfp4
+      --max-running 1
+      --reasoning-effort medium
+      --vision dynamic
+    proxy: "http://127.0.0.1:${PORT}"
+    checkEndpoint: "/health"
+    env:
+      - "PYTHONNOUSERSITE=1"
+      - "PYTHONPATH="
+      - "PYTHONHOME="
+    ttl: 1800
+    capabilities:
+      in: ["text", "image"]
+      out: ["text"]
+      tools: true
+      context: 163840
+    capacities:
+      vram: 22539
+    evict_cost: 22539
+  "qwen4-35b-a3b-basalt":
+    cmd: |
+      /home/user/.local/share/ai-ctl/builds/basalt/v0.8.0/bin/basalt
+      serve
+      --python python/bin/python3
+      --host 127.0.0.1
+      --port ${PORT}
+      --alias qwen4-35b-a3b-basalt
+      --api-key-file /home/user/.local/state/ai-ctl/api-key
+      --model /ai/models/llm/qwen4-35b-a3b/basalt/Qwen4-35B-A3B-NVFP4.basalt
+      --max-context 524288
+      --health-loading 503
+      --image-remote-only
+      --fit-max-tokens
+      --kv nvfp4
+      --max-running 1
+      --mmap-experts
+      --vision dynamic
+    proxy: "http://127.0.0.1:${PORT}"
+    checkEndpoint: "/health"
+    env:
+      - "PYTHONNOUSERSITE=1"
+      - "PYTHONPATH="
+      - "PYTHONHOME="
+    ttl: 1800
+    capabilities:
+      in: ["text", "image"]
+      out: ["text"]
+      tools: true
+      context: 524288
+    # Its budget of 23427 MiB exceeds the pool's 23051: it takes all of it,
+    # and runs alone.
+    capacities:
+      vram: 23051
+    evict_cost: 23427
+  "qwen3.8-27b-llama":
     cmd: |
       /home/user/.local/share/ai-ctl/builds/llama.cpp/b11538/llama-server
       --host 127.0.0.1
       --port ${PORT}
-      --alias qwen3.8-27b
+      --alias qwen3.8-27b-llama
       --metrics
-      --model /ai/models/llm/qwen3.8-27b/Qwen3.8-27B-UD-Q4_K_M.gguf
+      --model /ai/models/llm/qwen3.8-27b/ud3.1/Qwen3.8-27B-UD-Q4_K_M.gguf
       --mmproj /ai/models/llm/qwen3.8-27b/mmproj-F16.gguf
       --model-draft /ai/models/llm/qwen3.8-27b/MTP/mtp-Qwen3.8-27B-Q4_0.gguf
       --ctx-size 98304
@@ -791,4 +859,4 @@ upstream:
 hooks:
   on_startup:
     preload:
-      - "qwen3.8-27b"
+      - "qwen3.8-27b-basalt"

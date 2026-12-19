@@ -99,8 +99,8 @@ chat's model, a second turn taking 7130 of its 7269 tokens from the cache.
 
 **Administrator → Models** (Modèles) lists every model the gateway serves, the speech and image
 models included, and the chat's model selector offers them all, though none of them can chat.
-Turn off every model but the chat model, `qwen3.8-27b`: the selector then
-offers it alone. Speech and images name their model in their own settings (§5 to §7), which
+Turn off every model but the chat models, `qwen3.8-27b-basalt`, `qwen4-35b-a3b-basalt` and
+`qwen3.8-27b-llama`: the selector then offers them alone. Speech and images name their model in their own settings (§5 to §7), which
 do not read this list. A model added to the inventory appears turned on.
 
 **Administrator → Interface** (Interface utilisateur), **Tasks** (Tâches):

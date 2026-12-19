@@ -213,7 +213,7 @@ ai-ctl status               # the gateway, its models and the GPU memory; exits 
 ai-ctl status --json        # the same as one JSON document, for scripts and clients
 ai-ctl logs                 # the gateway's log, every model's output included
 ai-ctl logs -f              # follow it until the gateway stops
-ai-ctl logs qwen3.8-27b     # one model's output, then live, until Ctrl-C or the gateway stops
+ai-ctl logs qwen3.8-27b-basalt  # one model's output, then live, until Ctrl-C or the gateway stops
 ai-ctl down                 # unload the models and stop llama-swap; returns once their VRAM is free
 ```
 
@@ -274,10 +274,10 @@ voices, sizes and times are in [docs/audio/](docs/audio/) and [docs/image/](docs
 ### Benchmark a model
 
 ```bash
-ai-ctl bench run qwen3.8-27b                          # every scenario, each measure made 5 times
-ai-ctl bench run qwen3.8-27b --repeat 10 --scenario session
+ai-ctl bench run qwen3.8-27b-llama                    # every scenario, each measure made 5 times
+ai-ctl bench run qwen3.8-27b-llama --repeat 10 --scenario session
 ai-ctl bench list                                     # the saved runs, oldest first
-ai-ctl bench compare 20261011T154305Z-qwen3.8-27b 20261011T171210Z-qwen3.8-27b
+ai-ctl bench compare 20261011T154305Z-qwen3.8-27b-llama 20261011T171210Z-qwen3.8-27b-llama
 ```
 
 `bench run` measures a llama-server model the running gateway serves, through the gateway, with
@@ -358,7 +358,7 @@ kind = "llama-server"
 source = { image = "ghcr.io/ggml-org/llama.cpp:server-cuda13-b11541@sha256:42e80867b03cc22e8cf744c07e0b3194f078838ab6c476095ecdc1621271ec95" }
 
 [[models]]
-id = "qwen3.8-27b"                 # the `model` clients request
+id = "qwen3.8-27b-llama"           # the `model` clients request
 backend = "llama-native"
 repo = "unsloth/Qwen3.8-27B-GGUF"  # for the `hf download` remedy
 dir = "llm/qwen3.8-27b"            # relative to models_dir
@@ -368,7 +368,7 @@ ttl = 1800                         # seconds idle before the gateway stops it
 preload = true
 
 [models.files]                     # llama-server flag -> file in `dir`
-model = "Qwen3.8-27B-UD-Q4_K_M.gguf"
+model = "ud3.1/Qwen3.8-27B-UD-Q4_K_M.gguf"
 mmproj = "mmproj-F16.gguf"
 
 [models.flags]                     # added to the defaults, overriding them

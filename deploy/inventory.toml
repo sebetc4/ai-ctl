@@ -6,9 +6,9 @@
 #  <dir>` installs this file into ~/.config/ai-ctl/inventory.toml with
 #  models_dir filled in; ai-ctl generates the gateway configuration from
 #  the installed copy. Each model runs as its own server behind
-#  llama-swap (docs/gpu/llama-swap.md): llama-server for the LLMs,
-#  whisper-server, audiocpp_server and sd-server for speech, images and
-#  videos.
+#  llama-swap (docs/gpu/llama-swap.md): Basalt and llama-server for the
+#  LLMs, whisper-server, audiocpp_server and sd-server for speech, images
+#  and videos.
 #  Flags are the server's long options without the leading dashes:
 #  llama-server's spelled with `-`, `batch-size`, never `batch_size`;
 #  `true` passes a flag alone.
@@ -79,9 +79,27 @@ min-p = 0.0
 presence-penalty = 0.0
 repeat-penalty = 1.0
 
+# ---------------------------------------------------------------------
+#  Flags every Basalt model gets. A model's own flags override these.
+#  ai-ctl gives each its pack, its context, the key's file, a 503 from
+#  /health while it loads, and no local file a request may name.
+# ---------------------------------------------------------------------
+[defaults.basalt]
+# 4-bit KV, about half of int8's memory: what lets the contexts below fit
+# the card (the user's decision, 2026-12-17).
+kv = "nvfp4"
+# One request at a time: the active one gets the whole context.
+max-running = 1
+# Images read inside the engine, which borrows VRAM while it reads one and
+# holds none otherwise.
+vision = "dynamic"
+# A request whose max_tokens runs past the context gets an answer cut to the
+# room left, not a 400: clients send large max_tokens by habit.
+fit-max-tokens = true
+
 
 # ---------------------------------------------------------------------
-#  Backends: where llama-server comes from.
+#  Backends: where the servers come from.
 # ---------------------------------------------------------------------
 
 # The current native build of llama.cpp, for sm_120a (default runtime).
@@ -123,30 +141,84 @@ id = "sd-native"
 kind = "sd-server"
 source = { build = "stable-diffusion.cpp" }
 
+# The current native build of Basalt, which runs on the Python it installs.
+[[backends]]
+id = "basalt-native"
+kind = "basalt"
+source = { build = "basalt" }
+
 
 # ---------------------------------------------------------------------
-#  Main model: quality + speed (sub-agents, OpenCode, chat)
-#  Dense 27B, hybrid attention (only 16 of 64 layers keep a KV cache)
-#  Estimated VRAM: weights 15.4 GiB + MTP ~2 GiB + KV q8_0 96K 3.2 GiB
-#                  + DeltaNet state ~0.15 GiB + buffers ~1.5 GiB = ~22.2 GiB
-#  Measured: 21422 MiB at its peak, the context full (`ai-ctl bench run`,
-#  llama.cpp v1.0.0, CUDA 13.5, 2026-11-14), its vram_mib.
+#  Chat models (sub-agents, OpenCode, chat), each model and engine under an
+#  id of its own: a client names the one it wants, and no engine stands in
+#  for another (docs/stack.md, Decisions of 2026-12-15 and 2026-12-17).
+#  Basalt's packs come from Basalt's author (docs/stack.md §5).
 # ---------------------------------------------------------------------
+
+# The 27B on Basalt: its QUASAR NVFP4 pack with its DFlash 2 drafter,
+# whole on the card. 154 tok/s at 8K where llama.cpp gives 79
+# (docs/bench-results.md). vram_mib read on 2026-12-17 at this context,
+# Basalt v0.8.0; Basalt's server holds 7.6 GiB of RAM of its own.
 [[models]]
-id = "qwen3.8-27b"
-backend = "llama-native"
-repo = "unsloth/Qwen3.8-27B-GGUF"
-dir = "llm/qwen3.8-27b"
-# 96K tokens for the active request
-ctx_size = 98304
-vram_mib = 21422
+id = "qwen3.8-27b-basalt"
+backend = "basalt-native"
+repo = "jesdga/Qwen3.8-27B-Basalt"
+dir = "llm/qwen3.8-27b/basalt"
+ctx_size = 163840
+vram_mib = 22539
 # The gateway stops it after 30 minutes idle; the next request restarts it.
 ttl = 1800
 # Loaded when the gateway starts.
 preload = true
 
 [models.files]
-model = "Qwen3.8-27B-UD-Q4_K_M.gguf"
+model = "Qwen3.8-27B-QUASAR-NVFP4.basalt"
+
+[models.flags]
+# Qwen3.8 thinks at "xhigh" by default: too long on a laptop. Override per
+# request with "reasoning_effort" ("low", "high"... or "none").
+reasoning-effort = "medium"
+
+# Qwen4-35B-A3B on Basalt: its NVFP4 pack, the experts read from the file
+# rather than copied into RAM, 320 tok/s at 8K. It has no fallback (the
+# user's decision, 2026-12-17). vram_mib read on 2026-12-17 at this context,
+# Basalt v0.8.0, above the pool: it runs alone. Its effort levels are
+# xhigh, high, low and off, "high" by default.
+[[models]]
+id = "qwen4-35b-a3b-basalt"
+backend = "basalt-native"
+repo = "jesdga/Qwen4-35B-A3B-Basalt"
+dir = "llm/qwen4-35b-a3b/basalt"
+ctx_size = 524288
+vram_mib = 23427
+ttl = 1800
+
+[models.files]
+model = "Qwen4-35B-A3B-NVFP4.basalt"
+
+[models.flags]
+# 10 GiB of RAM back for a third of the prefill at 8K (2026-12-17).
+mmap-experts = true
+
+# The 27B on llama.cpp, should Basalt fail: Unsloth's UD-Q4_K_M as
+# re-uploaded on 2026-11-11 (UD3.1).
+#  Dense 27B, hybrid attention (only 16 of 64 layers keep a KV cache)
+#  Estimated VRAM: weights 15.4 GiB + MTP ~2 GiB + KV q8_0 96K 3.2 GiB
+#                  + DeltaNet state ~0.15 GiB + buffers ~1.5 GiB = ~22.2 GiB
+#  Measured: 21422 MiB at its peak, the context full (`ai-ctl bench run`,
+#  llama.cpp v1.0.0, CUDA 13.5, 2026-11-14), on the earlier upload.
+[[models]]
+id = "qwen3.8-27b-llama"
+backend = "llama-native"
+repo = "unsloth/Qwen3.8-27B-GGUF"
+dir = "llm/qwen3.8-27b"
+# 96K tokens for the active request
+ctx_size = 98304
+vram_mib = 21422
+ttl = 1800
+
+[models.files]
+model = "ud3.1/Qwen3.8-27B-UD-Q4_K_M.gguf"
 mmproj = "mmproj-F16.gguf"
 # Speculative decoding with the model's MTP head (~1.4x announced on dense
 # models). Check on startup that draft-mtp is loaded; if anything goes
@@ -162,31 +234,7 @@ spec-draft-n-max = 2
 # AND lower ctx_size to 49152.
 cache-type-k = "q8_0"
 cache-type-v = "q8_0"
-# Qwen3.8 thinks at "xhigh" by default: too long on a laptop.
-# medium by default; override per request with "reasoning_effort"
-# ("low", "high"... or "none" to turn thinking off).
 reasoning-effort = "medium"
-
-# "Long context" variant: same weights, no MTP, ~160K tokens (estimated).
-# Uncomment to add it, then measure its peak with `ai-ctl bench run`: its
-# vram_mib is the estimate above. Switching reloads the model (~10-20 s).
-# [[models]]
-# id = "qwen3.8-27b-long"
-# backend = "llama-native"
-# repo = "unsloth/Qwen3.8-27B-GGUF"
-# dir = "llm/qwen3.8-27b"
-# ctx_size = 163840
-# vram_mib = 22733
-# ttl = 1800
-#
-# [models.files]
-# model = "Qwen3.8-27B-UD-Q4_K_M.gguf"
-# mmproj = "mmproj-F16.gguf"
-#
-# [models.flags]
-# cache-type-k = "q8_0"
-# cache-type-v = "q8_0"
-# reasoning-effort = "medium"
 
 
 # ---------------------------------------------------------------------

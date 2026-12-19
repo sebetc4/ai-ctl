@@ -18,14 +18,13 @@ which `ai-ctl init` installs; that file is the source of truth for every value q
 
 | Topic | Decision |
 |---|---|
-| Engine | **llama.cpp** (`llama-server`), one process per model, the only LLM engine |
+| Engine | **Basalt** for Qwen3.8-27B and Qwen4-35B-A3B, **llama.cpp** (`llama-server`) for the 27B as the fallback, one process per model ([Decisions](#decisions)) |
 | Runtime | **Native build** from source for sm_120a by default, at llama.cpp's releases `vX.Y.Z`; the official `server-cuda` and `server-cuda13` images as a second runtime, for comparison |
 | Gateway | **llama-swap**, the single entry point: it starts and stops the backends by the request's `model` field; **ai-ctl** runs it between `up` and `down`; no systemd unit |
 | Second engine | **vLLM**, only for a targeted NVFP4 test. **SGLang abandoned** on this machine |
-| Main model | **Qwen3.8-27B**, GGUF UD-Q4_K_M + MTP head |
-| Fast model | **None** since 2026-12-13, Qwen3.6-35B-A3B removed ([Decisions](#decisions)) |
+| Chat models | **Qwen3.8-27B** on Basalt, its QUASAR NVFP4 pack, preloaded; **Qwen4-35B-A3B** on Basalt, its NVFP4 pack; **Qwen3.8-27B** on llama.cpp, GGUF UD-Q4_K_M + MTP head; each under an id of its own |
 | Concurrency | **1 slot**: one request at a time, with the whole context |
-| Context | 96K tokens with MTP; ~160K without MTP *(estimated)* |
+| Context | 160K tokens for the 27B on Basalt, 512K for Qwen4-35B-A3B, both in 4-bit KV; 96K for the 27B on llama.cpp, with MTP |
 | Endpoint | The gateway: `http://127.0.0.1:8080/v1` (OpenAI) and `/v1/messages` (Anthropic) |
 
 ---
@@ -529,7 +528,9 @@ gateway's models: files in, a file out, one line back. Its first task is image g
 
 For a text task, later:
 
-- The model is the client's setting, `qwen3.8-27b`, the shipped inventory's one chat model.
+- The model is the client's setting, one of the shipped inventory's chat models,
+  `qwen3.8-27b-basalt`, `qwen4-35b-a3b-basalt` or `qwen3.8-27b-llama`, each a model on an engine:
+  ai-ctl chooses none for the client, and none stands in for another when it fails.
 - If the client speaks the Anthropic protocol, `/v1/messages` is available; the Responses
   API is at `/v1/responses`. Both stream through llama-swap unbuffered, tool calls included
   (checked on 2026-10-12). In a Messages stream, llama-server opens the text block before it
@@ -554,7 +555,9 @@ For a text task, later:
   file, `~` expanded and the final newline dropped (checked with OpenCode 1.19.0 on 2026-10-16);
 - the inventory's model IDs: llama-swap routes a request on its `model` field, and llama-server
   answers to the same name (`--alias`);
-- limits of 73,728 context + 24,576 output = 96K for the 27B, to stay within its `ctx_size`;
+- each model's limits, its context and 24,576 tokens of output within its `ctx_size`: 139,264 for
+  `qwen3.8-27b-basalt`, 499,712 for `qwen4-35b-a3b-basalt`, 73,728 for `qwen3.8-27b-llama`; the
+  default model and `small_model` `qwen3.8-27b-basalt`, which the gateway loads at its start;
 - `"reasoning": true` and `"interleaved": {"field": "reasoning_content"}` to send the reasoning back
   in the history;
 - **`small_model` pointing at the local model.** Otherwise OpenCode uses a remote model by default

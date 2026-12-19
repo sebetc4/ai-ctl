@@ -401,7 +401,7 @@ fn gateway_config_needs_an_inventory_and_a_build() {
     assert!(output.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("llama.cpp has no build; run `ai-ctl build llama.cpp`"),
+        stderr.contains("basalt has no build; run `ai-ctl build basalt`"),
         "{stderr}"
     );
 }

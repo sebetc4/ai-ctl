@@ -9,8 +9,20 @@
         "apiKey": "{file:~/.local/state/ai-ctl/api-key}"
       },
       "models": {
-        "qwen3.8-27b": {
-          "name": "Qwen3.8 27B (local)",
+        "qwen3.8-27b-basalt": {
+          "name": "Qwen3.8 27B on Basalt (local)",
+          "reasoning": true,
+          "interleaved": { "field": "reasoning_content" },
+          "limit": { "context": 139264, "output": 24576 }
+        },
+        "qwen4-35b-a3b-basalt": {
+          "name": "Qwen4 35B-A3B on Basalt (local)",
+          "reasoning": true,
+          "interleaved": { "field": "reasoning_content" },
+          "limit": { "context": 499712, "output": 24576 }
+        },
+        "qwen3.8-27b-llama": {
+          "name": "Qwen3.8 27B on llama.cpp (local)",
           "reasoning": true,
           "interleaved": { "field": "reasoning_content" },
           "limit": { "context": 73728, "output": 24576 }
@@ -18,7 +30,7 @@
       }
     }
   },
-  "model": "llamacpp/qwen3.8-27b",
-  "small_model": "llamacpp/qwen3.8-27b",
+  "model": "llamacpp/qwen3.8-27b-basalt",
+  "small_model": "llamacpp/qwen3.8-27b-basalt",
   "share": "disabled"
 }

@@ -552,7 +552,7 @@ The JSON document, with the gateway running:
     "pid": 4242,
     "listen": "127.0.0.1:8080",
     "url": "http://127.0.0.1:8080",
-    "models": [{ "id": "qwen3.8-27b", "state": "ready", "loaded": null }],
+    "models": [{ "id": "qwen3.8-27b-basalt", "state": "ready", "loaded": true }],
     "configuration": { "state": "current", "reason": null },
     "gpu_mib": 21877
   },
@@ -611,7 +611,7 @@ without an error.
 
 ```bash
 ai-ctl logs -f
-ai-ctl logs qwen3.8-27b
+ai-ctl logs qwen3.8-27b-basalt
 ```
 
 ## bench
@@ -659,8 +659,8 @@ Every run also reads the GPU every 250 ms and checks speculative decoding's draf
 llama-server's `/metrics`.
 
 ```bash
-ai-ctl bench run qwen3.8-27b
-ai-ctl bench run qwen3.8-27b --repeat 10 --scenario depth --scenario prefill
+ai-ctl bench run qwen3.8-27b-llama
+ai-ctl bench run qwen3.8-27b-llama --repeat 10 --scenario depth --scenario prefill
 ```
 
 ### bench list
@@ -686,7 +686,7 @@ second's change from the first.
 | `RUN` | Two or more saved runs, as `bench list` names them; the first is the reference |
 
 ```bash
-ai-ctl bench compare 20261011T154305Z-qwen3.8-27b 20261011T171210Z-qwen3.8-27b
+ai-ctl bench compare 20261011T154305Z-qwen3.8-27b-llama 20261011T171210Z-qwen3.8-27b-llama
 ```
 
 ## completions

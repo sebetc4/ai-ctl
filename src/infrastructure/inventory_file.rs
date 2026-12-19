@@ -350,7 +350,9 @@ mod tests {
         assert_eq!(
             ids,
             [
-                "qwen3.8-27b",
+                "qwen3.8-27b-basalt",
+                "qwen4-35b-a3b-basalt",
+                "qwen3.8-27b-llama",
                 "whisper-large-v3-turbo",
                 "whisper-large-v3",
                 "qwen3-asr-1.7b",
@@ -390,6 +392,7 @@ mod tests {
                 "whisper-native",
                 "audio-native",
                 "sd-native",
+                "basalt-native",
             ]
         );
     }
@@ -404,30 +407,62 @@ mod tests {
         assert_eq!(defaults["temp"], FlagValue::Float(0.6));
         assert_eq!(defaults.len(), 13);
 
+        let basalt = inventory.defaults(BackendKind::Basalt).unwrap();
+        assert_eq!(basalt["kv"], FlagValue::Text("nvfp4".into()));
+        assert_eq!(basalt["max-running"], FlagValue::Int(1));
+        assert_eq!(basalt["vision"], FlagValue::Text("dynamic".into()));
+        assert_eq!(basalt["fit-max-tokens"], FlagValue::Bool(true));
+        assert_eq!(basalt.len(), 4);
+
+        // The 27B on Basalt, loaded at the gateway's start.
         let main = &inventory.models()[0];
-        assert_eq!(main.backend, "llama-native");
-        assert_eq!(main.ctx_size, Some(98304));
-        assert_eq!(main.ttl, Some(1800));
+        assert_eq!(main.backend, "basalt-native");
+        assert_eq!(main.ctx_size, Some(163840));
         assert!(main.preload);
-        assert_eq!(main.flags["spec-type"], FlagValue::Text("draft-mtp".into()));
         assert_eq!(
             inventory.model_dir(main),
-            PathBuf::from("/data/models/llm/qwen3.8-27b")
+            PathBuf::from("/data/models/llm/qwen3.8-27b/basalt")
         );
         assert_eq!(
             main.files,
+            BTreeMap::from([(
+                "model".into(),
+                PathBuf::from("Qwen3.8-27B-QUASAR-NVFP4.basalt")
+            )])
+        );
+        let qwen4 = &inventory.models()[1];
+        assert!(!qwen4.preload);
+        assert_eq!(qwen4.ctx_size, Some(524288));
+        assert_eq!(qwen4.flags["mmap-experts"], FlagValue::Bool(true));
+
+        // The 27B on llama.cpp, should Basalt fail.
+        let llama = &inventory.models()[2];
+        assert_eq!(llama.backend, "llama-native");
+        assert_eq!(llama.ctx_size, Some(98304));
+        assert_eq!(llama.ttl, Some(1800));
+        assert!(!llama.preload);
+        assert_eq!(
+            llama.flags["spec-type"],
+            FlagValue::Text("draft-mtp".into())
+        );
+        assert_eq!(
+            inventory.model_dir(llama),
+            PathBuf::from("/data/models/llm/qwen3.8-27b")
+        );
+        assert_eq!(
+            llama.files,
             BTreeMap::from([
                 ("mmproj".into(), PathBuf::from("mmproj-F16.gguf")),
-                ("model".into(), PathBuf::from("Qwen3.8-27B-UD-Q4_K_M.gguf")),
+                (
+                    "model".into(),
+                    PathBuf::from("ud3.1/Qwen3.8-27B-UD-Q4_K_M.gguf")
+                ),
                 (
                     "model-draft".into(),
                     PathBuf::from("MTP/mtp-Qwen3.8-27B-Q4_0.gguf")
                 ),
             ])
         );
-        let fast = &inventory.models()[1];
-        assert!(!fast.preload);
-        assert!(fast.flags.is_empty());
     }
 
     #[test]
@@ -437,7 +472,7 @@ mod tests {
         let start = section.find("```toml\n").unwrap() + "```toml\n".len();
         let end = start + section[start..].find("```").unwrap();
         let inventory = parse(&section[start..end]).unwrap();
-        assert_eq!(inventory.models()[0].id, "qwen3.8-27b");
+        assert_eq!(inventory.models()[0].id, "qwen3.8-27b-llama");
         assert_eq!(inventory.backends().len(), 2);
     }
 
