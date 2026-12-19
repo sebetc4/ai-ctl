@@ -397,14 +397,14 @@ CORS is left as llama-swap and llama-server set it. llama-swap's own guide says 
 `allowedOrigins` is not access control. A request from an origin it does not list still runs; the
 browser only hides the answer from the page. The key is what refuses a page's request.
 
-**Never type the key into the login prompt a browser shows for llama-swap's web UI**, in a browser
-used for browsing. llama-swap also takes the key as HTTP Basic credentials, and asks for them with
-`WWW-Authenticate: Basic` on every 401. A browser that keeps them can attach them to a request a
-page sends to the gateway, such as a form posted to `/api/models/unload`. Since v277, llama-swap
-refuses such a request when the browser marks it as another site's; a browser without Fetch
-Metadata marks none, and its `GET` still runs
+**Never sign in to llama-swap's web UI with the key**, in a browser used for browsing. Since v281
+the UI asks for the key in a form and keeps it in a session cookie, on which every page of the
+gateway's origin then runs until llama-swap restarts; llama-swap also still takes the key as HTTP
+Basic credentials, which it asks for only of a request without `Sec-Fetch-Mode`, so that a current
+browser no longer shows a login prompt. llama-swap refuses the cookie and Basic credentials on a
+request the browser marks as from another origin; a browser without Fetch Metadata marks none
 ([security.md §3](security.md#what-it-does-not-guard)). ai-ctl and the clients below never need
-that prompt.
+the UI's sign-in.
 
 [security.md](security.md) says what follows from these facts: who can reach the gateway and the
 backends, what the key guards and what it does not, and the clients that hold it.

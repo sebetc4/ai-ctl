@@ -134,8 +134,10 @@ Every llama-server entry sets **`disableKeepAlives: true`**: llama-server advert
 streamed response, then closes the connection, and llama-swap writes the next request to that
 closed connection when it arrives within a few tens of milliseconds: 502 `proxy error: EOF`, 3 in
 156 streamed requests in llama-swap #1205. An agent sends its requests back to back. The cost is
-one loopback connection per request. The cause, llama.cpp #29680, is open on 2026-11-09, its fix #30492
-not merged at b12227: once a build in use includes it, the setting goes.
+one loopback connection per request. The cause, llama.cpp #29680, is fixed by #30492, commit
+`cf9a9957d` of 2026-11-15, which v1.1.0 and later hold, the native build v1.2.0 among them; the
+shipped images, `b11541`, do not. The setting stays for every `llama-server` entry until a probe
+shows the 502 gone on the native build.
 
 ## 7. Settings Not to Miss
 
