@@ -224,6 +224,12 @@ accuracy at the same size): sizes measured before that date should be checked ag
   `master-975-95b3090`); Comfy-Org as a general source. A publisher's format the engine does not
   read is, for instance, Mistral's `consolidated.safetensors` with voices as `.pt` pickles for
   Voxtral, or Fish Audio's `codec.pth`: audio.cpp reads its own GGUF of them.
+- **Basalt's packs come from Basalt's author, each admitted by name** (user's decision,
+  2026-12-17): `Qwen3.8-27B-QUASAR-NVFP4.basalt` of `jesdga/Qwen3.8-27B-Basalt` and
+  `Qwen4-35B-A3B-NVFP4.basalt` of `jesdga/Qwen4-35B-A3B-Basalt`, the format Basalt reads, which no
+  publisher offers. The 27B's is made from QUASAR's NVFP4 checkpoint of the model, a third party's,
+  and each holds drafters of other authors. Another pack enters only by its name, here, and goes
+  through the checks below like any download.
 - **Every download is checked before its first use**, since a model file can be tampered with:
   1. the repository is one the rules above admit, and the commit downloaded is recorded
      (`hf download --revision`);
@@ -239,7 +245,18 @@ accuracy at the same size): sizes measured before that date should be checked ag
      check today: stable-diffusion.cpp reads no `chat_template` from a text encoder's GGUF and
      builds its prompts itself (no match in its `src/` or `examples/` at `master-975-95b3090`),
      and audio.cpp reads one only for its families `outetts`, `ace_step` and `higgs_audio_tts`
-     (at `v0.9.2`): a model of those families would need it.
+     (at `v0.9.2`): a model of those families would need it. A Basalt pack carries its template
+     in its `chat_template.jinja` section, read with the build's own reader and compared the same
+     way; a pack that carries none has its prompts rendered by Basalt's own encoder, which is
+     compared with the publisher's:
+
+     ```bash
+     B=~/.local/share/ai-ctl/builds/basalt/current PACK="$MODELS_DIR/llm/qwen3.8-27b/basalt/Qwen3.8-27B-QUASAR-NVFP4.basalt"
+     "$B/python/bin/python3" -I -c 'import sys; sys.path[:0] = [sys.argv[1], sys.argv[1] + "/tools"]
+     from serve.engine.modelfile import tokenizer_files; from model_file import ModelFile
+     sys.stdout.buffer.write(tokenizer_files(ModelFile(sys.argv[2])).get("chat_template.jinja", b""))' \
+         "$B" "$PACK" > pack.jinja
+     ```
 - **The commands**, here for the 27B (the other model differs only by its names); the download
   itself is in [toolchain.md §5](toolchain.md#5-machine-setup). The hashes are read at the pinned commit, and the template with llama.cpp's own
   reader from the clone `ai-ctl build` keeps (`uvx` fetches its numpy):
@@ -269,6 +286,14 @@ accuracy at the same size): sizes measured before that date should be checked ag
   (the template's comment names it); a conversation with no user message accepted;
   `reasoning_effort: "high"` read as `xhigh` — Qwen's template rejects `high`, which §7.1 passes on.
   The user accepted it as shipped, these three included, to be tested through the gateway.
+- **Checked on 2026-12-19**, Basalt's packs at the commits they were downloaded at,
+  `jesdga/Qwen3.8-27B-Basalt` at `10c9a90e` and `jesdga/Qwen4-35B-A3B-Basalt` at `4fb875b2`, the
+  same files at `main` that day: each SHA-256 equal to the Hub's. The 27B's template is Qwen's
+  (`Qwen/Qwen3.8-27B` at `37561816`) without its `generation` block, which marks the training mask:
+  the text rendered is the same, with no link and nothing outside ASCII. Qwen4-35B-A3B's pack
+  carries none: Basalt v0.8.0 renders its prompts with `serve/models/qwen4_encoding.py`, Qwen's own
+  `encoding_qwen4.py` (`Qwen/Qwen4-35B-A3B` at `c93e56b8`) whose encoder is unchanged, only its
+  methods that make tokens taken out.
 - **ai-ctl neither downloads nor verifies models**: the commands above are run by hand, and the
   inventory holds no revision or hash (user's decision, 2026-10-10). A model library managed by
   ai-ctl — pins, downloads, checks, template review — is a direction for a later roadmap.
@@ -621,6 +646,22 @@ connection, the empty task model and autocomplete turned off among them.
 
 ## Decisions
 
+### 2026-12-17 — Basalt's packs admitted by name
+
+Decided by the user on 2026-12-17, at the opening of the roadmap `basalt-adoption`: the two packs
+the decision of 2026-12-15 serves come from Basalt's author, and §5 admits them by name, each
+pinned, hashed and its chat template compared as every download (§5, Where Models Come From).
+
+- Set aside: the rule as it stood, the publisher or Unsloth alone, which would leave Basalt nothing
+  to serve: no publisher offers a pack, and the 27B's is made from QUASAR's checkpoint, not Qwen's.
+- Set aside: packs converted here by Basalt's converter from the publisher's weights, which would
+  count as the publisher's: the 27B's checkpoint and both packs' drafters are not the publisher's,
+  and the packs the trial measured are the author's.
+- Facts: the files, their commits and their checks of 2026-12-19 are in §5; the packs' cards
+  name their sources, QUASAR's checkpoint and the drafters.
+- Revisit: when a pack changes upstream, or Basalt's author publishes a pack of another model to
+  serve.
+
 ### 2026-12-15 — Qwen3.8-27B and Qwen4-35B-A3B on Basalt, the 27B on llama.cpp as the fallback
 
 Decided by the user on 2026-12-15, in the roadmap `moe-engines-trial`, on its benches of 2026-12-02 to 2026-12-15:
@@ -653,7 +694,7 @@ roadmap `basalt-adoption`, will change §1 and §4 to §7.
   restarted once the same night after an image ran past its time. Bounded at 26 GiB, it finished the next night's tasks. Only real
   use will tell how stable it is.
 - Left to the adoption: the packs come from Basalt's author, the 27B's built on a third party's checkpoint, QUASAR, and both
-  hold their drafters: sources the rules of §5 do not admit yet.
+  hold their drafters; §5 admits them by name since 2026-12-17 (the entry above).
 - Revisit: when Basalt fails in real use, or when a model that fits the same memory does clearly better.
 
 ### 2026-12-13 — Qwen3.6-35B-A3B removed, no fast model until its successor
