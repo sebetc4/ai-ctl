@@ -149,12 +149,20 @@ impl Serving {
     }
 }
 
-/// `models` for a message: `qwen3.8-27b (ready), …`. Each caller words an
-/// empty list, or none, its own way.
+/// `models` for a message: `qwen3.8-27b (ready), …`, a model whose server
+/// holds none sent to its log. Each caller words an empty list, or none,
+/// its own way.
 pub fn models_list(models: &[RunningModel]) -> String {
     models
         .iter()
-        .map(|model| format!("{} ({})", model.id, model.state))
+        .map(|model| match model.loaded {
+            Some(false) => format!(
+                "{id} ({state}, holding no model: `ai-ctl logs {id}` says why)",
+                id = model.id,
+                state = model.state
+            ),
+            _ => format!("{} ({})", model.id, model.state),
+        })
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -735,7 +743,8 @@ impl Inspector<'_> {
                         "cannot list the gateway's models ({err:#})"
                     )));
                 })
-                .ok();
+                .ok()
+                .map(|models| self.with_loaded(models, events));
             let configuration = match self
                 .target(reading)
                 .and_then(|target| self.is_current(&record, &target))
@@ -760,6 +769,29 @@ impl Inspector<'_> {
             }),
             leftovers,
         }
+    }
+
+    /// `models`, each ready one with what its server says of its model: a
+    /// server can answer ready and hold none, as Basalt does once it
+    /// refused to load it, which llama-swap takes for ready.
+    fn with_loaded(
+        &self,
+        mut models: Vec<RunningModel>,
+        events: &mut dyn FnMut(Event),
+    ) -> Vec<RunningModel> {
+        for model in &mut models {
+            let Some(server) = model.proxy.filter(|_| model.state == "ready") else {
+                continue;
+            };
+            model.loaded = self.api.model_loaded(server).unwrap_or_else(|err| {
+                events(Event::Warning(format!(
+                    "cannot tell whether {} holds its model ({err:#})",
+                    model.id
+                )));
+                None
+            });
+        }
+        models
     }
 
     /// What `up` would start the gateway with now, on the GPU of `reading`.
@@ -1848,6 +1880,7 @@ mod tests {
             id: id.into(),
             state: state.into(),
             proxy: None,
+            loaded: None,
         };
         assert_eq!(
             models_list(&[
@@ -1855,6 +1888,17 @@ mod tests {
                 model("gemma-4-31b", "starting")
             ]),
             "qwen3.8-27b (ready), gemma-4-31b (starting)"
+        );
+        // A server that answers ready and holds no model, and one that
+        // says it holds it.
+        let holding = |loaded| RunningModel {
+            loaded: Some(loaded),
+            ..model("qwen3.8-27b-basalt", "ready")
+        };
+        assert_eq!(
+            models_list(&[holding(false), holding(true)]),
+            "qwen3.8-27b-basalt (ready, holding no model: `ai-ctl logs qwen3.8-27b-basalt` \
+             says why), qwen3.8-27b-basalt (ready)"
         );
     }
 
@@ -2281,6 +2325,7 @@ mod tests {
             id: id.into(),
             state: state.into(),
             proxy: None,
+            loaded: None,
         }
     }
 
@@ -2312,6 +2357,52 @@ mod tests {
         // Once for the configuration above, once for `status`.
         assert_eq!(world.gpu.reads.get(), 2);
         assert!(world.gateway.signals.borrow().is_empty());
+    }
+
+    #[test]
+    fn status_reads_whether_each_ready_models_server_holds_its_model() {
+        let at = |port: u16| SocketAddr::from(([127, 0, 0, 1], port));
+        let on = |id: &str, state: &str, port: u16| RunningModel {
+            proxy: Some(at(port)),
+            ..model(id, state)
+        };
+        let mut world = serving(1);
+        *world.gateway.config.borrow_mut() = Some(world.config());
+        world.api.models = Some(vec![
+            on("qwen3.8-27b-basalt", "ready", 5801),
+            on("qwen3.8-27b-llama", "ready", 5802),
+            on("qwen4-35b-a3b-basalt", "starting", 5803),
+            model("whisper", "ready"),
+            on("flux", "ready", 5804),
+        ]);
+        world.api.loaded = BTreeMap::from([(at(5801), false), (at(5803), false)]);
+        world.api.model_loaded_fails = Some(at(5804));
+        let (result, events) = world.status();
+        let models = result.unwrap().gateway.unwrap().models.unwrap();
+        let loaded: Vec<(&str, Option<bool>)> = models
+            .iter()
+            .map(|model| (model.id.as_str(), model.loaded))
+            .collect();
+        assert_eq!(
+            loaded,
+            [
+                ("qwen3.8-27b-basalt", Some(false)),
+                ("qwen3.8-27b-llama", None),
+                ("qwen4-35b-a3b-basalt", None),
+                ("whisper", None),
+                ("flux", None),
+            ]
+        );
+        // Neither a model still starting nor one with no address is asked.
+        assert_eq!(*world.api.asked.borrow(), [at(5801), at(5802), at(5804)]);
+        assert_eq!(
+            events,
+            [Event::Warning(
+                "cannot tell whether flux holds its model (GET http://127.0.0.1:5804/health: \
+                 timed out)"
+                    .into()
+            )]
+        );
     }
 
     #[test]

@@ -968,6 +968,13 @@ pub struct FakeApi {
     pub unloads: Cell<u32>,
     pub models: Option<Vec<RunningModel>>,
     pub streamed: RefCell<Vec<(SocketAddr, String)>>,
+    /// What each model's server says of its model, by its address; `None`
+    /// for an address it does not hold.
+    pub loaded: BTreeMap<SocketAddr, bool>,
+    /// The server whose health cannot be read.
+    pub model_loaded_fails: Option<SocketAddr>,
+    /// The servers asked, in order.
+    pub asked: RefCell<Vec<SocketAddr>>,
 }
 
 impl FakeApi {
@@ -982,6 +989,9 @@ impl FakeApi {
             unloads: Cell::new(0),
             models: Some(vec![]),
             streamed: RefCell::new(vec![]),
+            loaded: BTreeMap::new(),
+            model_loaded_fails: None,
+            asked: RefCell::new(vec![]),
         }
     }
     pub fn silent() -> Self {
@@ -1021,6 +1031,13 @@ impl GatewayApi for FakeApi {
         self.models
             .clone()
             .ok_or_else(|| anyhow!("GET http://127.0.0.1:8080/running: timed out"))
+    }
+    fn model_loaded(&self, server: SocketAddr) -> Result<Option<bool>> {
+        self.asked.borrow_mut().push(server);
+        if self.model_loaded_fails == Some(server) {
+            bail!("GET http://{server}/health: timed out");
+        }
+        Ok(self.loaded.get(&server).copied())
     }
     fn stream_log(&self, listen: SocketAddr, model: &str, out: &mut dyn Write) -> Result<()> {
         self.streamed.borrow_mut().push((listen, model.to_owned()));

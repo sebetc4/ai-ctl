@@ -16,6 +16,9 @@ const RUNNING_TIMEOUT: Duration = Duration::from_secs(5);
 /// llama-swap answers an unload once every model is stopped: SIGTERM, then
 /// SIGKILL after each model's `unloadTimeout`, 10 s by default.
 const UNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
+/// A model's server answers its health check from memory, while it
+/// generates too.
+const MODEL_HEALTH_TIMEOUT: Duration = Duration::from_secs(1);
 /// How much of an error's body a log stream reads, to quote it.
 const MAX_ERROR_BODY: usize = 64 * 1024;
 
@@ -34,6 +37,13 @@ struct RunningEntry {
     proxy: String,
 }
 
+/// The part of a model server's `/health` ai-ctl reads: whether it holds
+/// its model, which Basalt alone tells.
+#[derive(Deserialize)]
+struct ModelHealth {
+    loaded: Option<bool>,
+}
+
 /// The models a `/running` body lists.
 pub fn parse_running(body: &[u8]) -> Result<Vec<RunningModel>> {
     let running: Running =
@@ -43,6 +53,7 @@ pub fn parse_running(body: &[u8]) -> Result<Vec<RunningModel>> {
         .into_iter()
         .map(|entry| RunningModel {
             proxy: proxy_address(&entry.proxy),
+            loaded: None,
             id: entry.model,
             state: entry.state,
         })
@@ -90,6 +101,14 @@ impl GatewayApi for LlamaSwapApi {
         parse_running(&body).with_context(|| format!("GET http://{listen}{path}"))
     }
 
+    fn model_loaded(&self, server: SocketAddr) -> Result<Option<bool>> {
+        let response = request(server, "GET", "/health", None, MODEL_HEALTH_TIMEOUT, None)?;
+        Ok(response
+            .filter(|response| response.status == 200)
+            .and_then(|response| serde_json::from_slice::<ModelHealth>(&response.body).ok())
+            .and_then(|health| health.loaded))
+    }
+
     fn stream_log(&self, listen: SocketAddr, model: &str, out: &mut dyn Write) -> Result<()> {
         let path = format!("/logs/stream/{model}");
         // A stream waits as long as the model is silent.
@@ -129,6 +148,14 @@ mod tests {
          fake-upstream fake: GET /v1/models\n\
          fake-upstream fake: POST /v1/chat/completions\n";
     const UNLOAD: &[u8] = include_bytes!("../../tests/fixtures/llama-swap-270-unload.http");
+    /// Basalt's `/health` once its model is loaded, while it loads, and
+    /// once it refused to load it.
+    const BASALT_READY: &[u8] =
+        include_bytes!("../../tests/fixtures/basalt-0.8.0-health-ready.http");
+    const BASALT_LOADING: &[u8] =
+        include_bytes!("../../tests/fixtures/basalt-0.8.0-health-loading.http");
+    const BASALT_REFUSED: &[u8] =
+        include_bytes!("../../tests/fixtures/basalt-0.8.0-health-load-refused.http");
     /// What `up` gives a health check.
     const CHECK: Duration = Duration::from_millis(500);
 
@@ -155,6 +182,39 @@ mod tests {
         let (addr, server) = serve(HEALTH);
         assert!(api.healthy(addr, CHECK).unwrap());
         assert!(!server.join().unwrap().contains("Authorization"));
+    }
+
+    #[test]
+    fn a_models_server_tells_whether_it_holds_its_model_asked_without_the_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let api = LlamaSwapApi::new(KeyFile::written(dir.path(), "k-test"));
+        // Every answer read before any server is waited for, so that a
+        // reading that asks no server fails rather than waits.
+        let (answers, servers): (Vec<_>, Vec<_>) = [
+            BASALT_READY,
+            BASALT_REFUSED,
+            // A 503 while it loads, and a health check that is no JSON.
+            BASALT_LOADING,
+            HEALTH,
+        ]
+        .into_iter()
+        .map(|answer| {
+            let (addr, server) = serve(answer);
+            (api.model_loaded(addr).unwrap(), server)
+        })
+        .unzip();
+        assert_eq!(answers, [Some(true), Some(false), None, None]);
+        for server in servers {
+            let request = server.join().unwrap();
+            assert!(request.starts_with("GET /health HTTP/1.0\r\n"), "{request}");
+            assert!(!request.contains("Authorization"), "{request}");
+        }
+        // The server stopped since the gateway listed it.
+        let addr = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        assert_eq!(api.model_loaded(addr).unwrap(), None);
     }
 
     #[test]
@@ -186,6 +246,7 @@ mod tests {
                 id: "fake".into(),
                 state: "ready".into(),
                 proxy: Some("127.0.0.1:18600".parse().unwrap()),
+                loaded: None,
             }]
         );
         assert_eq!(

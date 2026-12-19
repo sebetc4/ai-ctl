@@ -3159,6 +3159,7 @@ mod tests {
             id: "qwen3.6-35b-a3b".into(),
             state: "ready".into(),
             proxy: None,
+            loaded: None,
         }]);
         let report = side.report();
         let gateway = check(&report, "Gateway");

@@ -527,7 +527,12 @@ ai-ctl status [--json]
 ```
 
 Prints whether the gateway runs, its address and PID, its models and their state, and the GPU
-memory in use, with the share the gateway's models hold. It also says when the inventory, a build
+memory in use, with the share the gateway's models hold. A model llama-swap takes for ready whose
+server holds none is said to hold no model, with the `ai-ctl logs` command that shows why: Basalt's
+server stays up and answers its `/health` with `"loaded": false` once it refused to load the model
+again after its start, such as after its engine stopped, and ends 2 to 3 s after a refused first
+load, the model then leaving the list. `status` asks each ready model's own server, on its port and
+without the key. It also says when the inventory, a build
 or llama-swap changed since the gateway started, and lists the processes an earlier gateway left
 on the GPU with the `kill` command that ends them.
 
@@ -547,7 +552,7 @@ The JSON document, with the gateway running:
     "pid": 4242,
     "listen": "127.0.0.1:8080",
     "url": "http://127.0.0.1:8080",
-    "models": [{ "id": "qwen3.8-27b", "state": "ready" }],
+    "models": [{ "id": "qwen3.8-27b", "state": "ready", "loaded": null }],
     "configuration": { "state": "current", "reason": null },
     "gpu_mib": 21877
   },
@@ -564,6 +569,7 @@ The JSON document, with the gateway running:
 | `gateway.listen` | The address the gateway listens on |
 | `gateway.url` | That address as a URL |
 | `gateway.models` | Each model it runs, its `id` and its `state` as llama-swap gives it, such as `starting`, `ready` or `stopping`; `[]` when none is loaded, `null` when the gateway's API did not answer |
+| `gateway.models[].loaded` | Whether a `ready` model's server says it holds its model: `false` for Basalt once it refused to load it, its requests then answered 503 with the reason; `null` when the server tells nothing of it, as every other kind's, or for a model not `ready` |
 | `gateway.configuration` | Its `state`: `current`; `outdated` when the inventory, a build or llama-swap changed since the gateway started; `unknown` when that cannot be worked out, with why in `reason`, `null` otherwise |
 | `gateway.gpu_mib` | The GPU memory the gateway's processes hold, `0` when they hold none; `null` when the GPU or the driver does not tell |
 | `gpu` | `used_mib` and `usable_mib`; `null` when the GPU cannot be read |

@@ -296,6 +296,7 @@ fn scenario() -> Result<Option<String>> {
         id: "fake".into(),
         state: "ready".into(),
         proxy: Some(SocketAddr::from(([127, 0, 0, 1], FIRST_MODEL_PORT))),
+        loaded: None,
     }];
     ensure!(
         gateway.models == Some(ready) && gateway.held.len() == 1 && status.leftovers.is_empty(),

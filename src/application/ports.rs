@@ -463,6 +463,10 @@ pub struct RunningModel {
     /// its requests on; `None` when llama-swap gives none, or a URL that is
     /// not `http://<ip>:<port>`.
     pub proxy: Option<SocketAddr>,
+    /// Whether its server says it holds the model, as
+    /// [`GatewayApi::model_loaded`] reads it of a ready model; `None` when
+    /// its server tells nothing of it, or was not asked.
+    pub loaded: Option<bool>,
 }
 
 /// llama-swap's HTTP API.
@@ -476,6 +480,13 @@ pub trait GatewayApi {
     fn unload_all(&self, listen: SocketAddr) -> Result<()>;
     /// The models the gateway runs, loading or stopping included.
     fn running(&self, listen: SocketAddr) -> Result<Vec<RunningModel>>;
+    /// Whether the model's own server, listening on `server`, says it holds
+    /// its model: `Some(false)` for one whose `/health` answers 200 with
+    /// `"loaded": false`, as Basalt does once it refused to load it; `None`
+    /// when it tells nothing of it, answers otherwise, or nothing listens
+    /// there. Asked without the key, which a process that took the port
+    /// before the server would read.
+    fn model_loaded(&self, server: SocketAddr) -> Result<Option<bool>>;
     /// Copies to `out` the output of `model` the gateway kept, then its live
     /// output as it comes, until the gateway ends the stream.
     fn stream_log(&self, listen: SocketAddr, model: &str, out: &mut dyn Write) -> Result<()>;

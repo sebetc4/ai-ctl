@@ -1041,6 +1041,7 @@ mod tests {
                 id: MODEL.into(),
                 state: "ready".into(),
                 proxy: Some(own()),
+                loaded: None,
             }]);
             let world = Self {
                 inventory: FakeInventory(Ok(Some(inventory("/models")))),
@@ -1492,6 +1493,7 @@ mod tests {
             id: MODEL.into(),
             state: "ready".into(),
             proxy: None,
+            loaded: None,
         }]);
         let error = world.run(&Scenario::ALL).0.unwrap_err().to_string();
         assert_eq!(
@@ -2045,11 +2047,13 @@ mod tests {
                 id: "qwen3.6-35b-a3b".into(),
                 state: "ready".into(),
                 proxy: Some(other),
+                loaded: None,
             },
             RunningModel {
                 id: MODEL.into(),
                 state: "ready".into(),
                 proxy: Some(own()),
+                loaded: None,
             },
         ]);
         world.run(&[Scenario::Overhead]).0.unwrap();

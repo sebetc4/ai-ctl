@@ -251,7 +251,7 @@ fn gateway_json(gateway: &Serving, gpu_read: bool) -> Value {
     let models: Option<Vec<Value>> = gateway.models.as_ref().map(|models| {
         models
             .iter()
-            .map(|model| json!({ "id": model.id, "state": model.state }))
+            .map(|model| json!({ "id": model.id, "state": model.state, "loaded": model.loaded }))
             .collect()
     });
     let (state, reason) = match &gateway.configuration {
@@ -431,6 +431,7 @@ mod tests {
                     id: "qwen3.6-35b-a3b".into(),
                     state: "ready".into(),
                     proxy: None,
+                    loaded: None,
                 }]),
                 vec![process(5000, Some(19876))],
             )),
@@ -516,6 +517,7 @@ mod tests {
                     id: "qwen3.8-27b".into(),
                     state: "ready".into(),
                     proxy: None,
+                    loaded: None,
                 }]),
                 vec![process(5000, Some(19876)), process(6000, Some(2001))],
             )),
@@ -530,7 +532,7 @@ mod tests {
                     "pid": 4242,
                     "listen": "127.0.0.1:8080",
                     "url": "http://127.0.0.1:8080",
-                    "models": [{ "id": "qwen3.8-27b", "state": "ready" }],
+                    "models": [{ "id": "qwen3.8-27b", "state": "ready", "loaded": null }],
                     "configuration": { "state": "current", "reason": null },
                     "gpu_mib": 21877,
                 },
@@ -538,6 +540,16 @@ mod tests {
                 "leftovers": [{ "pid": 991, "name": "llama-server", "mib": 21000 }],
             })
         );
+        // What a model's server says of its model.
+        for loaded in [false, true] {
+            let mut status = status.clone();
+            let gateway = status.gateway.as_mut().unwrap();
+            gateway.models.as_mut().unwrap()[0].loaded = Some(loaded);
+            assert_eq!(
+                render_status_json(&status)["gateway"]["models"][0]["loaded"],
+                json!(loaded)
+            );
+        }
     }
 
     #[test]
