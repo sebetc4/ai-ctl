@@ -1228,6 +1228,40 @@ mod tests {
     }
 
     #[test]
+    fn doctor_checks_uv_for_an_inventory_that_runs_a_model_on_basalt() {
+        let has_uv = |report: &Report| report.checks().any(|check| check.name == "uv");
+        let mut host = healthy_host();
+        host.toolchain.uv = Probed::Missing;
+        assert!(!has_uv(&diagnose(Probed::Found(gpu()), &host, installed())));
+
+        let mut parts = inventory_parts("/models");
+        parts.backends.push(Backend {
+            id: "basalt-native".into(),
+            kind: BackendKind::Basalt,
+            source: BackendSource::Build("basalt".into()),
+        });
+        parts.models.push(Model {
+            id: "qwen4-35b-a3b-basalt".into(),
+            backend: "basalt-native".into(),
+            repo: None,
+            dir: "llm/qwen4-35b-a3b".into(),
+            files: BTreeMap::from([("model".into(), "Qwen4-35B-A3B-NVFP4.basalt".into())]),
+            flags: BTreeMap::new(),
+            ctx_size: Some(524288),
+            vram_mib: 23427,
+            ttl: None,
+            preload: false,
+            sd: Default::default(),
+            audiocpp: Default::default(),
+        });
+        let report = diagnose(Probed::Found(gpu()), &host, stored(parts));
+        assert_eq!(
+            outcome(check(&report, "uv")),
+            (Status::Fail, "uv not found", Some("sudo dnf install uv"))
+        );
+    }
+
+    #[test]
     fn a_build_that_runs_on_python_is_tested_where_its_server_finds_its_files() {
         let mut builds = FakeBuilds::current_b11538();
         let basalt = &crate::domain::recipe::BASALT;

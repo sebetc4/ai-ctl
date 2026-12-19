@@ -104,6 +104,8 @@ of `capabilities-status-and-updates`).
 | `audiocpp_server`, `task = "tts"` | text | audio | — | — |
 | `audiocpp_server`, another task or none | nothing declared | | | |
 | `sd-server` | text, image; text alone with `image_input = false` | image; video with `output = "video"` | — | — |
+| `basalt`, `vision` absent, `false` or `"off"` | text | text | true | `ctx_size` |
+| `basalt`, `vision` a mode or a GPU | text, image | text | true | `ctx_size` |
 
 - **What a client reads.** llama-swap renders them as `architecture.input_modalities` and
   `output_modalities`, a `capabilities` map derived from them — `vision` for an image in,
@@ -127,8 +129,10 @@ of `capabilities-status-and-updates`).
   to 256 tokens, which the declared window leaves out, so that it never exceeds a slot's context.
   It also caps a slot at the model's training context, which the inventory does not read: within
   it, llama-server refuses no prompt shorter than the window (`n_ctx_slot` in
-  `tools/server/server-context.cpp`).
-- **`tools` for every llama-server model.** Every chat model the inventory serves calls tools, for
+  `tools/server/server-context.cpp`). Basalt's window is its whole `ctx_size`: its slots share one
+  pool of KV cells, which always holds one conversation of the whole context (`--max-running` in
+  `basalt serve --help` at v0.8.0).
+- **`tools` for every llama-server and Basalt model.** Every chat model the inventory serves calls tools, for
   OpenCode ([stack.md §7.2](../stack.md#72-opencode)). A model that cannot, such as an embedding
   model, gets a field of its own in the inventory when one enters it.
 - **The declared values are the only ones.** After a model starts, llama-swap asks its backend's

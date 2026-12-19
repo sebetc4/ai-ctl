@@ -7,9 +7,9 @@
 //! llama-swap reads: a command is split like a POSIX shell line once the
 //! lines starting with `#` are dropped, and every `${…}` in any value is a
 //! macro. Nothing escapes a `$`, so a value containing `${` is refused.
-//! llama-swap and each backend but sd-server take ai-ctl's API key from
-//! their environment; sd-server reads the key file by its own
-//! `--api-key-file`, whose path alone the file holds. llama-swap's `capacity` router runs models side
+//! llama-swap and each backend but sd-server and Basalt take ai-ctl's API
+//! key from their environment; sd-server and Basalt read the key file by
+//! their own `--api-key-file`, whose path alone the file holds. llama-swap's `capacity` router runs models side
 //! by side while their VRAM budgets fit in one pool, the GPU's memory.
 
 use std::cell::RefCell;
@@ -18,6 +18,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use super::inventory::{BackendKind, Capabilities, FlagValue, Flags, Inventory, Modality, Model};
+use super::recipe::PYTHON;
 use super::text::{is_control_or_separator, joined};
 
 /// The macro llama-swap replaces with the port it assigns to a model.
@@ -26,8 +27,8 @@ pub const PORT: &str = "${PORT}";
 const HOST: &str = "127.0.0.1";
 /// The readiness endpoint of every server but sd-server, which ai-ctl's
 /// patches leave open to the gateway's check, sent without the key:
-/// llama-server answers 503 while the model loads, the others answer once
-/// it is loaded.
+/// llama-server and Basalt answer 503 while the model loads, the others
+/// answer once it is loaded.
 const HEALTH: &str = "/health";
 /// sd-server's readiness endpoint, its index, the one route but the
 /// `OPTIONS` preflight it answers without the key. It answers before any weight is read: the first
@@ -52,6 +53,12 @@ pub const API_KEY_VARIABLE: &str = "AI_CTL_API_KEY";
 /// The variable llama-server reads its API key from, as `--api-key`, and
 /// ai-ctl's patches make whisper-server and audiocpp_server read.
 const KEY_VARIABLE: &str = "LLAMA_API_KEY";
+/// Basalt's environment, as its build's smoke test runs it: the build's
+/// Python imports none of the packages the user installed for a Python of
+/// their own, which it would import ahead of those the build pins. Python
+/// ignores an empty variable, so the two empty ones take out those
+/// llama-swap would pass on from its own environment.
+const BASALT_ENV: &[&str] = &["PYTHONNOUSERSITE=1", "PYTHONPATH=", "PYTHONHOME="];
 
 /// What llama-swap writes to its standard output, which `up` sends to the
 /// gateway's log.
@@ -64,7 +71,7 @@ const LOG_TO_STDOUT: &str = "# The gateway's log keeps the models' output too: l
 const API_KEYS_REASON: &[&str] = &[
     "Every request but /health needs ai-ctl's API key, which `ai-ctl up` passes to",
     "llama-swap in its environment, and llama-swap to each backend in its own;",
-    "sd-server reads it from the file `up` keeps it in.",
+    "sd-server and Basalt read it from the file `up` keeps it in.",
 ];
 
 /// The paths under `/upstream/<model>` that start no stopped model:
@@ -323,6 +330,7 @@ fn entry(
             let (arguments, file) = audiocpp_server(inventory, model, text, server_files.dir);
             (arguments, Some(file))
         }
+        BackendKind::Basalt => (basalt(inventory, model, text, server_files.api_key), None),
     };
     let (mut lines, cmd_stop) = match runtime {
         Runtime::Native(binary) => (vec![vec![text.path(binary)]], None),
@@ -347,10 +355,11 @@ fn entry(
         },
         ttl: model.ttl,
         disable_keep_alives: kind == BackendKind::LlamaServer,
-        // sd-server reads the gateway's key from its file, the others from
-        // their environment.
+        // sd-server and Basalt read the gateway's key from its file, the
+        // others from their environment.
         env: match kind {
             BackendKind::SdServer => Vec::new(),
+            BackendKind::Basalt => BASALT_ENV.iter().map(|&var| var.to_owned()).collect(),
             _ => vec![format!("{KEY_VARIABLE}={}", key_macro())],
         },
         file,
@@ -443,6 +452,33 @@ fn sd_server(inventory: &Inventory, model: &Model, text: Text, api_key: &Path) -
     ];
     lines.extend(files(inventory, BackendKind::SdServer, model, text));
     lines.extend(flags(inventory, BackendKind::SdServer, model, text));
+    lines
+}
+
+/// Basalt's arguments: its server, on the build's own Python, read from the
+/// build's directory, which `basalt serve` enters before it starts the
+/// server, as the build's smoke test does; loopback and `${PORT}`, named
+/// after the model, the key from the file `api_key`; the model's pack and its
+/// context; a 503 from `/health` until the model is loaded, where Basalt
+/// answers 200 by default; no local file a request may name, a request
+/// through the gateway coming from this machine; then the kind's default
+/// flags overlaid with the model's own.
+fn basalt(inventory: &Inventory, model: &Model, text: Text, api_key: &Path) -> Vec<Vec<String>> {
+    let mut lines = vec![
+        vec!["serve".to_owned()],
+        vec!["--python".to_owned(), PYTHON.to_owned()],
+        vec!["--host".to_owned(), HOST.to_owned()],
+        vec!["--port".to_owned(), PORT.to_owned()],
+        vec!["--alias".to_owned(), model.id.clone()],
+        vec!["--api-key-file".to_owned(), text.path(api_key)],
+    ];
+    lines.extend(files(inventory, BackendKind::Basalt, model, text));
+    if let Some(ctx_size) = model.ctx_size {
+        lines.push(vec!["--max-context".to_owned(), ctx_size.to_string()]);
+    }
+    lines.push(vec!["--health-loading".to_owned(), "503".to_owned()]);
+    lines.push(vec!["--image-remote-only".to_owned()]);
+    lines.extend(flags(inventory, BackendKind::Basalt, model, text));
     lines
 }
 
@@ -1388,6 +1424,81 @@ mod tests {
         assert!(!lines.iter().any(|line| line.starts_with("--flash-attn")));
     }
 
+    /// The inventory of [`parts`] with Qwen4-35B-A3B on Basalt, and the
+    /// runtimes of its builds.
+    fn on_basalt() -> (InventoryParts, BTreeMap<String, Runtime>) {
+        let mut parts = parts();
+        parts.backends.push(Backend {
+            id: "basalt-native".into(),
+            kind: BackendKind::Basalt,
+            source: BackendSource::Build("basalt".into()),
+        });
+        let mut qwen4 = served(
+            "qwen4-35b-a3b-basalt",
+            "basalt-native",
+            "llm/qwen4-35b-a3b",
+            &[("model", "Qwen4-35B-A3B-NVFP4.basalt")],
+            Flags::from([("mmap-experts".into(), FlagValue::Bool(true))]),
+        );
+        qwen4.ctx_size = Some(524288);
+        parts.models.push(qwen4);
+        parts.defaults.insert(
+            BackendKind::Basalt,
+            Flags::from([
+                ("fit-max-tokens".into(), FlagValue::Bool(true)),
+                ("kv".into(), FlagValue::Text("nvfp4".into())),
+                ("max-running".into(), FlagValue::Int(1)),
+                ("vision".into(), FlagValue::Text("dynamic".into())),
+            ]),
+        );
+        let mut runtimes = runtimes();
+        runtimes.insert(
+            "basalt-native".into(),
+            Runtime::Native("/data/builds/basalt/v0.8.0/bin/basalt".into()),
+        );
+        (parts, runtimes)
+    }
+
+    #[test]
+    fn a_basalt_model_runs_its_build_with_the_key_by_file_and_local_files_closed() {
+        let config = generated_with(on_basalt()).unwrap();
+        let entry = &config.models[1];
+        assert_eq!(entry.id, "qwen4-35b-a3b-basalt");
+        assert_eq!(
+            lines(entry),
+            [
+                "/data/builds/basalt/v0.8.0/bin/basalt",
+                "serve",
+                // Read from the build's directory, which `basalt serve` enters
+                // before it starts the server, as the build's smoke test.
+                "--python python/bin/python3",
+                "--host 127.0.0.1",
+                "--port ${PORT}",
+                "--alias qwen4-35b-a3b-basalt",
+                "--api-key-file /state/api-key",
+                "--model /ai/models/llm/qwen4-35b-a3b/Qwen4-35B-A3B-NVFP4.basalt",
+                "--max-context 524288",
+                "--health-loading 503",
+                "--image-remote-only",
+                "--fit-max-tokens",
+                "--kv nvfp4",
+                "--max-running 1",
+                "--mmap-experts",
+                "--vision dynamic",
+            ]
+        );
+        // 503 until the model is loaded.
+        assert_eq!(entry.check_endpoint, "/health");
+        // Each answer of its HTTP/1.0 server closes the connection.
+        assert!(!entry.disable_keep_alives);
+        // The key comes from its file alone, and the build's Python imports
+        // none of the packages the user installed for another.
+        assert_eq!(
+            entry.env,
+            ["PYTHONNOUSERSITE=1", "PYTHONPATH=", "PYTHONHOME="]
+        );
+    }
+
     #[test]
     fn a_video_model_is_declared_as_one() {
         let (mut parts, runtimes) = audio_and_image();
@@ -1755,7 +1866,7 @@ logToStdout: "proxy,upstream"
 
 # Every request but /health needs ai-ctl's API key, which `ai-ctl up` passes to
 # llama-swap in its environment, and llama-swap to each backend in its own;
-# sd-server reads it from the file `up` keeps it in.
+# sd-server and Basalt read it from the file `up` keeps it in.
 apiKeys: ["${env.AI_CTL_API_KEY}"]
 
 models:

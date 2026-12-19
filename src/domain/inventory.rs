@@ -21,14 +21,16 @@ pub enum BackendKind {
     WhisperServer,
     SdServer,
     AudiocppServer,
+    Basalt,
 }
 
 impl BackendKind {
-    pub const ALL: [BackendKind; 4] = [
+    pub const ALL: [BackendKind; 5] = [
         BackendKind::LlamaServer,
         BackendKind::WhisperServer,
         BackendKind::SdServer,
         BackendKind::AudiocppServer,
+        BackendKind::Basalt,
     ];
 
     /// The name used in the inventory file.
@@ -38,6 +40,7 @@ impl BackendKind {
             BackendKind::WhisperServer => "whisper-server",
             BackendKind::SdServer => "sd-server",
             BackendKind::AudiocppServer => "audiocpp_server",
+            BackendKind::Basalt => "basalt",
         }
     }
 
@@ -52,14 +55,15 @@ impl BackendKind {
             BackendKind::WhisperServer => "whisper.cpp",
             BackendKind::SdServer => "stable-diffusion.cpp",
             BackendKind::AudiocppServer => "audio.cpp",
+            BackendKind::Basalt => "basalt",
         }
     }
 
     /// Flags ai-ctl or the gateway sets itself, which no flag table may set.
-    /// The gateway gives llama-server and sd-server its API key; another one,
-    /// given by a flag, would open them to a second key, `--api-key` showing
-    /// it on their command line. The other servers take the key from their
-    /// environment alone, by ai-ctl's patches.
+    /// The gateway gives llama-server, sd-server and Basalt its API key;
+    /// another one, given by a flag, would open them to a second key,
+    /// `--api-key` showing it on their command line. The other servers take
+    /// the key from their environment alone, by ai-ctl's patches.
     fn reserved_flags(self) -> &'static [&'static str] {
         match self {
             BackendKind::LlamaServer => &[
@@ -94,16 +98,50 @@ impl BackendKind {
             BackendKind::AudiocppServer => {
                 &["config", "host", "port", "no-ui", "ui", "ui-management"]
             }
+            BackendKind::Basalt => &[
+                // `basalt serve`'s own: the pack, the Python it runs on, and
+                // the engine it gives the server, the build's.
+                "model",
+                "python",
+                "engine-bin",
+                "host",
+                "port",
+                "alias",
+                "api-key",
+                "api-key-file",
+                // The context the inventory gives as `ctx_size`, and the 503
+                // the gateway waits on while the model loads.
+                "max-context",
+                "health-loading",
+                // Lifted, a request through the gateway, which comes from
+                // this machine, could name any file the user can read.
+                "image-remote-only",
+                // A file that could carry any of these.
+                "config",
+                // A second listener, outside the gateway.
+                "web-host",
+                "web-port",
+                // Its own loading and unloading, which llama-swap does.
+                "idle-unload",
+                "idle-sleep",
+                "lazy",
+                "model-cache-mib",
+                "max-loaded-models",
+                // A scripted engine, answering in place of the model.
+                "mock-engine",
+            ],
         }
     }
 
     /// The files every model of this kind names one of at least: its
     /// weights, which sd-server takes whole or as a diffusion model beside
-    /// its other parts. An audiocpp_server model is its directory when it
-    /// names none.
+    /// its other parts, and Basalt as one pack. An audiocpp_server model is
+    /// its directory when it names none.
     pub fn model_files(self) -> &'static [&'static str] {
         match self {
-            BackendKind::LlamaServer | BackendKind::WhisperServer => &["model"],
+            BackendKind::LlamaServer | BackendKind::WhisperServer | BackendKind::Basalt => {
+                &["model"]
+            }
             BackendKind::SdServer => &["model", "diffusion-model"],
             BackendKind::AudiocppServer => &[],
         }
@@ -414,6 +452,16 @@ pub enum InventoryError {
          ai-ctl's API key"
     )]
     ExposedListen(SocketAddr),
+    #[error(
+        "{scope}: flag `{flag}` must be written without `=`, which {kind} reads as the flag `{}` \
+         given a value",
+        .flag.split('=').next().unwrap_or_default()
+    )]
+    AssignedFlag {
+        scope: String,
+        kind: BackendKind,
+        flag: String,
+    },
 }
 
 /// Every rule an inventory breaks.
@@ -489,8 +537,9 @@ impl Inventory {
 
     /// What `model`, served by a backend of `kind`, can do: every
     /// llama-server model calls tools, and reads images when it has an
-    /// `mmproj` file; sd-server takes images as well as a prompt and makes an
-    /// image, unless the model says otherwise.
+    /// `mmproj` file; every Basalt model calls tools, and reads images when
+    /// its `vision` is on; sd-server takes images as well as a prompt and
+    /// makes an image, unless the model says otherwise.
     /// `None` for an audiocpp_server model whose task is neither `asr` nor
     /// `tts`, which the inventory cannot tell more of.
     pub fn capabilities(&self, kind: BackendKind, model: &Model) -> Option<Capabilities> {
@@ -528,8 +577,32 @@ impl Inventory {
                 Some("tts") => declared(&[Text], &[Audio]),
                 _ => return None,
             },
+            BackendKind::Basalt => Capabilities {
+                input: if self.basalt_reads_images(model) {
+                    &[Text, Image]
+                } else {
+                    &[Text]
+                },
+                output: &[Text],
+                tools: true,
+                // Each request may reach the whole context: its slots share
+                // one pool, which holds one conversation of the whole
+                // context whatever the others hold.
+                context: model.ctx_size,
+            },
         };
         Some(capabilities)
+    }
+
+    /// Whether Basalt reads a request's images for `model`: its `vision`,
+    /// the model's or the kind's, names a mode or a GPU, other than `off`.
+    /// Basalt reads none without it.
+    fn basalt_reads_images(&self, model: &Model) -> bool {
+        match self.flags(BackendKind::Basalt, model).get("vision") {
+            None | Some(FlagValue::Bool(false)) => false,
+            Some(FlagValue::Text(mode)) => mode != "off",
+            Some(_) => true,
+        }
     }
 
     /// The tokens one request to llama-server may hold, of its context of
@@ -692,12 +765,13 @@ fn check_model(parts: &InventoryParts, model: &Model, errors: &mut Vec<Inventory
     let kind = backend.kind;
     check_audiocpp(model, kind, errors);
     check_sd(model, kind, errors);
-    match (kind, model.ctx_size) {
-        (BackendKind::LlamaServer, None | Some(0)) => {
+    let chat = matches!(kind, BackendKind::LlamaServer | BackendKind::Basalt);
+    match (chat, model.ctx_size) {
+        (true, None | Some(0)) => {
             errors.push(InventoryError::MissingContextSize(id.clone()));
         }
-        (BackendKind::LlamaServer, Some(_)) | (_, None) => {}
-        (_, Some(_)) => errors.push(InventoryError::NotForKind {
+        (true, Some(_)) | (false, None) => {}
+        (false, Some(_)) => errors.push(InventoryError::NotForKind {
             model: id.clone(),
             field: "ctx_size",
             kind,
@@ -870,7 +944,9 @@ fn check_finite(scope: &str, flag: &str, value: &FlagValue, errors: &mut Vec<Inv
 /// A flag is written as its server's long name without its dashes. For
 /// llama-server, an underscore would pass the checks against the reserved
 /// and the file flags, then reach the server, which reads it as a dash; the
-/// other servers read a name as written, sd-server's own holding `_`.
+/// other servers read a name as written, sd-server's own holding `_`. For
+/// Basalt, a `=` would pass them too: its parser reads `--api-key=k` as
+/// `--api-key k`, and gives the engine `--kv=int8` as `--kv int8`.
 fn check_flag_name(scope: &str, kind: BackendKind, flag: &str, errors: &mut Vec<InventoryError>) {
     if flag.starts_with('-') {
         errors.push(InventoryError::DashedFlag {
@@ -880,6 +956,12 @@ fn check_flag_name(scope: &str, kind: BackendKind, flag: &str, errors: &mut Vec<
     } else if kind == BackendKind::LlamaServer && flag.contains('_') {
         errors.push(InventoryError::UnderscoredFlag {
             scope: scope.to_owned(),
+            flag: flag.to_owned(),
+        });
+    } else if kind == BackendKind::Basalt && flag.contains('=') {
+        errors.push(InventoryError::AssignedFlag {
+            scope: scope.to_owned(),
+            kind,
             flag: flag.to_owned(),
         });
     }
@@ -1597,7 +1679,7 @@ mod tests {
     }
 
     #[test]
-    fn a_context_size_is_llama_servers_alone() {
+    fn a_context_size_is_the_chat_servers_alone() {
         let mut parts = audio_and_image();
         for model in &mut parts.models[1..] {
             model.ctx_size = Some(4096);
@@ -2070,6 +2152,182 @@ mod tests {
         assert!(message.contains("more than once"), "{message}");
     }
 
+    /// Qwen4-35B-A3B on Basalt beside the 27B on llama.cpp, with the
+    /// defaults of Basalt's kind the shipped inventory gives it.
+    fn on_basalt() -> InventoryParts {
+        let mut parts = parts();
+        parts
+            .backends
+            .push(backend("basalt-native", BackendKind::Basalt));
+        let mut qwen4 = bare(
+            "qwen4-35b-a3b-basalt",
+            "basalt-native",
+            "llm/qwen4-35b-a3b",
+            23427,
+        );
+        qwen4
+            .files
+            .insert("model".into(), "Qwen4-35B-A3B-NVFP4.basalt".into());
+        qwen4.ctx_size = Some(524288);
+        qwen4.flags = Flags::from([("mmap-experts".into(), FlagValue::Bool(true))]);
+        parts.models.push(qwen4);
+        parts.defaults.insert(
+            BackendKind::Basalt,
+            Flags::from([
+                ("kv".into(), FlagValue::Text("nvfp4".into())),
+                ("vision".into(), FlagValue::Text("dynamic".into())),
+            ]),
+        );
+        parts
+    }
+
+    #[test]
+    fn a_basalt_model_is_accepted_beside_a_llama_server_one() {
+        let inventory = Inventory::new(on_basalt()).unwrap();
+        assert_eq!(inventory.models().len(), 2);
+        assert!(inventory.defaults(BackendKind::Basalt).is_some());
+    }
+
+    #[test]
+    fn basalt_refuses_a_second_key_a_lifted_file_guard_and_its_own_model_management() {
+        let reserved = [
+            // `basalt serve`'s own: the pack, the Python it runs on, and the
+            // engine it gives the server, the build's.
+            "model",
+            "python",
+            "engine-bin",
+            // The address, the name and the key, in either spelling.
+            "host",
+            "port",
+            "alias",
+            "api-key",
+            "api-key-file",
+            // The context, and the 503 the gateway waits on while it loads.
+            "max-context",
+            "health-loading",
+            // The guard that keeps a request from naming a local file.
+            "image-remote-only",
+            // A file that would carry any of these.
+            "config",
+            // A second listener, outside the gateway.
+            "web-host",
+            "web-port",
+            // Its own model management, which llama-swap does.
+            "idle-unload",
+            "idle-sleep",
+            "lazy",
+            "model-cache-mib",
+            "max-loaded-models",
+            "mock-engine",
+        ];
+        for flag in reserved {
+            let mut parts = on_basalt();
+            parts.models[1]
+                .flags
+                .insert(flag.into(), FlagValue::Bool(true));
+            assert_eq!(
+                errors(parts),
+                [InventoryError::ReservedFlag {
+                    scope: "model `qwen4-35b-a3b-basalt`".into(),
+                    flag: flag.into()
+                }],
+                "{flag}"
+            );
+        }
+    }
+
+    #[test]
+    fn basalt_refuses_a_flag_its_parser_would_split_at_an_equals_sign() {
+        // `--api-key=other` is `--api-key other` to Basalt's argparse.
+        let mut parts = on_basalt();
+        parts.models[1]
+            .flags
+            .insert("api-key=other".into(), FlagValue::Bool(true));
+        parts.models[1]
+            .files
+            .insert("config=x".into(), "basalt.json".into());
+        let assigned = |scope: &str, flag: &str| InventoryError::AssignedFlag {
+            scope: scope.into(),
+            kind: BackendKind::Basalt,
+            flag: flag.into(),
+        };
+        assert_eq!(
+            errors(parts),
+            [
+                assigned("model `qwen4-35b-a3b-basalt` files", "config=x"),
+                assigned("model `qwen4-35b-a3b-basalt`", "api-key=other"),
+            ]
+        );
+        assert_eq!(
+            assigned("model `m`", "api-key=other").to_string(),
+            "model `m`: flag `api-key=other` must be written without `=`, which basalt reads \
+             as the flag `api-key` given a value"
+        );
+    }
+
+    #[test]
+    fn a_basalt_model_calls_tools_and_reads_images_unless_its_vision_is_off() {
+        use FlagValue::{Bool, Int, Text};
+        let text = Capabilities {
+            input: &[Modality::Text],
+            output: &[Modality::Text],
+            tools: true,
+            context: Some(524288),
+        };
+        let images = Capabilities {
+            input: &[Modality::Text, Modality::Image],
+            ..text.clone()
+        };
+        let inventory = Inventory::new(on_basalt()).unwrap();
+        assert_eq!(
+            capabilities_of(&inventory, "qwen4-35b-a3b-basalt"),
+            Some(images.clone()),
+            "the kind's default, dynamic"
+        );
+        // The model's own `vision` over the kind's, or none.
+        for (vision, expected) in [
+            (Some(Text("cpu".into())), &images),
+            (Some(Int(0)), &images),
+            (Some(Text("off".into())), &text),
+            (Some(Bool(false)), &text),
+            (None, &text),
+        ] {
+            let mut parts = on_basalt();
+            parts
+                .defaults
+                .get_mut(&BackendKind::Basalt)
+                .unwrap()
+                .remove("vision");
+            if let Some(vision) = vision.clone() {
+                parts.models[1].flags.insert("vision".into(), vision);
+            }
+            let inventory = Inventory::new(parts).unwrap();
+            assert_eq!(
+                capabilities_of(&inventory, "qwen4-35b-a3b-basalt").as_ref(),
+                Some(expected),
+                "{vision:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_basalt_model_needs_its_pack_and_a_context_size() {
+        let mut parts = on_basalt();
+        parts.models[1].files.clear();
+        parts.models[1].ctx_size = None;
+        assert_eq!(
+            errors(parts),
+            [
+                InventoryError::MissingContextSize("qwen4-35b-a3b-basalt".into()),
+                InventoryError::MissingFile {
+                    model: "qwen4-35b-a3b-basalt".into(),
+                    kind: BackendKind::Basalt,
+                    files: &["model"],
+                },
+            ]
+        );
+    }
+
     #[test]
     fn backend_kinds_round_trip_through_their_names() {
         // Each kind is named after its server's binary.
@@ -2079,7 +2337,8 @@ mod tests {
                 "llama-server",
                 "whisper-server",
                 "sd-server",
-                "audiocpp_server"
+                "audiocpp_server",
+                "basalt"
             ]
         );
         for kind in BackendKind::ALL {

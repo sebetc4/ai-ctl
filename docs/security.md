@@ -64,6 +64,17 @@ the user, which can read everything ai-ctl reads.
   `listen-port` for `sd-server`; `host`, `port`, `config` and the UI's flags for
   `audiocpp_server`, whose configuration ai-ctl writes under
   `~/.local/state/ai-ctl/gateway/audiocpp/`, in a directory only the user can read.
+- **Basalt**, `basalt serve`, on the same address and ports, from ai-ctl's build only: it requires
+  the key by an option of its own, which ai-ctl gives the key file (§3), on `/v1/*` by its help at
+  v0.8.0. ai-ctl passes the loopback address and `--image-remote-only`, so that a request, which
+  through the gateway comes from this machine, names no file of it, but under the folders and
+  hosts the inventory opens with `image-dir` and `image-url-host`. It reserves the flags that would
+  move the server or open it: `host`, `port`, `web-host` and `web-port`, a second listener; `config`,
+  a file that could carry any of them; `image-remote-only`; Basalt's own loading and unloading of
+  models, which llama-swap does, `lazy`, `idle-unload`, `idle-sleep`, `model-cache-mib` and
+  `max-loaded-models`; `mock-engine`; and `engine-bin`, the engine `basalt serve` gives its server,
+  the build's. A flag written with `=` is refused, Basalt's parser reading `--api-key=k` as
+  `--api-key k`.
 
 Loopback keeps the network out, not the machine's other users: every local process reaches it.
 
@@ -99,8 +110,9 @@ The first `ai-ctl up` that starts the gateway creates the key: 32 random bytes i
 `~/.local/state/ai-ctl/api-key` (under `$XDG_STATE_HOME` when that is set), mode 0600, written
 whole or not at all. Later runs keep it. `up` passes it to llama-swap in the variable
 `AI_CTL_API_KEY`. The configuration reads it as `apiKeys: ["${env.AI_CTL_API_KEY}"]` and gives it
-to each backend as `LLAMA_API_KEY`, with `--env LLAMA_API_KEY` for a container; `sd-server`,
-which reads no key from its environment, gets the file's path by its own `--api-key-file`. A key
+to each backend as `LLAMA_API_KEY`, with `--env LLAMA_API_KEY` for a container; `sd-server` and
+Basalt, which read no key from their environment, get the file's path by their own
+`--api-key-file`. A key
 written by hand in its place is one line of printable ASCII without a comma, the spaces and tabs
 around it and the line's end left out, as `sd-server` reads it; a file holding anything else, a
 second key included, stops `up` before the gateway starts. Therefore:
@@ -110,8 +122,8 @@ second key included, stops `up` before the gateway starts. Therefore:
 - a process's environment, `/proc/<pid>/environ`, is readable by its owner only (mode 0400);
 - llama-swap refuses to start without the variable, so a gateway never runs open by mistake;
 - the gateway and its backends keep the key `up` started them with, whatever happens to the file
-  afterwards, but a model of `sd-server`, which reads the file each time it starts: started
-  after the file changed, it holds the new key while the gateway holds the old one, until
+  afterwards, but a model of `sd-server` or Basalt, which read the file each time they start:
+  started after the file changed, it holds the new key while the gateway holds the old one, until
   `ai-ctl down` and `ai-ctl up`
   ([stable-diffusion-cpp.md §3](image/stable-diffusion-cpp.md#3-the-key)).
 

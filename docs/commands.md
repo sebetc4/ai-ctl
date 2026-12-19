@@ -420,10 +420,11 @@ defaults and its flags. ai-ctl adds to each kind's command:
 | `whisper-server` | `--inference-path /v1/audio/transcriptions`, the route llama-swap forwards; `--language auto`, unless a table sets `language` |
 | `sd-server` | `--eager-load`, so that its first request reads every weight at once, not each on its first use; `--api-key-file <file>`, the file `up` keeps the key in |
 | `audiocpp_server` | `--config <file>` and `--no-ui`: the file is the JSON `up` writes, `~/.local/state/ai-ctl/gateway/audiocpp/<model>.json`, with the model's `family`, `task`, `mode`, path, `session_options` and voices, loaded at start; the entry carries its content as a comment |
+| `basalt` | `serve --python python/bin/python3`, the build's own Python, which `basalt serve` reads from the build's directory; `--alias <model>`, `--api-key-file <file>`, the model's `--max-context` from its `ctx_size`, `--health-loading 503`, so that `/health` answers 503 until the model is loaded, and `--image-remote-only`, so that a request names no file of the machine; `PYTHONNOUSERSITE=1` and an empty `PYTHONPATH` and `PYTHONHOME` in its environment, so that its Python imports none of the user's own packages |
 
 Each entry's readiness check is its server's `/health`, and `/` for `sd-server`, which has no
 other route open without the key. The key reaches each server as `LLAMA_API_KEY` in its
-environment, never in the file; `sd-server` reads it from the key file
+environment, never in the file; `sd-server` and `basalt` read it from the key file
 ([security.md §3](security.md#3-the-api-key)). When the inventory holds an `sd-server` model, the
 configuration also sets llama-swap's `upstream.ignorePaths`, so that the poll of a job, `GET
 /upstream/<model>/sdcpp/v1/jobs/<id>`, never starts a stopped model
