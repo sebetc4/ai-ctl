@@ -1,6 +1,7 @@
 # Command Reference
 
-Every command of ai-ctl, with its arguments, options, defaults, output and exit status. The
+Every command of ai-ctl, with its arguments, options, defaults, output and exit status, but
+`build` and its subcommands, which [builds.md](builds.md) gives with each project's recipe. The
 [README](../README.md) walks through the same commands in the order of a first install;
 `ai-ctl <command> --help` prints each one's options.
 
@@ -8,12 +9,12 @@ Every command of ai-ctl, with its arguments, options, defaults, output and exit 
 |---|---|
 | [`init`](#init) | Install the inventory of backends and models into the config directory |
 | [`doctor`](#doctor) | Check everything the stack needs on this machine, read-only |
-| [`build`](#build) | Build a backend from its sources |
-| [`build outdated`](#build-outdated) | Tell where each current build stands against its project's newest release |
-| [`build update`](#build-update) | Build what `build outdated` finds, each project at its newest release |
-| [`build list`](#build-list) | List the installed builds |
-| [`build use`](#build-use) | Make an installed build the current one, without compiling |
-| [`build prune`](#build-prune) | Remove all but the newest builds |
+| [`build`](builds.md#build) | Build a backend from its sources |
+| [`build outdated`](builds.md#build-outdated) | Tell where each current build stands against its project's newest release |
+| [`build update`](builds.md#build-update) | Build what `build outdated` finds, each project at its newest release |
+| [`build list`](builds.md#build-list) | List the installed builds |
+| [`build use`](builds.md#build-use) | Make an installed build the current one, without compiling |
+| [`build prune`](builds.md#build-prune) | Remove all but the newest builds |
 | [`gateway install`](#gateway-install) | Download the llama-swap release ai-ctl pins, verify it and make it current |
 | [`gateway config`](#gateway-config) | Print the configuration `up` gives llama-swap |
 | [`up`](#up) | Start the gateway, and return once it answers |
@@ -151,230 +152,6 @@ ai-ctl doctor
 ai-ctl doctor --json | jq '.sections[].checks[] | select(.status == "fail")'
 ```
 
-## build
-
-```text
-ai-ctl build [--ref <REF>] [--force] [--jobs <N>] <PROJECT>
-ai-ctl build <outdated|update|list|use|prune> …
-```
-
-Compiles a project from its sources for the RTX 5090's architecture, `120a-real`, and installs the
-result as a new build that becomes the current one. The progress goes to stderr, rewritten in
-place on a terminal; the build's id, commit, CUDA toolkit, host compiler and duration to stdout,
-with the patches applied, the Python it installed, the current binary's path and the build it
-replaces.
-
-| Argument | Meaning |
-|---|---|
-| `PROJECT` | Project to build: one with a recipe in ai-ctl, in the table below |
-
-| Option | Value | Default | Meaning |
-|---|---|---|---|
-| `--ref` | `REF` | `latest` | Git tag, branch or commit to build; `latest` is the newest release tag, in the form the table below gives |
-| `--force` | — | off | Build again a build that is already installed |
-| `--jobs` | `N`, above zero | one per processor | Parallel compile jobs |
-
-Each project's recipe:
-
-| Project | Repository, and the submodules built | Release tags | Server | Smoke test | Device listing | Patches |
-|---|---|---|---|---|---|---|
-| `llama.cpp` | `ggml-org/llama.cpp` | `vX.Y.Z`; its nightly `b<N>` are none | `llama-server` | `--version` prints `version: ` | `--list-devices` | — |
-| `whisper.cpp` | `ggml-org/whisper.cpp` | `vX.Y.Z` | `whisper-server` | `--help` names `--inference-path` | — | `api-key.patch`, `reuse-address.patch` |
-| `stable-diffusion.cpp` | `leejet/stable-diffusion.cpp`, with `ggml` and CUTLASS, `thirdparty/cutlass` | `master-<N>-<hash>` | `sd-server` | `--version` prints `stable-diffusion.cpp version` | `--list-devices` | `listen-failure.patch`, `reuse-address.patch`, `wait-for-job.patch`, `z-image-parts.patch` |
-| `audio.cpp` | `0xShug0/audio.cpp` | `vX.Y.Z` | `audiocpp_server` | `--version` prints `audio.cpp ` | `--list-devices` | `api-key.patch` |
-| `basalt` | `jesdga95/basalt` | `vX.Y.Z`; its test builds `vX.Y.Z-test.…` are none | `basalt`, for the architectures `qwen4exp` and `qwen35` | `doctor` prints `with the packages uv.lock pins` | — | — |
-
-Basalt's server is written in Python, and its build holds all it runs on: the binary in `bin/`, the
-files of the sources the server reads, `serve/`, `data/`, `tools/`, `docs/`, which its web console
-searches, `pyproject.toml` and `uv.lock`, the licences, and Python 3.13.12 in `python/`, which no other build and no package of the system
-shares. `uv` 0.9.30 or newer installs that Python, then the packages `uv.lock` pins, wheels only,
-each checked against the digest the lock records, the list kept as `requirements.txt`. The smoke
-test is `basalt doctor` on that Python, without the packages the user installed for a Python of
-their own (`PYTHONNOUSERSITE=1`, `PYTHONPATH` and `PYTHONHOME` left out): the driver, the GPU,
-cuBLAS, and each package at its pinned version; it takes port 0, since it fails on a port in use and
-its default is the gateway's. The build takes some 400 MB, and goes whole with `build prune`.
-
-A build passes `doctor`'s GPU and Toolchain checks, `uv`'s with them for Basalt, or is refused with their remedies, then clones
-the repository once (`--filter=blob:none`), checks out the commit with the submodules its recipe
-names, fetched the same way, a submodule's own within it and none the commit does not hold, a submodule a kill left without a commit during its first fetch cloned again, applies the recipe's patches, installs the server's Python for Basalt, ahead of a compile that a
-failed download then does not cost, configures a fresh CMake tree with every
-compiler named, builds the target, runs the new binary's smoke test, which must exit 0 and print
-its text, and its device listing, which must list a CUDA device, and installs it under its id: the
-release tag, or the commit's first ten digits. A release's build also takes the options its recipe
-sets for a release alone: llama.cpp's `LLAMA_BUILD_IS_DEV=OFF`, with which `--version` prints the
-release's version, `1.0.0`, where a commit no release tags prints `1.0.0-dev`; a commit both forms
-tag, such as `b12359`, which `v1.0.0` tags too, is built as `v1.0.0`. Nothing is installed when a step fails: a release one of the patches does not apply to is refused before the
-compile, naming the patch, and so is one of Basalt without a file its server reads, such as those before `v0.8.0`, which had no `uv.lock`; a failed compile's error quotes the last lines of
-`logs/build-<project>.log`, the other steps' errors their own cause, such as the new binary's
-output, and the build tree stays in `work/<project>/` until the next build. A build stopped by a
-Ctrl-C or a kill leaves a hidden folder beside the builds, `.staging-<id>-<pid>`, some 200 MB for
-Basalt during its compile, which the project's next build removes. A build whose id is
-installed already, or whose directory is there but not a readable build, is refused without
-`--force`: a release tag given to `--ref` is refused at once, before the checks and the fetch, any
-other reference once checked out, since the checkout decides its id. With `--force`, the new build
-takes the installed one's place under the same path, so it is refused while the running gateway
-serves that build, before the compile and again before the install: the error names `ai-ctl down`.
-
-```bash
-ai-ctl build llama.cpp                  # the newest release
-ai-ctl build llama.cpp --ref 79e2e74    # a tag, a branch or a commit
-ai-ctl build llama.cpp --ref v1.0.0 --force --jobs 8
-```
-
-### build outdated
-
-```text
-ai-ctl build outdated [PROJECT]
-```
-
-Tells where each current build stands, one line per project on stdout: its current build, its
-project's newest release and a verdict, then llama-swap's line. It reads and changes nothing, takes
-no lock and needs no clone; `doctor`, which stays local and fast, does not make this check. The
-newest release comes from `git ls-remote --tags --refs` on the recipe's repository, the tags of the
-recipe's form ordered by number, as `build` chooses `latest`.
-
-```text
-llama.cpp             v0.9.0               newest v1.0.0               behind
-whisper.cpp           v1.9.5               newest v1.9.5               current
-stable-diffusion.cpp  master-1024-77b72a2  newest master-1068-fc350be  behind
-audio.cpp             v0.9.3               newest v0.9.4               behind
-llama-swap            v284                 pinned v284                 current
-```
-
-| Argument | Default | Meaning |
-|---|---|---|
-| `PROJECT` | each project a backend of the inventory builds, in the recipes' order | Only this project, built by the inventory or not; the inventory is not read |
-
-| Verdict | Meaning |
-|---|---|
-| `current` | At the newest release, or past it, as after a release its project withdrew |
-| `behind` | At an older release |
-| `not built` | No current build; one a `current` link names but that cannot be read is warned of on stderr, and counts as none |
-| `built from a commit` | Built through a `--ref` that no release names, or at a llama.cpp nightly `b<N>`, as ai-ctl built them before 0.3.1 |
-| `off its recipe: …` | At the newest release or past it, but built before its recipe applied a patch, set a CMake option or changed its Python, as `doctor` reports it |
-| `cannot read its releases: …` | The repository could not be read or holds no release, or ai-ctl has no recipe for the project; the other projects are still told |
-
-llama-swap's line sets its current release beside the release this ai-ctl pins, and never beside
-its project's newest: a newer llama-swap reaches a machine through a release of ai-ctl
-([security.md §7](security.md#llama-swap-releases)). Behind the pin, or not installed, it names
-`ai-ctl gateway install`, and says when `up` refuses the release for its age, older than v267;
-ahead of the pin, the same command, which goes back to it. Whether the release was checked against
-a pinned digest is told by `doctor`'s llama-swap check and `up`, never by this line.
-
-Exit status: `0` when each project is `current`; `4` when one is `behind`, `not built`, `built from
-a commit` or `off its recipe`; `1` when a project cannot be read, the others printed first, over
-`4`. llama-swap's line never changes it.
-
-```bash
-ai-ctl build outdated
-ai-ctl build outdated llama.cpp
-```
-
-### build update
-
-```text
-ai-ctl build update [--jobs <N>] [PROJECT]
-```
-
-Builds what [`build outdated`](#build-outdated) finds, each project in turn and each as `ai-ctl
-build <project>` builds its newest release: the checks, the fetch, the patches, the smoke test.
-Each new build becomes the current one, and the build it replaces stays for `build use`, but for a
-build off its recipe, which its new build of the same release replaces in place: no other build is
-removed. The progress goes to stderr; stdout gets one line per project, built with the build it
-replaces, already current, or failed with its cause, then what is left to do.
-
-```text
-llama.cpp             built v1.0.0 (was v0.9.0)
-whisper.cpp           already current
-stable-diffusion.cpp  failed: stable-diffusion.cpp master-1068-fc350be cannot be built: its patch listen-failure.patch does not apply; `--ref` builds a release it applies to: …
-audio.cpp             built v0.9.4 (was v0.9.3)
-The builds replaced stay installed: `ai-ctl build use <project> <id>` goes back to one.
-The running gateway keeps its builds until `ai-ctl down` then `ai-ctl up`.
-```
-
-| Argument | Default | Meaning |
-|---|---|---|
-| `PROJECT` | each project a backend of the inventory builds | Only this project, built by the inventory or not; the inventory is not read |
-
-| Option | Value | Default | Meaning |
-|---|---|---|---|
-| `--jobs` | `N`, above zero | one per processor | Parallel compile jobs |
-
-A failure stops its project only: a patch that no longer applies, a compile, a smoke test or a
-repository that cannot be read is reported and the next project goes on. A project `behind` or
-`built from a commit` whose newest release is installed already, which `build use` went back from,
-is refused as `build` refuses it, naming `build use`. A project `off its recipe` is built again at
-its own release, never an older one, as `--force` would, so refused while the running gateway
-serves that build, the error naming `ai-ctl down`; past the newest release, whose tag the project
-withdrew and the fetch drops, it fails, naming `ai-ctl build <project>` for the newest release.
-llama-swap is never built or installed here: `ai-ctl gateway install` does it, at the release this
-ai-ctl pins.
-
-Exit status: `0` when nothing failed, `1` otherwise.
-
-```bash
-ai-ctl build update
-ai-ctl build update --jobs 8 llama.cpp
-```
-
-### build list
-
-```text
-ai-ctl build list [PROJECT]
-```
-
-Lists the installed builds of each project, newest first, one line per build: its id, its date,
-the commit's first ten digits, the CUDA toolkit and the host compiler; `*` marks the current one.
-A directory that is not a readable build is listed as such. A `current` link that names no
-installed build, whether the build is gone or its directory is not a readable build, is a warning
-on stderr with its remedy.
-
-| Argument | Default | Meaning |
-|---|---|---|
-| `PROJECT` | every project | Only this project's builds |
-
-### build use
-
-```text
-ai-ctl build use <PROJECT> <ID>
-```
-
-Makes an installed build the current one, without compiling, and names the build it replaces. The
-running gateway keeps its build until `ai-ctl down` then `ai-ctl up`.
-
-| Argument | Meaning |
-|---|---|
-| `PROJECT` | Project, such as `llama.cpp` |
-| `ID` | Build id, as `build list` shows it; it must be installed |
-
-```bash
-ai-ctl build use llama.cpp v0.9.0
-```
-
-### build prune
-
-```text
-ai-ctl build prune --keep <N> [PROJECT]
-```
-
-Removes every build but the `N` newest and the current one, which is always kept, and prints what
-it removed and kept. Nothing is removed when the running gateway serves one of the builds to
-remove: the error names `ai-ctl down` then `ai-ctl up`, which restart it on the current build. A
-removal that fails stops the prune, and its error names the builds removed before it.
-
-| Argument | Default | Meaning |
-|---|---|---|
-| `PROJECT` | every project | Only this project's builds |
-
-| Option | Value | Default | Meaning |
-|---|---|---|---|
-| `--keep` | `N`, zero or more | required | How many of the newest builds to keep, besides the current one |
-
-```bash
-ai-ctl build prune --keep 3
-ai-ctl build prune --keep 0 llama.cpp   # only the current build is left
-```
-
 ## gateway
 
 ```text
@@ -436,7 +213,7 @@ exceeds the pool takes all of it, and runs alone
 can do, its `capabilities` — what it reads and writes, whether it calls tools, the context of one
 request —, from its kind and its entry, which llama-swap shows clients in `/v1/models` before any
 model is loaded ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). Each server's options and routes are in its document:
-[stack.md](stack.md#4-engine-and-runtime) for llama-server and Basalt,
+[llm/llama-cpp.md](llm/llama-cpp.md#6-arguments-behind-the-gateway), [llm/basalt.md](llm/basalt.md#2-arguments-behind-the-gateway),
 [whisper-cpp.md](audio/whisper-cpp.md), [stable-diffusion-cpp.md](image/stable-diffusion-cpp.md),
 [audio-cpp.md](audio/audio-cpp.md).
 

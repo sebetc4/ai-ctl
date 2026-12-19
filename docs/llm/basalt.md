@@ -1,0 +1,99 @@
+# LLM: Basalt
+
+[Basalt](https://github.com/jesdga95/basalt) is an inference engine for NVIDIA's Blackwell cards: a
+CUDA engine under a server written in Python, `basalt serve`, which reads one file per model, its
+`.basalt` pack, the weights in NVFP4 with their drafters and vision tower inside. Its server speaks
+the APIs of OpenAI and Anthropic, `/v1/chat/completions`, `/v1/responses` and `/v1/messages` among
+them (`docs/api.md` at v0.8.0). At 8K it decodes the 27B at 154 tokens a second, where llama.cpp
+gives 79, and Qwen4-35B-A3B at 320 ([bench-results.md](../bench-results.md)).
+
+ai-ctl builds it, `ai-ctl build basalt`, and the gateway serves the inventory's `basalt` models
+with it: `qwen3.8-27b-basalt`, loaded when the gateway starts, and `qwen4-35b-a3b-basalt`
+([stack.md](../stack.md#decisions), 2026-12-15). This document says how it builds, runs, loads
+and fails, and its arguments and settings behind the gateway. The models and their packs, their
+budgets and the clients are in [stack.md](../stack.md), llama.cpp in [llama-cpp.md](llama-cpp.md),
+the GPU's sharing in [gpu/llama-swap.md](../gpu/llama-swap.md).
+
+---
+
+## 1. The Engine
+
+- **Its build.** `ai-ctl build basalt` builds it at its releases `vX.Y.Z`, for its architectures
+  `qwen35`, the 27B's, and `qwen4exp`, Qwen4-35B-A3B's, with inside the build the Python its server
+  runs on and the packages its `uv.lock` pins by hash ([builds.md](../builds.md#build),
+  [security.md §7](../security.md#build-sources)). The gateway runs that build alone: the inventory
+  takes an image for `llama-server` only.
+- **One process per model**, as for llama.cpp: llama-swap starts `basalt serve` with the model's
+  pack and context (§2), and its `ttl` stops it. Basalt's own loading and unloading of models is
+  refused in the inventory, so that llama-swap alone swaps
+  ([security.md §2](../security.md#2-what-listens)).
+- **Its memory.** The KV cache in 4 bits, `--kv nvfp4`: 18 KiB per position for the 27B, against
+  33 in `int8` (Basalt's guide of the 27B at v0.8.0). Its slots share one pool of KV pages, which
+  always holds one conversation of the whole context. The vision tower, with `--vision dynamic`,
+  borrows VRAM for the image it reads and holds none between images. Qwen4-35B-A3B's experts are
+  read from the pack's file rather than copied into RAM, `--mmap-experts`: 10 GiB of RAM given
+  back for a third of the prefill at 8K, and its n-gram table, most of the file, is read from the
+  SSD (probes of 2026-12-17, roadmap `basalt-adoption`).
+- **While it loads and when it fails.** `/health` answers 503 until the model is loaded, then 200
+  with `"loaded": true`. A load Basalt refuses, such as a context whose KV the free VRAM cannot
+  hold, has `/health` answer 200 with `"loaded": false` and each request 503 with the reason. A
+  refused first load then ends the server 2 to 3 s later; a load refused after the start, such as the
+  engine's restart after it stopped, leaves it up, which `ai-ctl status` reports
+  ([commands.md](../commands.md#status)). Its engine killed during a request: a 503 that says so, the
+  VRAM given back, and the next request starts it again in 3.8 s, the Python server having lived
+  on (probes of 2026-12-17 and 2026-12-19, roadmap `basalt-adoption`).
+- **Its connections.** Its server answers in HTTP/1.0 and closes each connection after its answer,
+  so llama-swap never writes to a connection the server closed, and its entry needs no
+  `disableKeepAlives` ([llama-cpp.md §6](llama-cpp.md#6-arguments-behind-the-gateway)).
+
+## 2. Arguments Behind the Gateway
+
+ai-ctl writes each `basalt` model's command as below, `<model flags>` holding the flags of
+`[defaults.basalt]` overlaid with the model's own:
+
+```
+basalt serve --python python/bin/python3 --host 127.0.0.1 --port ${PORT} --alias <model id>
+  --api-key-file <key file> --model <pack> --max-context <ctx_size> --health-loading 503
+  --image-remote-only <model flags>
+```
+
+Basalt runs on the build's own Python, which `basalt serve` reads from the build's directory; its
+`/health` answers 503 until the model is loaded, where it answers 200 by default, and
+`--image-remote-only` refuses a request that names a file of the machine as an image
+([security.md §2](../security.md#2-what-listens)). It reads the gateway's key from the file `up`
+keeps it in, by its own `--api-key-file`, and its entry passes no key in its environment
+([security.md §3](../security.md#3-the-api-key)). Basalt's
+entry sets `env: ["PYTHONNOUSERSITE=1", "PYTHONPATH=", "PYTHONHOME="]`, as its build's smoke test
+runs it: its Python imports none of the packages the user installed for a Python of their own,
+which would come before those the build pins, and the two empty variables, which Python ignores,
+take out those llama-swap would pass on from its own environment.
+
+## 3. Settings Not to Miss
+
+By `[defaults.basalt]` unless a model says otherwise:
+
+- **`max-running = 1`**: one request at a time, which gets the whole context.
+- **`kv = "nvfp4"`**: about half of `int8`'s memory, which lets the contexts of
+  [stack.md §6.2](../stack.md#62-vram-budgets) fit the card (the user's decision, 2026-12-17). Its answers on real work are still to be looked at: should
+  they turn incoherent at long contexts, go back to `int8` with a smaller `ctx_size`, 98,304 for
+  the 27B, which peaked at 22583 MiB (probes of 2026-12-17, roadmap `basalt-adoption`).
+- **`vision = "dynamic"`**: Basalt's vision is `off` by default, which reads no image (Basalt's
+  configuration reference at v0.8.0); the model's declared capabilities follow the setting
+  ([gpu/llama-swap.md](../gpu/llama-swap.md#what-each-model-can-do)).
+- **`fit-max-tokens = true`**: a request whose `max_tokens` runs past the context gets an answer
+  cut to the room left, not a 400; clients send a large `max_tokens` by habit.
+- **`reasoning-effort = "medium"`** on the 27B, as on llama.cpp. Qwen4-35B-A3B's levels are
+  `xhigh`, `high`, `low` and `off`, `high` by default (Basalt's guide at v0.8.0).
+- **Idle unload**: the gateway's `ttl` stops an idle Basalt model after 30 minutes. Basalt's own
+  `idle-unload` and `idle-sleep` are refused in the inventory: they would keep the process and
+  load the model again on the next request, whatever else holds the VRAM by then.
+
+---
+
+## Sources
+
+- [Basalt](https://github.com/jesdga95/basalt), and at v0.8.0 its
+  [API reference](https://github.com/jesdga95/basalt/blob/v0.8.0/docs/api.md),
+  [configuration reference](https://github.com/jesdga95/basalt/blob/v0.8.0/docs/configuration/index.md),
+  and its guides of [Qwen3.8-27B](https://github.com/jesdga95/basalt/blob/v0.8.0/docs/models/qwen38-27b.md)
+  and [Qwen4-35B-A3B](https://github.com/jesdga95/basalt/blob/v0.8.0/docs/models/qwen4-35b-a3b.md)

@@ -112,7 +112,7 @@ do not read this list. A model added to the inventory appears turned on.
   in typing. Keep **Title Generation** (Génération du Titre).
 
 With `parallel = 1`, a question asked while an agent runs waits for the agent to finish
-([stack.md §6.5](stack.md#65-settings-not-to-miss)).
+([llm/llama-cpp.md §7](llm/llama-cpp.md#7-settings-not-to-miss)).
 
 ---
 

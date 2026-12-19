@@ -57,7 +57,7 @@ the user, which can read everything ai-ctl reads.
   `--host 127.0.0.1` and reserves the flags `host` and
   `port`, so no inventory moves a backend off loopback, `expose` or not. An image backend runs
   with `--network host` and binds the same address
-  ([stack.md §4.4](stack.md#44-native-build-or-official-image)).
+  ([llm/llama-cpp.md §4](llm/llama-cpp.md#4-native-build-or-official-image)).
 - **The audio and image backends**, `whisper-server`, `sd-server` and `audiocpp_server`, on the
   same address and ports, from ai-ctl's builds only: an inventory cannot run them from an image.
   `whisper-server` and `audiocpp_server` require the key by ai-ctl's patches (§7), every route
@@ -513,7 +513,7 @@ with the publisher's.
 
 An image backend runs under rootless `podman run` with `--network host`,
 `--security-opt label=disable`, the GPU, the models directory mounted read-only, and
-`LLAMA_API_KEY` in its environment ([stack.md §4.4](stack.md#44-native-build-or-official-image)).
+`LLAMA_API_KEY` in its environment ([llm/llama-cpp.md §4](llm/llama-cpp.md#4-native-build-or-official-image)).
 An image is therefore code that holds the key and reaches every service on the host's loopback.
 
 - An image reference may carry a digest, `<image>:<tag>@sha256:<digest>`. podman then runs the
@@ -605,7 +605,7 @@ and the configuration directory keep the umask's mode: they hold no secret.
   probed in network namespaces on 2026-10-19.
 - Phase 0 of the `v2-review-fixes` roadmap, whose report records each probe and the live check of
   2026-10-16: the gateway `ai-ctl up` started, OpenCode and OpenWebUI through it.
-- [stack.md](stack.md) §4.4, §5, §6.4 and §7.
+- [stack.md](stack.md) §5, §6.4 and §7; [llm/llama-cpp.md](llm/llama-cpp.md) §4; [llm/basalt.md](llm/basalt.md) §2.
 - llama-swap v263's embedded guides *CORS and browser access* and *API keys*, extracted from the
   binary.
 - llama-swap v277's `internal/server/auth.go`, its refusal of Basic credentials across sites,

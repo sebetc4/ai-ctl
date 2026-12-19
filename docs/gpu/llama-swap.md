@@ -62,8 +62,8 @@ backends, each with one model or more; each model's `vram_mib` is its peak measu
 
 | Domain | Backend | What it is | GPU notes |
 |---|---|---|---|
-| LLM | Basalt (`basalt serve`), [stack.md §4.5](../stack.md#45-basalt) | Its own NVFP4 packs, a CUDA engine under a Python server; OpenAI and Anthropic APIs; `qwen3.8-27b-basalt` and `qwen4-35b-a3b-basalt` | 22539 and 23427 MiB, measured on 2026-12-17 at v0.8.0, their contexts filled: each runs alone |
-| LLM | llama.cpp (`llama-server`), [stack.md](../stack.md) | GGUF inference, OpenAI and Anthropic APIs; `qwen3.8-27b-llama`, the 27B should Basalt fail | 21422 MiB for the 27B, measured on 2026-11-14 at v1.0.0 built with CUDA 13.5: it runs alone |
+| LLM | Basalt (`basalt serve`), [llm/basalt.md](../llm/basalt.md) | Its own NVFP4 packs, a CUDA engine under a Python server; OpenAI and Anthropic APIs; `qwen3.8-27b-basalt` and `qwen4-35b-a3b-basalt` | 22539 and 23427 MiB, measured on 2026-12-17 at v0.8.0, their contexts filled: each runs alone |
+| LLM | llama.cpp (`llama-server`), [llm/llama-cpp.md](../llm/llama-cpp.md) | GGUF inference, OpenAI and Anthropic APIs; `qwen3.8-27b-llama`, the 27B should Basalt fail | 21422 MiB for the 27B, measured on 2026-11-14 at v1.0.0 built with CUDA 13.5: it runs alone |
 | Speech-to-text | whisper.cpp (`whisper-server`), [audio/whisper-cpp.md](../audio/whisper-cpp.md) | ggml; `/v1/audio/transcriptions` | 2213 and 3895 MiB for large-v3-turbo and large-v3 |
 | Speech, all tasks | audio.cpp (`audiocpp_server`), [audio/audio-cpp.md](../audio/audio-cpp.md) | ggml; TTS, voice cloning, ASR (110+ model families); `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/tasks/run` | 5550 MiB for Qwen3-ASR, 5530 to 12610 MiB for the five TTS models, measured on 2026-11-16 at v0.9.5 built with CUDA 13.5, the cloning ones with the voice library's longest reference, 38.56 s |
 | Image and video | stable-diffusion.cpp (`sd-server`), [image/stable-diffusion-cpp.md](../image/stable-diffusion-cpp.md) | ggml; `/v1/images/generations`, `/v1/images/edits`, and its own jobs for videos | 12093 to 23937 MiB for the 16 image and three video models, measured in 2026-12 at `master-1203-da1c031`, each the highest peak its requests reached, their weights in RAM (2 to 33 GiB): each runs alone but Anima Turbo, HiDream-O1-Image Dev and Z-Image Turbo, which leave room for a speech model |
@@ -80,7 +80,7 @@ comparison drops only a model that fails. Set aside: one model per use, chosen o
 ### To Come
 
 - **Python backends**: Voxtral through vLLM-Omni and Fish Speech, each a server run from a Python
-  environment of its own, as Basalt's build holds one ([stack.md §4.5](../stack.md#45-basalt));
+  environment of its own, as Basalt's build holds one ([llm/basalt.md](../llm/basalt.md#1-the-engine));
   ai-ctl has no recipe for them yet. audio.cpp serves Voxtral 4B TTS and Fish S2 Pro meanwhile.
 - **stable-diffusion.cpp's own web UI**, served by `sd-server` through the gateway with the key,
   for the editing OpenWebUI lacks: a mask, the seed, the steps, the strength.

@@ -116,7 +116,7 @@ still need.
 installs the result as a new build that becomes the current one. Each project has a recipe in ai-ctl:
 llama.cpp, its `llama-server` target; whisper.cpp, `whisper-server`; stable-diffusion.cpp,
 `sd-server`; audio.cpp, `audiocpp_server`; and Basalt, `basalt`, with the Python its server runs
-on. [docs/commands.md](docs/commands.md#build) gives
+on. [docs/builds.md](docs/builds.md#build) gives
 each recipe. A build:
 
 1. passes the GPU and Toolchain checks of `doctor`, or is refused with their remedies;
