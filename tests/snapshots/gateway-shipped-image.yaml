@@ -22,7 +22,7 @@ models:
       --alias qwen3.8-27b-basalt
       --api-key-file /home/user/.local/state/ai-ctl/api-key
       --model /ai/models/llm/qwen3.8-27b/basalt/Qwen3.8-27B-QUASAR-NVFP4.basalt
-      --max-context 163840
+      --max-context 147456
       --health-loading 503
       --image-remote-only
       --fit-max-tokens
@@ -41,7 +41,7 @@ models:
       in: ["text", "image"]
       out: ["text"]
       tools: true
-      context: 163840
+      context: 147456
     capacities:
       vram: 22539
     evict_cost: 22539

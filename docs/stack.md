@@ -24,7 +24,7 @@ which `ai-ctl init` installs; that file is the source of truth for every value q
 | Second engine | **vLLM**, only for a targeted NVFP4 test. **SGLang abandoned** on this machine |
 | Chat models | **Qwen3.8-27B** on Basalt, its QUASAR NVFP4 pack, preloaded; **Qwen4-35B-A3B** on Basalt, its NVFP4 pack; **Qwen3.8-27B** on llama.cpp, GGUF UD-Q4_K_M + MTP head; each under an id of its own |
 | Concurrency | **1 slot**: one request at a time, with the whole context |
-| Context | 160K tokens for the 27B on Basalt, 512K for Qwen4-35B-A3B, both in 4-bit KV; 96K for the 27B on llama.cpp, with MTP |
+| Context | 144K tokens for the 27B on Basalt, an image read at any point ([Decisions](#decisions)), 512K for Qwen4-35B-A3B, both in 4-bit KV; 96K for the 27B on llama.cpp, with MTP |
 | Endpoint | The gateway: `http://127.0.0.1:8080/v1` (OpenAI) and `/v1/messages` (Anthropic) |
 
 ---
@@ -287,7 +287,7 @@ gateway shares, 23019 MiB here (§6.4):
 
 | Model | Context | `vram_mib` | Measured |
 |---|---|---|---|
-| `qwen3.8-27b-basalt` | 163,840 | 22539 | On 2026-12-17, Basalt v0.8.0, a prompt of 154K: 480 MiB left, too few for any other model |
+| `qwen3.8-27b-basalt` | 147,456 | 22539 | On 2026-12-17, Basalt v0.8.0, at a context of 163,840 and a prompt of 154K: 480 MiB left, too few for any other model; 22,323 MiB at 147,456, an image read at its end, on 2026-12-20 |
 | `qwen4-35b-a3b-basalt` | 524,288 | 23427 | On 2026-12-17, Basalt v0.8.0, a prompt of 358K: past the pool, which it takes whole |
 | `qwen3.8-27b-llama` | 98,304 | 21422 | On 2026-11-14, llama.cpp v1.0.0 ([llm/llama-cpp.md §5](llm/llama-cpp.md#5-the-27bs-vram-budget)): 1597 MiB left, too few for any other model |
 
@@ -461,7 +461,7 @@ For a text task, later:
   file, `~` expanded and the final newline dropped (checked with OpenCode 1.19.0 on 2026-10-16);
 - the inventory's model IDs: llama-swap routes a request on its `model` field, and llama-server
   answers to the same name (`--alias`);
-- each model's limits, its context and 24,576 tokens of output within its `ctx_size`: 139,264 for
+- each model's limits, its context and 24,576 tokens of output within its `ctx_size`: 122,880 for
   `qwen3.8-27b-basalt`, 499,712 for `qwen4-35b-a3b-basalt`, 73,728 for `qwen3.8-27b-llama`; the
   default model and `small_model` `qwen3.8-27b-basalt`, which the gateway loads at its start;
 - `"reasoning": true` and `"interleaved": {"field": "reasoning_content"}` to send the reasoning back
@@ -532,6 +532,31 @@ The items on the logs, `/metrics` and `timings.cache_n` are llama-server's.
 ---
 
 ## Decisions
+
+### 2026-12-20 — 147,456 tokens for the 27B on Basalt
+
+Decided by the user on 2026-12-20, in the roadmap `basalt-adoption`, its phase 4: the 27B on Basalt
+serves 147,456 tokens, so that an image is read at any point of a conversation, as the model's
+declared capabilities say. It shapes §1, §6.2 and §7.2, and [llm/basalt.md](llm/basalt.md).
+
+- Set aside: 163,840 tokens, the most whose KV fits the card in 4 bits, Basalt's dry run giving
+  168K, with an image refused past about 148K when it is the first since the engine started or
+  within the conversation itself: a 400 a client cannot foresee, for 16,384 tokens more.
+- Set aside: the context past the card in RAM, `--kv-resident`, which Basalt refuses beside
+  `--kv nvfp4` on the 27B; in `int8` every decoded token reads each position in RAM over the bus,
+  79 tok/s with all on the card against 15.7 with 64K positions in RAM, at a prompt of 250K
+  (Basalt's guide of the 27B at v0.8.0, a desktop RTX 5090).
+- Set aside: the image encoder on the CPU, `--vision cpu`, which takes no VRAM: it needs a
+  `basalt-vision` program the recipe does not build, and Basalt calls it slow, unmeasured here.
+- Set aside: a larger `vram-reserve-mib`: at 163,840 tokens, 1,024 MiB more refuse the start, the
+  KV needing 3,288 MiB against 2,283 left.
+- Facts: probes of 2026-12-20 with a 2048×2048 image of 4,117 tokens. At 163,840 the conversation
+  takes about 17.7 KiB a token above the 19,785 MiB of the loaded model, of the card's usable
+  24,075 MiB; the image was refused after a conversation of 160,928 tokens and within one of
+  156,713. At 147,456 it was read after 144,541 and within a prompt of 144,467, the GPU peaking at
+  22,323 MiB. OpenCode's input limit goes from 139,264 to 122,880 tokens.
+- Revisit: when Basalt moves the conversation into RAM to make the encoder's room in both cases, or
+  when a release takes less VRAM for the encoder or the KV.
 
 ### 2026-12-17 — One id per model and engine
 

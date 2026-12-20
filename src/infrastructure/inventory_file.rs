@@ -421,7 +421,7 @@ mod tests {
         // The 27B on Basalt, loaded at the gateway's start.
         let main = &inventory.models()[0];
         assert_eq!(main.backend, "basalt-native");
-        assert_eq!(main.ctx_size, Some(163840));
+        assert_eq!(main.ctx_size, Some(147456));
         assert!(main.preload);
         assert_eq!(
             inventory.model_dir(main),

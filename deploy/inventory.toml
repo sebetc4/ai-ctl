@@ -165,14 +165,17 @@ source = { build = "basalt" }
 
 # The 27B on Basalt: its QUASAR NVFP4 pack with its DFlash 2 drafter,
 # whole on the card. 154 tok/s at 8K where llama.cpp gives 79
-# (docs/bench-results.md). vram_mib read on 2026-12-17 at this context,
-# Basalt v0.8.0.
+# (docs/bench-results.md). vram_mib read on 2026-12-17 at 163,840 tokens,
+# Basalt v0.8.0; this context peaked below it, 22,323 MiB with an image
+# read at its end (2026-12-20).
 [[models]]
 id = "qwen3.8-27b-basalt"
 backend = "basalt-native"
 repo = "jesdga/Qwen3.8-27B-Basalt"
 dir = "llm/qwen3.8-27b/basalt"
-ctx_size = 163840
+# 144K tokens, so that an image finds its encoder's 1,651 MiB beside a
+# whole conversation: at 160K it was refused past about 148K (2026-12-20).
+ctx_size = 147456
 vram_mib = 22539
 ram_mib = 8805
 # The gateway stops it after 30 minutes idle; the next request restarts it.

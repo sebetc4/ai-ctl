@@ -13,7 +13,7 @@
           "name": "Qwen3.8 27B on Basalt (local)",
           "reasoning": true,
           "interleaved": { "field": "reasoning_content" },
-          "limit": { "context": 139264, "output": 24576 }
+          "limit": { "context": 122880, "output": 24576 }
         },
         "qwen4-35b-a3b-basalt": {
           "name": "Qwen4 35B-A3B on Basalt (local)",

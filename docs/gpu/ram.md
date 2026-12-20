@@ -125,7 +125,7 @@ Basalt v0.8.0, llama.cpp v1.2.0, whisper.cpp v1.9.5, audio.cpp v0.9.5:
 
 | Model | `ram_mib` | What took it there |
 |---|---|---|
-| `qwen3.8-27b-basalt` | 8805 | Four conversations of 161K tokens, flat at 8730 from the second, then an image |
+| `qwen3.8-27b-basalt` | 8805 | Four conversations of 161K tokens at a context of 163,840, above its 147,456 since, flat at 8730 from the second, then an image |
 | `qwen4-35b-a3b-basalt` | 14035 | Nine conversations of 521K tokens, flat from the seventh, then a 2048×2048 image |
 | `qwen3.8-27b-llama` | 18784 | Eight conversations of 95K tokens, its 16 GiB prompt cache full at the fifth, then a 2048×2048 image |
 | `whisper-large-v3-turbo`, `whisper-large-v3` | 768, 769 | 30 minutes of audio, twice |
