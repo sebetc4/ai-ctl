@@ -1,0 +1,7 @@
+HTTP/1.0 200 OK
+Content-Length: 225
+Content-Type: application/json
+Date: Sun, 20 Dec 2026 18:08:49 GMT
+Server: BaseHTTP/0.6 Python/3.13.12
+
+{"status": "ok", "conversations": 0, "ram_mib": 0, "disk_conversations": 0, "disk_mib": 0, "models": [{"model": "qwen3.8-27b-basalt", "status": "ok", "conversations": 0, "ram_mib": 0, "disk_conversations": 0, "disk_mib": 0}]}

@@ -655,26 +655,9 @@ mod tests {
 
     #[test]
     fn a_model_on_basalt_runs_the_binary_its_build_keeps_in_bin() {
-        let basalt = &crate::domain::recipe::BASALT;
-        let v0_8_0 = BuildId::parse("v0.8.0").unwrap();
         let mut builds = FakeBuilds::current_b11538();
-        builds.builds.push(crate::domain::build::Build {
-            project: "basalt".into(),
-            cmake_flags: crate::application::fakes::recipe_flags(basalt),
-            id: v0_8_0.clone(),
-            python: basalt.runtime.map(|runtime| runtime.python),
-            ..b11538()
-        });
-        builds.other_currents.insert("basalt".into(), v0_8_0);
         let mut parts = inventory_parts("/models");
-        parts.backends.push(Backend {
-            id: "basalt-native".into(),
-            kind: BackendKind::Basalt,
-            source: BackendSource::Build("basalt".into()),
-        });
-        parts.models[0].backend = "basalt-native".into();
-        parts.models[0].files.remove("mmproj");
-        parts.models[0].flags.clear();
+        crate::application::fakes::on_basalt(&mut builds, &mut parts);
         let installed = Inventory::new(parts).unwrap();
         let config = generate(FakeInventory(Ok(Some(installed))), &builds).unwrap();
         assert_eq!(

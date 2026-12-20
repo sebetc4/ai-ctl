@@ -26,8 +26,9 @@ native build and an image on the same model and flags.
 | Stability | 1 h of continuous agentic session | Laptop thermals, leaks, crashes |
 | Quality | Success rate on 10–20 real tasks, % of valid tool calls and JSON | The only criterion that counts in the end |
 
-`/metrics` needs llama-server to run with `--metrics`, which ai-ctl adds to every entry. Through the
-gateway, it is reached at `/upstream/<model>/metrics`, like `/tokenize` and `/slots`.
+`/metrics` needs llama-server to run with `--metrics`, which ai-ctl adds to every entry; Basalt always
+serves it, in Prometheus's format when asked `?format=prometheus`, as the bench asks both. Through the
+gateway, it is reached at `/upstream/<model>/metrics`, like `/tokenize`, `/detokenize` and `/slots`.
 
 ## What the Bench Takes
 
@@ -43,6 +44,38 @@ its place (`get_available_slot` in the same file). Left in the measure, the save
 to the first repetition of a scenario on the 27B and nothing to the next ones. The quarter pays it,
 and leaves in the slot a prompt the fresh one shares a quarter with and keeps whole, so that the
 fresh request neither saves nor loads a context. Stability and quality are outside the bench.
+
+The prompts are cut from the corpus by the model's own tokenizer: `/tokenize` gives the corpus's
+ids, and `/detokenize` the text of the ids a prompt takes, on llama-server as on Basalt, which give
+the same ids and the same text (probes of 2026-12-20, roadmap `basalt-adoption`). A fresh request
+that takes a token from the cache, its `timings.cache_n` above 0, fails the run: its measure would
+be another request's.
+
+## Basalt
+
+Basalt is measured with the same scenarios and the same prompts, through the same routes, but reads
+neither `cache_prompt` nor `ignore_eos` (v0.8.0), which its requests leave out. Two things differ,
+decided on 2026-12-20 (roadmap `basalt-adoption`) on probes of both models through the gateway.
+
+- **A fresh prompt.** Basalt takes a prompt from its cache only when it continues a conversation it
+  holds: the one in its slot, or the one it parked in RAM when a prompt that continued neither
+  displaced it. A prompt that shares only the system prompt, or the beginning of the slot's, reads
+  whole. So the request before a fresh one sends the agent's bare prompt, 631 tokens on the 27B,
+  which pays the parking of the conversation before it, about 7 ms per 1K tokens; then
+  `POST /v1/cache/clear` empties the parked conversations, of every model Basalt has loaded, from
+  which the fresh prompt would be restored; the fresh request then parks the bare prompt alone. Set
+  aside: a first line of its own on each fresh prompt, which would send the two engines different
+  prompts; llama-server's quarter as the request before, whose 10K tokens would park within a fresh
+  40K prompt's measure.
+- **A reply's end.** Basalt has no `ignore_eos`, and refuses a `logit_bias` on its end tokens
+  ("not supported beside other slots on this model"), its engine running one batch slot even under
+  `max-running = 1`: a reply ends where the model ends it, and its decode is measured on the tokens it
+  generated, which each sample records. On the bench's prompts the replies stopped between 77 and
+  396 tokens of the 512 asked. Basalt also parses a tool call out of a reply's text, though the
+  request offers no tools, and the session sends back the reply's content and reasoning alone: the
+  turn after a reply that made one reads that reply again, which its `timings.cache_n` shows. Set
+  aside: reading the calls from the stream and sending them back, whose rendering by the template
+  is unproven to give the model's own tokens.
 
 ## Reading the GPU
 

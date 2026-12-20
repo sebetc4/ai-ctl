@@ -1,14 +1,15 @@
-//! llama-server's own endpoints, reached through the gateway's
-//! `/upstream/<model>/` passthrough over the HTTP/1.0 client of
-//! [`super::http`]: the context size from `/props`, the chat template from
-//! `/apply-template`, the tokenizer from `/tokenize`, and the counters of
-//! speculative decoding from `/metrics`.
+//! The endpoints of a model's own server, llama-server's or Basalt's,
+//! reached through the gateway's `/upstream/<model>/` passthrough over the
+//! HTTP/1.0 client of [`super::http`]: the context size from `/props`, the
+//! chat template from `/apply-template`, the tokenizer from `/tokenize` and
+//! `/detokenize`, the counters of speculative decoding from `/metrics`, and
+//! Basalt's parked conversations emptied by `/v1/cache/clear`.
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -22,12 +23,12 @@ use crate::domain::bench::{Drafts, Message, SpecCounters};
 /// passes the first request on, within its 120 s health check.
 const TIMEOUT: Duration = Duration::from_secs(300);
 
-/// llama-server, through llama-swap on the loopback.
-pub struct LlamaServerApi {
+/// A model's own server, through llama-swap on the loopback.
+pub struct UpstreamApi {
     key: KeyFile,
 }
 
-impl LlamaServerApi {
+impl UpstreamApi {
     pub fn new(key: KeyFile) -> Self {
         Self { key }
     }
@@ -60,7 +61,7 @@ impl LlamaServerApi {
     }
 }
 
-impl ModelServer for LlamaServerApi {
+impl ModelServer for UpstreamApi {
     fn context_size(&self, listen: SocketAddr, model: &str) -> Result<u32> {
         parse_context_size(&self.call(listen, model, "GET", "props", None)?)
             .with_context(|| format!("GET http://{listen}/upstream/{model}/props"))
@@ -72,22 +73,30 @@ impl ModelServer for LlamaServerApi {
             .with_context(|| format!("POST http://{listen}/upstream/{model}/apply-template"))
     }
 
-    fn pieces(&self, listen: SocketAddr, model: &str, text: &str) -> Result<Vec<Vec<u8>>> {
-        let body = json!({"content": text, "with_pieces": true});
-        parse_pieces(&self.post(listen, model, "tokenize", body)?)
-            .with_context(|| format!("POST http://{listen}/upstream/{model}/tokenize"))
-    }
-
-    fn count(&self, listen: SocketAddr, model: &str, text: &str) -> Result<usize> {
+    fn tokens(&self, listen: SocketAddr, model: &str, text: &str) -> Result<Vec<u32>> {
         let body = json!({"content": text});
-        parse_count(&self.post(listen, model, "tokenize", body)?)
+        parse_tokens(&self.post(listen, model, "tokenize", body)?)
             .with_context(|| format!("POST http://{listen}/upstream/{model}/tokenize"))
     }
 
+    fn text(&self, listen: SocketAddr, model: &str, tokens: &[u32]) -> Result<String> {
+        let body = json!({"tokens": tokens});
+        parse_text(&self.post(listen, model, "detokenize", body)?)
+            .with_context(|| format!("POST http://{listen}/upstream/{model}/detokenize"))
+    }
+
+    /// Basalt answers its metrics in JSON unless they are asked in
+    /// Prometheus's format, which llama-server always gives.
     fn spec_counters(&self, listen: SocketAddr, model: &str) -> Result<SpecCounters> {
-        let body = self.call(listen, model, "GET", "metrics", None)?;
+        let endpoint = "metrics?format=prometheus";
+        let body = self.call(listen, model, "GET", endpoint, None)?;
         parse_spec_counters(&String::from_utf8_lossy(&body))
-            .with_context(|| format!("GET http://{listen}/upstream/{model}/metrics"))
+            .with_context(|| format!("GET http://{listen}/upstream/{model}/{endpoint}"))
+    }
+
+    fn clear_cache(&self, listen: SocketAddr, model: &str) -> Result<()> {
+        self.post(listen, model, "v1/cache/clear", json!({}))?;
+        Ok(())
     }
 }
 
@@ -117,89 +126,127 @@ fn parse_template(body: &[u8]) -> Result<String> {
     Ok(template.prompt)
 }
 
-/// The pieces of a `/tokenize` body asked `with_pieces`: text, or the bytes
-/// of a piece that is not valid UTF-8 on its own.
-fn parse_pieces(body: &[u8]) -> Result<Vec<Vec<u8>>> {
-    #[derive(Deserialize)]
-    struct Tokens {
-        tokens: Vec<Token>,
-    }
-    #[derive(Deserialize)]
-    struct Token {
-        piece: Piece,
-    }
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Piece {
-        Text(String),
-        Bytes(Vec<u8>),
-    }
-    let tokens: Tokens = serde_json::from_slice(body).context("the tokens are malformed")?;
-    Ok(tokens
-        .tokens
-        .into_iter()
-        .map(|token| match token.piece {
-            Piece::Text(text) => text.into_bytes(),
-            Piece::Bytes(bytes) => bytes,
-        })
-        .collect())
-}
-
-/// How many tokens a `/tokenize` body lists.
-fn parse_count(body: &[u8]) -> Result<usize> {
+/// The ids a `/tokenize` body lists.
+fn parse_tokens(body: &[u8]) -> Result<Vec<u32>> {
     #[derive(Deserialize)]
     struct Tokens {
         tokens: Vec<u32>,
     }
     let tokens: Tokens = serde_json::from_slice(body).context("the tokens are malformed")?;
-    Ok(tokens.tokens.len())
+    Ok(tokens.tokens)
 }
 
-const DRAFTED: &str = "llamacpp:spec_decode_num_draft_tokens_total";
-const ACCEPTED: &str = "llamacpp:spec_decode_num_accepted_tokens_total";
-const STEPS: &str = "llamacpp:spec_decode_num_drafts_total";
-const ACCEPTED_AT: &str = "llamacpp:spec_decode_num_accepted_tokens_per_pos_total";
+/// The text of a `/detokenize` body.
+fn parse_text(body: &[u8]) -> Result<String> {
+    #[derive(Deserialize)]
+    struct Text {
+        content: String,
+    }
+    let text: Text = serde_json::from_slice(body).context("the text of the tokens is malformed")?;
+    Ok(text.content)
+}
 
-/// The counters of speculative decoding in a `/metrics` body, in
-/// Prometheus's text format: one `name value` line each, the accepted
-/// tokens labelled by draft position (`{position="0"}`), absent before a
+/// How one server names the counters of speculative decoding in its
+/// `/metrics`, in Prometheus's text format: one `name{labels} value` line
+/// each, those of each draft position labelled with it, absent before a
 /// first draft.
-fn parse_spec_counters(text: &str) -> Result<SpecCounters> {
-    let (mut drafted, mut accepted, mut steps) = (None, None, None);
-    let mut accepted_at = BTreeMap::new();
-    for line in text.lines().filter(|line| !line.starts_with('#')) {
-        let Some((name, value)) = line.rsplit_once(' ') else {
-            continue;
-        };
-        let counter = || counter(value).with_context(|| format!("malformed metric {line:?}"));
-        match name {
-            DRAFTED => drafted = Some(counter()?),
-            ACCEPTED => accepted = Some(counter()?),
-            STEPS => steps = Some(counter()?),
-            _ => {
-                let Some(labels) = name.strip_prefix(ACCEPTED_AT) else {
-                    continue;
-                };
-                let position: usize = labels
-                    .strip_prefix("{position=\"")
-                    .and_then(|rest| rest.strip_suffix("\"}"))
-                    .and_then(|position| position.parse().ok())
-                    .with_context(|| format!("malformed metric {line:?}"))?;
-                accepted_at.insert(position, counter()?);
+struct SpecNames {
+    drafted: &'static str,
+    accepted: &'static str,
+    steps: Steps,
+    /// The tokens accepted at each draft position.
+    accepted_at: &'static str,
+    /// The label of a draft's first position.
+    first: usize,
+}
+
+/// Where a server counts the draft steps.
+enum Steps {
+    /// A counter of its own.
+    Total(&'static str),
+    /// The tokens offered at each draft position, every step offering its
+    /// first.
+    OfferedAt(&'static str),
+}
+
+const LLAMA_SERVER: SpecNames = SpecNames {
+    drafted: "llamacpp:spec_decode_num_draft_tokens_total",
+    accepted: "llamacpp:spec_decode_num_accepted_tokens_total",
+    steps: Steps::Total("llamacpp:spec_decode_num_drafts_total"),
+    accepted_at: "llamacpp:spec_decode_num_accepted_tokens_per_pos_total",
+    first: 0,
+};
+
+const BASALT: SpecNames = SpecNames {
+    drafted: "basalt_draft_tokens_total",
+    accepted: "basalt_draft_tokens_accepted_total",
+    steps: Steps::OfferedAt("basalt_draft_position_offered_total"),
+    accepted_at: "basalt_draft_position_accepted_total",
+    first: 1,
+};
+
+impl SpecNames {
+    /// The counters under these names in `text`; `None` when it lacks one.
+    fn read(&self, text: &str) -> Result<Option<SpecCounters>> {
+        let (mut drafted, mut accepted, mut steps) = (None, None, None);
+        let mut accepted_at = BTreeMap::new();
+        for line in text.lines().filter(|line| !line.starts_with('#')) {
+            let Some((series, value)) = line.rsplit_once(' ') else {
+                continue;
+            };
+            let (name, labels) = series.split_once('{').unwrap_or((series, ""));
+            let malformed = || format!("malformed metric {line:?}");
+            let counter = || counter(value).with_context(malformed);
+            let position = || self.position(labels).with_context(malformed);
+            match self.steps {
+                Steps::Total(total) if name == total => steps = Some(counter()?),
+                Steps::OfferedAt(offered) if name == offered => {
+                    if position()? == 0 {
+                        steps = Some(counter()?);
+                    }
+                }
+                _ if name == self.drafted => drafted = Some(counter()?),
+                _ if name == self.accepted => accepted = Some(counter()?),
+                _ if name == self.accepted_at => {
+                    accepted_at.insert(position()?, counter()?);
+                }
+                _ => {}
             }
         }
+        let (Some(proposed), Some(accepted), Some(steps)) = (drafted, accepted, steps) else {
+            return Ok(None);
+        };
+        let positions = accepted_at.keys().next_back().map_or(0, |last| last + 1);
+        Ok(Some(SpecCounters {
+            drafts: Drafts { proposed, accepted },
+            steps,
+            accepted_at: (0..positions)
+                .map(|position| accepted_at.get(&position).copied().unwrap_or(0))
+                .collect(),
+        }))
     }
-    let (Some(proposed), Some(accepted), Some(steps)) = (drafted, accepted, steps) else {
-        bail!("the server's metrics hold no counter of speculative decoding");
-    };
-    let positions = accepted_at.keys().next_back().map_or(0, |last| last + 1);
-    Ok(SpecCounters {
-        drafts: Drafts { proposed, accepted },
-        steps,
-        accepted_at: (0..positions)
-            .map(|position| accepted_at.get(&position).copied().unwrap_or(0))
-            .collect(),
-    })
+
+    /// The draft position, from 0, that a series' `labels` give, such as
+    /// `model_name="m",position="1"}`.
+    fn position(&self, labels: &str) -> Option<usize> {
+        labels
+            .strip_suffix('}')?
+            .split(',')
+            .find_map(|label| label.strip_prefix("position=\""))?
+            .strip_suffix('"')?
+            .parse::<usize>()
+            .ok()?
+            .checked_sub(self.first)
+    }
+}
+
+/// The counters of speculative decoding in a `/metrics` body, under
+/// llama-server's names or Basalt's.
+fn parse_spec_counters(text: &str) -> Result<SpecCounters> {
+    let found = [LLAMA_SERVER, BASALT]
+        .iter()
+        .find_map(|names| names.read(text).transpose());
+    found.context("the server's metrics hold no counter of speculative decoding")?
 }
 
 /// A counter's value: an integer, which llama-server may write in
@@ -221,13 +268,24 @@ mod tests {
     /// `Hello`.
     const TEMPLATE: &[u8] =
         include_bytes!("../../tests/fixtures/llama-server-b11538-apply-template.http");
-    /// `fn main() { println!("héllo — ×"); }`, with its pieces.
-    const PIECES: &[u8] =
-        include_bytes!("../../tests/fixtures/llama-server-b11538-tokenize-pieces.http");
     /// `<|im_start|>user\nHello<|im_end|>`, special tokens parsed.
     const TOKENS: &[u8] = include_bytes!("../../tests/fixtures/llama-server-b11538-tokenize.http");
     /// After a bench run of one repetition, MTP drafting two tokens.
     const METRICS: &[u8] = include_bytes!("../../tests/fixtures/llama-server-b11538-metrics.http");
+    /// The text of the tokens of `fn main() { println!("héllo — ×"); }`,
+    /// on llama.cpp v1.2.0 and on Basalt.
+    const TEXT: &[u8] = include_bytes!("../../tests/fixtures/llama-server-v1.2.0-detokenize.http");
+    const BASALT_TEXT: &[u8] = include_bytes!("../../tests/fixtures/basalt-0.8.0-detokenize.http");
+    /// Basalt's `hi`, and its metrics after one request, drafts of up to
+    /// seven tokens.
+    const BASALT_TOKENS: &[u8] = include_bytes!("../../tests/fixtures/basalt-0.8.0-tokenize.http");
+    const BASALT_METRICS: &[u8] = include_bytes!("../../tests/fixtures/basalt-0.8.0-metrics.http");
+    const BASALT_CACHE_CLEAR: &[u8] =
+        include_bytes!("../../tests/fixtures/basalt-0.8.0-cache-clear.http");
+    /// The ids both engines cut `fn main() { println!("héllo — ×"); }` into.
+    const IDS: [u32; 13] = [
+        8556, 1822, 363, 313, 13356, 16715, 71, 17951, 379, 1892, 23985, 4876, 333,
+    ];
 
     fn body(response: &[u8]) -> Vec<u8> {
         parse(response).unwrap().body
@@ -254,28 +312,81 @@ mod tests {
     }
 
     #[test]
-    fn pieces_join_into_the_text_they_were_cut_from() {
-        let pieces = parse_pieces(&body(PIECES)).unwrap();
-        assert_eq!(pieces.len(), 13);
+    fn the_tokens_are_their_ids_on_both_engines() {
         assert_eq!(
-            String::from_utf8(pieces.concat()).unwrap(),
-            "fn main() { println!(\"héllo — ×\"); }"
+            parse_tokens(&body(TOKENS)).unwrap(),
+            [248045, 846, 198, 9419, 248046]
+        );
+        assert_eq!(parse_tokens(&body(BASALT_TOKENS)).unwrap(), [9419, 1814]);
+        assert_eq!(
+            parse_tokens(b"{\"tokens\":[{\"id\":1}]}")
+                .unwrap_err()
+                .to_string(),
+            "the tokens are malformed"
         );
     }
 
     #[test]
-    fn a_piece_that_is_not_text_comes_as_its_bytes() {
-        let body =
-            br#"{"tokens":[{"id":1,"piece":"h"},{"id":2,"piece":[195]},{"id":3,"piece":[169]}]}"#;
-        let pieces = parse_pieces(body).unwrap();
-        assert_eq!(pieces, [b"h".to_vec(), vec![0xC3], vec![0xA9]]);
-        assert_eq!(String::from_utf8(pieces.concat()).unwrap(), "hé");
+    fn the_text_of_tokens_is_the_servers_on_both_engines() {
+        for fixture in [TEXT, BASALT_TEXT] {
+            assert_eq!(
+                parse_text(&body(fixture)).unwrap(),
+                "fn main() { println!(\"héllo — ×\"); }"
+            );
+        }
+        assert_eq!(
+            parse_text(b"{\"text\":\"x\"}").unwrap_err().to_string(),
+            "the text of the tokens is malformed"
+        );
     }
 
     #[test]
-    fn special_tokens_count_once() {
-        assert_eq!(parse_count(&body(TOKENS)).unwrap(), 5);
-        assert!(parse_count(b"{\"tokens\":[{\"id\":1}]}").is_err());
+    fn the_counters_of_basalt_are_read_by_its_own_names() {
+        let counters =
+            parse_spec_counters(&String::from_utf8(body(BASALT_METRICS)).unwrap()).unwrap();
+        assert_eq!(
+            counters,
+            SpecCounters {
+                drafts: Drafts {
+                    proposed: 53,
+                    accepted: 44
+                },
+                steps: 8,
+                accepted_at: vec![8, 8, 7, 6, 6, 5, 4],
+            }
+        );
+    }
+
+    #[test]
+    fn basalts_positions_count_from_one() {
+        let text = "\
+basalt_draft_tokens_total{model_name=\"m\"} 9
+basalt_draft_tokens_accepted_total{model_name=\"m\"} 5
+basalt_draft_position_offered_total{model_name=\"m\",position=\"1\"} 4
+basalt_draft_position_offered_total{model_name=\"m\",position=\"2\"} 3
+basalt_draft_position_accepted_total{model_name=\"m\",position=\"1\"} 3
+basalt_draft_position_accepted_total{model_name=\"m\",position=\"3\"} 2
+";
+        assert_eq!(
+            parse_spec_counters(text).unwrap(),
+            SpecCounters {
+                drafts: Drafts {
+                    proposed: 9,
+                    accepted: 5
+                },
+                steps: 4,
+                accepted_at: vec![3, 0, 2],
+            }
+        );
+        for line in [
+            "basalt_draft_position_offered_total{model_name=\"m\",position=\"0\"} 1",
+            "basalt_draft_position_accepted_total{model_name=\"m\"} 1",
+        ] {
+            assert_eq!(
+                parse_spec_counters(line).unwrap_err().to_string(),
+                format!("malformed metric {line:?}")
+            );
+        }
     }
 
     #[test]
@@ -295,14 +406,14 @@ mod tests {
     }
 
     /// The API, with no key file.
-    fn api() -> LlamaServerApi {
-        LlamaServerApi::new(KeyFile::new("/nonexistent/api-key".into()))
+    fn api() -> UpstreamApi {
+        UpstreamApi::new(KeyFile::new("/nonexistent/api-key".into()))
     }
 
     #[test]
     fn a_call_sends_the_key() {
         let dir = tempfile::tempdir().unwrap();
-        let api = LlamaServerApi::new(KeyFile::written(dir.path(), "k-test"));
+        let api = UpstreamApi::new(KeyFile::written(dir.path(), "k-test"));
         let (addr, server) = serve(METRICS);
         api.spec_counters(addr, "qwen3.8-27b").unwrap();
         assert!(
@@ -319,7 +430,9 @@ mod tests {
         let counters = api().spec_counters(addr, "qwen3.8-27b").unwrap();
         assert_eq!(counters.steps, 3_838);
         let request = server.join().unwrap();
-        assert!(request.starts_with("GET /upstream/qwen3.8-27b/metrics HTTP/1.0\r\n"));
+        assert!(
+            request.starts_with("GET /upstream/qwen3.8-27b/metrics?format=prometheus HTTP/1.0\r\n")
+        );
     }
 
     #[test]
@@ -388,29 +501,39 @@ llamacpp:spec_decode_num_accepted_tokens_per_pos_total{position=\"2\"} 212345
     }
 
     #[test]
-    fn the_tokenizer_is_asked_for_the_pieces_or_for_the_count() {
-        let text = "fn main() { println!(\"héllo — ×\"); }";
-        let (addr, server) = serve(PIECES);
-        let pieces = api().pieces(addr, "qwen3.8-27b", text).unwrap();
-        assert_eq!(String::from_utf8(pieces.concat()).unwrap(), text);
-        let request = server.join().unwrap();
-        assert!(request.starts_with("POST /upstream/qwen3.8-27b/tokenize HTTP/1.0\r\n"));
-        assert!(
-            request.ends_with(
-                r#"{"content":"fn main() { println!(\"héllo — ×\"); }","with_pieces":true}"#
-            ),
-            "{request}"
-        );
-
+    fn the_tokenizer_cuts_a_text_into_ids_and_gives_their_text_back() {
         let (addr, server) = serve(TOKENS);
         let prompt = "<|im_start|>user\nHello<|im_end|>";
-        assert_eq!(api().count(addr, "qwen3.8-27b", prompt).unwrap(), 5);
+        assert_eq!(api().tokens(addr, "qwen3.8-27b", prompt).unwrap().len(), 5);
         let request = server.join().unwrap();
         assert!(request.starts_with("POST /upstream/qwen3.8-27b/tokenize HTTP/1.0\r\n"));
         assert!(
             request.ends_with(r#"{"content":"<|im_start|>user\nHello<|im_end|>"}"#),
             "{request}"
         );
+
+        let (addr, server) = serve(TEXT);
+        let text = api().text(addr, "qwen3.8-27b", &IDS).unwrap();
+        assert_eq!(text, "fn main() { println!(\"héllo — ×\"); }");
+        let request = server.join().unwrap();
+        assert!(request.starts_with("POST /upstream/qwen3.8-27b/detokenize HTTP/1.0\r\n"));
+        assert!(
+            request.ends_with(
+                r#"{"tokens":[8556,1822,363,313,13356,16715,71,17951,379,1892,23985,4876,333]}"#
+            ),
+            "{request}"
+        );
+    }
+
+    #[test]
+    fn basalts_parked_conversations_are_cleared_through_the_models_upstream() {
+        let (addr, server) = serve(BASALT_CACHE_CLEAR);
+        api().clear_cache(addr, "qwen3.8-27b-basalt").unwrap();
+        let request = server.join().unwrap();
+        assert!(
+            request.starts_with("POST /upstream/qwen3.8-27b-basalt/v1/cache/clear HTTP/1.0\r\n")
+        );
+        assert!(request.ends_with("\r\n\r\n{}"), "{request}");
     }
 
     #[test]

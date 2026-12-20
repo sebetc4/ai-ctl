@@ -12,7 +12,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use anyhow::{Context, Result, anyhow, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 
 use crate::application::gateway_config::Configurator;
 use crate::application::lifecycle::live_record;
@@ -79,7 +79,7 @@ pub enum Step {
     /// measured as its others.
     SetAside,
     /// A request of the overhead scenario, from 1, through the gateway or
-    /// straight to llama-server.
+    /// straight to the model's own server.
     Overhead { request: u32, direct: bool },
 }
 
@@ -107,7 +107,7 @@ impl fmt::Display for Step {
             Self::SetAside => f.write_str("the request that sets the context aside"),
             Self::Overhead { request, direct } => {
                 let way = if *direct {
-                    "straight to llama-server"
+                    "straight to the model's own server"
                 } else {
                     "through the gateway"
                 };
@@ -170,7 +170,7 @@ impl Bench<'_> {
         check_id("model", model)?;
         ensure!(!options.scenarios.is_empty(), "no scenario to run");
         let listen = self.listen()?;
-        let setup = self.setup(model, events)?;
+        let (setup, engine) = self.setup(model, events)?;
         let started = (self.clock)();
         events(Event::Loading {
             model: model.to_owned(),
@@ -201,6 +201,7 @@ impl Bench<'_> {
         let runner = Runner {
             chat: self.chat,
             prompts,
+            engine,
             listen,
             model,
             drafts: Cell::default(),
@@ -315,10 +316,11 @@ impl Bench<'_> {
         }
     }
 
-    /// What the gateway runs `model` with, and on what machine. The
-    /// gateway must run the configuration this ai-ctl gives from the inventory, or the
-    /// run would record another model, source or flags than it measures.
-    fn setup(&self, model: &str, events: &mut dyn FnMut(Event)) -> Result<Setup> {
+    /// What the gateway runs `model` with, and on what machine, and the
+    /// server it runs. The gateway must run the configuration this ai-ctl
+    /// gives from the inventory, or the run would record another model,
+    /// source or flags than it measures.
+    fn setup(&self, model: &str, events: &mut dyn FnMut(Event)) -> Result<(Setup, BackendKind)> {
         let prepared = self.configurator.prepare()?;
         let models = prepared.inventory.models();
         // The configuration holds one entry per model, in the inventory's
@@ -343,12 +345,12 @@ impl Bench<'_> {
             .inventory
             .backend(&entry.backend)
             .with_context(|| format!("backend `{}` is not declared", entry.backend))?;
-        // The bench speaks llama-server's API alone: another server would be
-        // loaded, evicting what it cannot sit beside, to fail on its first
-        // request.
+        // The bench speaks the APIs of llama-server and Basalt alone: another
+        // server would be loaded, evicting what it cannot sit beside, to fail
+        // on its first request.
         ensure!(
-            backend.kind == BackendKind::LlamaServer,
-            "{model} runs on {}; the bench measures llama-server models only",
+            matches!(backend.kind, BackendKind::LlamaServer | BackendKind::Basalt),
+            "{model} runs on {}; the bench measures llama-server and Basalt models only",
             backend.kind
         );
         let source = match &backend.source {
@@ -372,7 +374,7 @@ impl Bench<'_> {
                     .ok(),
             },
         };
-        Ok(Setup {
+        let setup = Setup {
             model: entry.clone(),
             source,
             command: configured
@@ -383,7 +385,8 @@ impl Bench<'_> {
                 .collect(),
             machine: self.machine(&prepared.gpu),
             ai_ctl: env!("CARGO_PKG_VERSION").to_owned(),
-        })
+        };
+        Ok((setup, backend.kind))
     }
 
     /// The machine: `gpu`, the one the configuration was sized to, and its
@@ -496,11 +499,14 @@ fn listed(names: &[&str]) -> String {
     }
 }
 
-/// A run under way: its prompts, where it sends them, and the drafts its
-/// requests reported.
+/// A run under way: its prompts, the server it sends them to and where, and
+/// the drafts its requests reported.
 struct Runner<'a> {
     chat: &'a dyn ChatClient,
     prompts: Prompts<'a>,
+    /// llama-server or Basalt, each with its own control of the cache and
+    /// of a reply's end.
+    engine: BackendKind,
     listen: SocketAddr,
     model: &'a str,
     drafts: Cell<Drafts>,
@@ -525,7 +531,15 @@ impl Runner<'_> {
                     ),
                     Scenario::Prefill => Prepared::Prefill(self.fresh(plan.prefill as usize)?),
                     Scenario::Session => {
-                        Prepared::Session(self.fresh(plan.session.opening as usize)?)
+                        let shape = plan.session;
+                        let opening = self.fresh(shape.opening as usize)?;
+                        let turn = shape.turn as usize;
+                        let turns = (0..shape.turns.saturating_sub(1) as usize)
+                            .map(|later| {
+                                self.prompts.turn(opening.prompt.code + later * turn, turn)
+                            })
+                            .collect::<Result<_>>()?;
+                        Prepared::Session { opening, turns }
                     }
                     Scenario::Overhead => Prepared::Overhead,
                 })
@@ -548,8 +562,8 @@ impl Runner<'_> {
             Prepared::Prefill(fresh) => {
                 run.prefill = Some(self.prefill(&run.plan, fresh, events)?);
             }
-            Prepared::Session(opening) => {
-                run.session = Some(self.sessions(&run.plan, opening, events)?);
+            Prepared::Session { opening, turns } => {
+                run.session = Some(self.sessions(&run.plan, opening, turns, events)?);
             }
             Prepared::Overhead => {
                 if let Some(direct) = direct {
@@ -560,8 +574,11 @@ impl Runner<'_> {
         Ok(())
     }
 
-    /// Sends `messages` to `addr` for `max_tokens` tokens exactly, out of
-    /// the cache when `step` is fresh, and reports the measure.
+    /// Sends `messages` to `addr` for `max_tokens` tokens, and reports the
+    /// measure. llama-server generates them exactly, and reads a fresh
+    /// `step` out of its cache; Basalt, which has neither control, ends a
+    /// reply where the model ends it. A fresh step served from the cache
+    /// fails: its measure would be another's.
     fn send(
         &self,
         addr: SocketAddr,
@@ -570,18 +587,29 @@ impl Runner<'_> {
         max_tokens: u32,
         events: &mut dyn FnMut(Event),
     ) -> Result<Reply> {
+        let llama_server = self.engine == BackendKind::LlamaServer;
         let request = ChatRequest {
             model: self.model.to_owned(),
             messages: messages.to_vec(),
             max_tokens,
-            ignore_eos: true,
+            ignore_eos: llama_server,
             seed: SEED,
-            cache_prompt: !step.fresh(),
+            cache_prompt: !(llama_server && step.fresh()),
         };
         let reply = self
             .chat
             .stream(addr, &request)
             .with_context(|| step.to_string())?;
+        if let Some(cached) = reply
+            .sample
+            .cached()
+            .filter(|&cached| step.fresh() && cached > 0)
+        {
+            bail!(
+                "{step} took {cached} tokens of its prompt from the server's cache, where it \
+                 must read it whole"
+            );
+        }
         if let Some(drafts) = reply.sample.server.and_then(|server| server.drafts) {
             self.drafts.set(self.drafts.get() + drafts);
         }
@@ -593,16 +621,18 @@ impl Runner<'_> {
     }
 
     /// The agent's prompt of `tokens` tokens, with the prompt the request
-    /// before it sends: the same cut to a [`LEAD_FRACTION`], or the agent's
-    /// own prompt without code when that fraction cannot hold it, which
-    /// shares all but its instruction with the fresh prompt. The cut is not
+    /// before it sends: on llama-server, the same cut to a
+    /// [`LEAD_FRACTION`], or the agent's own prompt without code when that
+    /// fraction cannot hold it, which shares all but its instruction with
+    /// the fresh prompt; on Basalt, that own prompt, the shortest
+    /// conversation the fresh request can displace into RAM. The cut is not
     /// fitted: the token or so where its code ends keeps it far above the
     /// tenth llama-server's slot similarity asks for.
     fn fresh(&self, tokens: usize) -> Result<Fresh> {
         let own = self.prompts.own;
         let cut = tokens / LEAD_FRACTION;
-        let lead = if cut > own {
-            prompt::agent(&self.prompts.corpus.text(0, cut - own))
+        let lead = if self.engine == BackendKind::LlamaServer && cut > own {
+            prompt::agent(&self.prompts.code(0, cut - own)?)
         } else {
             prompt::agent("")
         };
@@ -621,7 +651,8 @@ impl Runner<'_> {
     }
 
     /// Sends the fresh `step` after the request that sets the context
-    /// aside.
+    /// aside; on Basalt, once the conversation that request parked is
+    /// cleared, since Basalt would restore a fresh prompt that it began.
     fn send_fresh(
         &self,
         step: Step,
@@ -630,6 +661,12 @@ impl Runner<'_> {
         events: &mut dyn FnMut(Event),
     ) -> Result<Reply> {
         self.set_aside(step, &fresh.lead, events)?;
+        if self.engine == BackendKind::Basalt {
+            let server = self.prompts.server;
+            server
+                .clear_cache(self.listen, self.model)
+                .with_context(|| format!("before {step}"))?;
+        }
         self.send(
             self.listen,
             step,
@@ -684,25 +721,24 @@ impl Runner<'_> {
 
     /// Agents' sessions, each the same: the first turn evaluated whole,
     /// then each turn sends the history back, the replies with their
-    /// reasoning, and adds the next part of the code.
+    /// reasoning, and adds the next of `turns`.
     fn sessions(
         &self,
         plan: &Plan,
         opening: &Fresh,
+        turns: &[Message],
         events: &mut dyn FnMut(Event),
     ) -> Result<SessionResult> {
-        let shape = plan.session;
         let mut sessions = Vec::new();
         for session in 1..=plan.repeat {
-            let (mut messages, mut from) = (opening.prompt.messages.clone(), opening.prompt.code);
+            let mut messages = opening.prompt.messages.clone();
             let mut samples = Vec::new();
-            for turn in 1..=shape.turns {
+            for turn in 1..=plan.session.turns {
                 let step = Step::Turn { session, turn };
                 let reply = if turn == 1 {
                     self.send_fresh(step, opening, plan.generate, events)?
                 } else {
-                    messages.push(self.prompts.turn(from, shape.turn as usize));
-                    from += shape.turn as usize;
+                    messages.push(turns[turn as usize - 2].clone());
                     self.send(self.listen, step, &messages, plan.generate, events)?
                 };
                 messages.push(Message::assistant(reply.content, reply.reasoning));
@@ -754,8 +790,11 @@ enum Prepared {
     /// One for each depth of the plan, in its order.
     Depths(Vec<Fresh>),
     Prefill(Fresh),
-    /// The opening of each session.
-    Session(Fresh),
+    /// The opening of each session, and the turns after it.
+    Session {
+        opening: Fresh,
+        turns: Vec<Message>,
+    },
     Overhead,
 }
 
@@ -764,7 +803,7 @@ impl Prepared {
         match self {
             Prepared::Depths(_) => Scenario::Depth,
             Prepared::Prefill(_) => Scenario::Prefill,
-            Prepared::Session(_) => Scenario::Session,
+            Prepared::Session { .. } => Scenario::Session,
             Prepared::Overhead => Scenario::Overhead,
         }
     }
@@ -805,14 +844,14 @@ impl<'a> Prompts<'a> {
     /// Tokenizes the corpus with `model`'s tokenizer, through the gateway
     /// listening on `listen`, and counts the agent's own prompt.
     pub fn load(server: &'a dyn ModelServer, listen: SocketAddr, model: &'a str) -> Result<Self> {
-        let pieces = server
-            .pieces(listen, model, CORPUS)
+        let tokens = server
+            .tokens(listen, model, CORPUS)
             .context("cannot tokenize the bench's corpus")?;
         let mut prompts = Self {
             server,
             listen,
             model,
-            corpus: Corpus::new(pieces)?,
+            corpus: Corpus::new(tokens)?,
             own: 0,
         };
         prompts.own = prompts.count(&prompt::agent(""))?;
@@ -822,7 +861,14 @@ impl<'a> Prompts<'a> {
     /// Tokens of `messages` once templated, ready for the reply.
     pub fn count(&self, messages: &[Message]) -> Result<usize> {
         let prompt = self.server.template(self.listen, self.model, messages)?;
-        self.server.count(self.listen, self.model, &prompt)
+        Ok(self.server.tokens(self.listen, self.model, &prompt)?.len())
+    }
+
+    /// The text of `tokens` tokens of the corpus from token `from`, as the
+    /// model's server gives it back.
+    fn code(&self, from: usize, tokens: usize) -> Result<String> {
+        self.server
+            .text(self.listen, self.model, &self.corpus.tokens(from, tokens))
     }
 
     /// The agent's prompt of exactly `tokens` tokens; when no attempt is
@@ -837,7 +883,7 @@ impl<'a> Prompts<'a> {
         let mut best: Option<Fitted> = None;
         let mut closest = usize::MAX;
         for _ in 0..FIT_ATTEMPTS {
-            let messages = prompt::agent(&self.corpus.text(0, code));
+            let messages = prompt::agent(&self.code(0, code)?);
             let counted = self.count(&messages)?;
             closest = closest.min(counted);
             if counted <= tokens && best.as_ref().is_none_or(|best| counted > best.tokens) {
@@ -871,8 +917,8 @@ impl<'a> Prompts<'a> {
 
     /// A later turn of a session: `tokens` tokens of the corpus from token
     /// `from`, where the turn before stopped.
-    pub fn turn(&self, from: usize, tokens: usize) -> Message {
-        prompt::turn(&self.corpus.text(from, tokens))
+    pub fn turn(&self, from: usize, tokens: usize) -> Result<Message> {
+        Ok(prompt::turn(&self.code(from, tokens)?))
     }
 }
 
@@ -885,7 +931,7 @@ mod tests {
     use crate::application::fakes::{
         FakeApi, FakeBuilds, FakeChat, FakeContainers, FakeGateway, FakeInventory, FakeModelServer,
         FakeMonitor, FakePower, FakeRuns, ScriptedGpu, b11538, gpu, inventory, inventory_parts,
-        model, record,
+        model, on_basalt, record,
     };
     use crate::application::ports::{Liveness, RunningModel};
     use crate::domain::inventory::{Backend, Inventory};
@@ -899,10 +945,12 @@ mod tests {
         let server = FakeModelServer::default();
         let prompts = Prompts::load(&server, LISTEN, "qwen3.8-27b").unwrap();
         // One token a character: the corpus's whole text, and no more.
-        assert_eq!(prompts.corpus.text(0, CORPUS.chars().count()), CORPUS);
+        assert_eq!(prompts.code(0, CORPUS.chars().count()).unwrap(), CORPUS);
+        let calls = server.calls.borrow();
+        assert_eq!(calls[0], "tokenize qwen3.8-27b 127.0.0.1:8080");
         assert_eq!(
-            server.calls.borrow()[0],
-            "pieces qwen3.8-27b 127.0.0.1:8080"
+            calls.last().unwrap(),
+            "detokenize qwen3.8-27b 127.0.0.1:8080"
         );
     }
 
@@ -984,9 +1032,9 @@ mod tests {
     fn a_turn_continues_the_code_where_the_last_stopped() {
         let server = FakeModelServer::default();
         let prompts = Prompts::load(&server, LISTEN, "m").unwrap();
-        let first = prompts.turn(0, 10);
+        let first = prompts.turn(0, 10).unwrap();
         assert!(first.content.ends_with("<file path"));
-        let next = prompts.turn(10, 26);
+        let next = prompts.turn(10, 26).unwrap();
         assert!(next.content.ends_with("=\"src/presentation/cli.rs\""));
     }
 
@@ -1068,6 +1116,19 @@ mod tests {
             };
             let config = world.configurator().generate().unwrap().to_yaml();
             world.gateway.config.replace(Some(config));
+            world
+        }
+
+        /// The world with its model on Basalt, whose cache keeps the
+        /// conversation a prompt continues, in its slot or parked in RAM.
+        fn basalt() -> Self {
+            let mut world = Self::new();
+            let mut parts = inventory_parts("/models");
+            on_basalt(&mut world.builds, &mut parts);
+            world.inventory = FakeInventory(Ok(Some(Inventory::new(parts).unwrap())));
+            let config = world.configurator().generate().unwrap().to_yaml();
+            world.gateway.config.replace(Some(config));
+            world.chat.parked = Some(world.server.parked.clone());
             world
         }
 
@@ -1293,27 +1354,28 @@ mod tests {
     fn a_fresh_prompt_is_fitted_and_its_lead_cut_without_counting_again() {
         let world = World::new();
         world.run(&[Scenario::Prefill]).0.unwrap();
-        // The agent's bare prompt once, then the fresh prompt, exact at
-        // the first attempt with the fake's tokenizer.
+        // The corpus, the agent's bare prompt once, then the fresh prompt,
+        // exact at the first attempt with the fake's tokenizer.
         let counts = world
             .server
             .calls
             .borrow()
             .iter()
-            .filter(|call| call.starts_with("count"))
+            .filter(|call| call.starts_with("tokenize"))
             .count();
-        assert_eq!(counts, 2);
+        assert_eq!(counts, 3);
     }
 
     #[test]
     fn a_session_counts_the_agents_bare_prompt_once() {
         let world = World::new();
         world.run(&[Scenario::Session]).0.unwrap();
-        // The bare prompt when the prompts load, the opening, exact at the
-        // first attempt, and the opening followed by a turn.
+        // The corpus and the bare prompt when the prompts load, the
+        // opening, exact at the first attempt, and the opening followed by
+        // a turn.
         let calls = world.server.calls.borrow();
         let count = |kind: &str| calls.iter().filter(|call| call.starts_with(kind)).count();
-        assert_eq!((count("template"), count("count")), (3, 3));
+        assert_eq!((count("template"), count("tokenize")), (3, 4));
     }
 
     #[test]
@@ -1358,6 +1420,83 @@ mod tests {
             assert!(shared * 10 > prompt.chars().count(), "request {i}");
             assert!(shared * 2 >= held, "request {i}");
         }
+    }
+
+    /// The steps measured, in their order.
+    fn measured(events: &[Event]) -> Vec<(Step, &Sample)> {
+        events
+            .iter()
+            .filter_map(|event| match event {
+                Event::Measured { step, sample } => Some((*step, sample)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_basalt_model_reads_each_fresh_prompt_whole() {
+        let world = World::basalt();
+        let (run, events) = world.run(&Scenario::ALL);
+        run.unwrap();
+        let measured = measured(&events);
+        let fresh: Vec<_> = measured.iter().filter(|(step, _)| step.fresh()).collect();
+        assert_eq!(fresh.len(), 4 + 2 + 2);
+        for (step, sample) in fresh {
+            assert_eq!(sample.cached(), Some(0), "{step}");
+        }
+        // Each one after the parked conversations are cleared.
+        let clears = world.server.calls.borrow();
+        let clears = clears.iter().filter(|call| call.starts_with("clear"));
+        assert_eq!(clears.count(), 8);
+        // Basalt reads neither `ignore_eos` nor `cache_prompt`, which the
+        // requests leave out.
+        let requests = world.chat.requests.borrow();
+        assert!(
+            requests
+                .iter()
+                .all(|(_, request)| !request.ignore_eos && request.cache_prompt)
+        );
+        // A session's later turns go on from its cache.
+        let later = measured
+            .iter()
+            .filter(|(step, _)| matches!(step, Step::Turn { turn: 2.., .. }));
+        assert!(later.clone().count() > 0);
+        assert!(
+            later
+                .into_iter()
+                .all(|(_, sample)| sample.cached() > Some(0))
+        );
+    }
+
+    #[test]
+    fn on_basalt_a_fresh_prompt_comes_after_the_agents_bare_prompt() {
+        let world = World::basalt();
+        let (run, events) = world.run(&Scenario::ALL);
+        run.unwrap();
+        // The bare prompt is all the fresh request parks.
+        let bare = FakeChat::prompt(&prompt::agent(""));
+        let steps = measured(&events);
+        let sent = world.sent();
+        for (i, (step, _)) in steps.iter().enumerate() {
+            if step.fresh() {
+                let before = (steps[i - 1].0, sent[i - 1].1.as_str());
+                assert_eq!(before, (Step::SetAside, bare.as_str()), "before {step}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_fresh_request_served_from_the_cache_ends_the_run() {
+        let mut world = World::new();
+        world.chat.ignores_cache_prompt = true;
+        let error = world.run(&[Scenario::Prefill]).0.unwrap_err().to_string();
+        assert!(error.starts_with("prefill 1 took "), "{error}");
+        assert!(
+            error.ends_with(
+                " tokens of its prompt from the server's cache, where it must read it whole"
+            ),
+            "{error}"
+        );
     }
 
     #[test]
@@ -1412,8 +1551,8 @@ mod tests {
         // Each turn reads the code on from where the turn before stopped.
         let prompts = Prompts::load(&world.server, LISTEN, MODEL).unwrap();
         let opening = prompts.agent(8_192).unwrap();
-        assert_eq!(last[3], prompts.turn(opening.code, 1_024));
-        assert_eq!(last[5], prompts.turn(opening.code + 1_024, 1_024));
+        assert_eq!(last[3], prompts.turn(opening.code, 1_024).unwrap());
+        assert_eq!(last[5], prompts.turn(opening.code + 1_024, 1_024).unwrap());
         // Each session opens out of the cache, and is the same.
         assert!(!requests[2].1.cache_prompt && !requests[13].1.cache_prompt);
         assert!(requests[3..12].iter().all(|(_, r)| r.cache_prompt));
@@ -1985,7 +2124,7 @@ mod tests {
         let error = world.bench().run(&options, &mut |_| {}).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "whisper-large-v3 runs on whisper-server; the bench measures llama-server models only"
+            "whisper-large-v3 runs on whisper-server; the bench measures llama-server and Basalt models only"
         );
         assert!(world.server.calls.borrow().is_empty());
         assert!(world.chat.requests.borrow().is_empty());
@@ -2041,7 +2180,7 @@ mod tests {
                 "prefill 2",
                 "turn 4 of session 1",
                 "the request that sets the context aside",
-                "overhead request 3 straight to llama-server",
+                "overhead request 3 straight to the model's own server",
                 "overhead request 3 through the gateway",
             ]
         );

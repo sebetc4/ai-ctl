@@ -182,7 +182,7 @@ pub fn render_run(run: &Run) -> String {
     if !run.depths.is_empty() {
         let _ = writeln!(
             out,
-            "\n{}, {} tokens per request",
+            "\n{}, {} tokens asked per request",
             title(Scenario::Depth),
             plan.generate
         );
@@ -220,7 +220,7 @@ pub fn render_run(run: &Run) -> String {
     if let Some(session) = &run.session {
         let _ = writeln!(
             out,
-            "\n{}: {} of {} turns, {} tokens per reply",
+            "\n{}: {} of {} turns, {} tokens asked per reply",
             title(Scenario::Session),
             session.sessions.len(),
             plan.session.turns,
@@ -549,7 +549,7 @@ mod tests {
 qwen3.8-27b at 2026-10-11T12:00:00Z: context of 98304 tokens, 2 repetitions
 Source: ghcr.io/ggml-org/llama.cpp:server-cuda-b11538
 
-Generation by context depth, 512 tokens per request
+Generation by context depth, 512 tokens asked per request
   depth          prefill     generation      TTFT           drafts
   8192           2000.0 t/s  62.0 ± 2.8 t/s  190 ± 14 ms    80.0%
   97791 (limit)  2000.0 t/s  62.0 ± 2.8 t/s  1.49 ± 0.01 s  80.0%
@@ -558,7 +558,7 @@ Prefill of fresh prompts, 40960 tokens each
   prefill            TTFT
   1307.3 ± 17.7 t/s  31.30 ± 0.42 s
 
-Agent sessions: 2 of 10 turns, 512 tokens per reply
+Agent sessions: 2 of 10 turns, 512 tokens asked per reply
   turn  TTFT           cached  evaluated
   1     6.05 ± 0.07 s  40      8152
   2     920 ± 28 ms    8700    1040

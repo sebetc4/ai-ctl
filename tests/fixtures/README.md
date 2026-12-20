@@ -165,8 +165,17 @@ Captured on 2026-10-11 and 2026-10-12 from the 27B on the native `b11538`, throu
 | `llama-server-b11538-props.http` | `GET /props` |
 | `llama-server-b11538-apply-template.http` | `POST /apply-template` of a system message, `Session x.`, and a user message, `Hello` |
 | `llama-server-b11538-tokenize.http` | `POST /tokenize` of `<\|im_start\|>user\nHello<\|im_end\|>`, special tokens parsed |
-| `llama-server-b11538-tokenize-pieces.http` | `POST /tokenize` with `"with_pieces": true` of `fn main() { println!("héllo — ×"); }` |
 | `llama-server-b11538-metrics.http` | `GET /metrics` after a bench run of one repetition, MTP drafting two tokens |
+
+## llama-server v1.2.0
+
+Captured on 2026-12-20 from the 27B on the native `v1.2.0`, through `/upstream/qwen3.8-27b-llama/`, with
+`curl -i --http1.0`. Report: roadmap `basalt-adoption`: `phase-4-measures-and-endurance-report.md`. Read by
+`src/infrastructure/server_api.rs`.
+
+| Fixture | Captured from |
+|---|---|
+| `llama-server-v1.2.0-detokenize.http` | `POST /detokenize` of the 13 ids that both llama.cpp and Basalt cut `fn main() { println!("héllo — ×"); }` into |
 
 ## Containers and CDI
 
@@ -243,8 +252,10 @@ Captured on 2026-12-17 from a hand build of Basalt `v0.8.0`, commit `bb70ebecd4`
 g++ 16.2.1, on the packs of Qwen4-35B-A3B (`--kv nvfp4 --max-context 524288 --mmap-experts`) and Qwen3.8-27B (`--kv int8`). Each
 server ran with `--health-loading 503 --image-remote-only --vision dynamic --max-running 1` and a key; each `.http` is
 `curl -i --http1.0` on its port. The recipe and its smoke test read `basalt-git-tag-list.txt`, `basalt-0.8.0-doctor.txt` and
-`basalt-0.8.0-doctor-no-gpu.txt`, `src/infrastructure/gateway_api.rs` the three answers of `/health`; no code
-reads the others yet. Report: phase 0's, `phase-0-probes-and-decisions-report.md`, of the `basalt-adoption` roadmap.
+`basalt-0.8.0-doctor-no-gpu.txt`, `src/infrastructure/gateway_api.rs` the three answers of `/health`,
+`src/infrastructure/server_api.rs` those of `/tokenize`, `/detokenize`, `/metrics` and `/v1/cache/clear`; no code reads the
+others yet. Report: phase 0's, `phase-0-probes-and-decisions-report.md`, of the `basalt-adoption` roadmap, and for the last two
+rows phase 4's, `phase-4-measures-and-endurance-report.md`.
 
 | Fixture | Captured from |
 |---|---|
@@ -262,3 +273,5 @@ reads the others yet. Report: phase 0's, `phase-0-probes-and-decisions-report.md
 | `basalt-0.8.0-models.http`, `-props.http` | `GET /v1/models`, `GET /props` |
 | `basalt-0.8.0-metrics.http` | `GET /metrics?format=prometheus` after one request |
 | `basalt-0.8.0-tokenize.http`, `-apply-template.http` | `POST /tokenize` with `with_pieces`, which Basalt ignores, and `POST /apply-template` |
+| `basalt-0.8.0-detokenize.http` | On 2026-12-20, from the build `ai-ctl build basalt` made of `v0.8.0`, through `/upstream/qwen3.8-27b-basalt/` as the gateway's inventory runs it: `POST /detokenize` of the 13 ids of `fn main() { println!("héllo — ×"); }` |
+| `basalt-0.8.0-cache-clear.http` | The same day and server: `POST /v1/cache/clear`, nothing parked |

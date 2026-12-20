@@ -1,0 +1,7 @@
+HTTP/1.0 200 OK
+Content-Length: 56
+Content-Type: application/json; charset=utf-8
+Server: llama.cpp
+Date: Sun, 20 Dec 2026 18:08:42 GMT
+
+{"content":"fn main() { println!(\"héllo — ×\"); }"}

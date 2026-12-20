@@ -517,7 +517,7 @@ fn setup(json: SetupJson) -> Result<Setup> {
             ram_mib: None,
             ttl: model.ttl,
             preload: model.preload,
-            // The bench runs llama-server models, which have none.
+            // The bench runs llama-server and Basalt models, which have none.
             audiocpp: Default::default(),
             sd: Default::default(),
         },

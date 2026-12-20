@@ -27,7 +27,7 @@ use ai_ctl::infrastructure::nvml::{NvmlMonitor, NvmlProbe};
 use ai_ctl::infrastructure::paths::Paths;
 use ai_ctl::infrastructure::podman::Podman;
 use ai_ctl::infrastructure::run_store::FsRunStore;
-use ai_ctl::infrastructure::server_api::LlamaServerApi;
+use ai_ctl::infrastructure::server_api::UpstreamApi;
 use ai_ctl::infrastructure::starts::StartsFile;
 use ai_ctl::infrastructure::uv::Uv;
 use ai_ctl::presentation::{self, Services, cli::Cli};
@@ -75,7 +75,7 @@ fn services() -> Result<Services> {
         ports: Box::new(TcpPorts),
         api: Box::new(LlamaSwapApi::new(KeyFile::new(paths.api_key_file()))),
         containers: Box::new(Podman::new("podman".into())),
-        server: Box::new(LlamaServerApi::new(KeyFile::new(paths.api_key_file()))),
+        server: Box::new(UpstreamApi::new(KeyFile::new(paths.api_key_file()))),
         chat: Box::new(OpenAiChat::new(KeyFile::new(paths.api_key_file()))),
         monitor: Box::new(NvmlMonitor),
         runs: Box::new(FsRunStore::new(paths.bench_dir())),

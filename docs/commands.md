@@ -22,7 +22,7 @@ Every command of ai-ctl, with its arguments, options, defaults, output and exit 
 | [`status`](#status) | Show whether the gateway runs, its models and the GPU memory in use |
 | [`logs`](#logs) | Print the gateway's log, or stream one model's output |
 | [`guard`](#guard) | Start a model's server once the machine's RAM holds it; the gateway's configuration runs it |
-| [`bench run`](#bench-run) | Measure a llama-server model the running gateway serves |
+| [`bench run`](#bench-run) | Measure a llama-server or Basalt model the running gateway serves |
 | [`bench list`](#bench-list) | List the saved runs |
 | [`bench compare`](#bench-compare) | Set saved runs side by side |
 | [`completions`](#completions) | Print a shell completion script |
@@ -452,7 +452,7 @@ ai-ctl bench <run|list|compare>
 ai-ctl bench run [--repeat <N>] [--scenario <SCENARIO>]… <MODEL>
 ```
 
-Measures a llama-server model the running gateway serves, through the gateway, with the protocol
+Measures a llama-server or Basalt model the running gateway serves, through the gateway, with the protocol
 of [docs/bench.md](bench.md), and saves the run. Each request measured is printed on stderr as it
 is measured, but the overhead's, printed every ten requests each way; the request that sets the
 context aside before a fresh prompt is not. The run's tables go on stdout, then the saved run's id
@@ -484,7 +484,9 @@ the scenarios completed before it are printed and saved as the run, then the com
 the request's error. A run that cannot be saved is printed, then fails the command. The run is
 saved after each scenario as well, so a run stopped by Ctrl-C keeps the scenarios it completed.
 Every run also reads the GPU every 250 ms and checks speculative decoding's drafts against
-llama-server's `/metrics`.
+the server's `/metrics`. On Basalt, each fresh prompt empties first the conversations Basalt parked
+in RAM, of every model it has loaded, and a reply may end before the tokens asked
+([bench.md](bench.md#basalt)).
 
 ```bash
 ai-ctl bench run qwen3.8-27b-llama

@@ -8,6 +8,7 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow, bail, ensure};
@@ -28,7 +29,7 @@ use crate::domain::machine::{
 };
 
 use crate::domain::memory::Scope;
-use crate::domain::recipe::{LLAMA_CPP, Recipe};
+use crate::domain::recipe::{BASALT, LLAMA_CPP, Recipe};
 use crate::domain::timestamp::Timestamp;
 
 use super::ports::{
@@ -576,6 +577,28 @@ pub fn inventory_parts(models_dir: &str) -> InventoryParts {
 
 pub fn inventory(models_dir: &str) -> Inventory {
     Inventory::new(inventory_parts(models_dir)).unwrap()
+}
+
+/// `parts`' model moved onto Basalt's native build, v0.8.0, which `builds`
+/// then holds as current.
+pub fn on_basalt(builds: &mut FakeBuilds, parts: &mut InventoryParts) {
+    let v0_8_0 = BuildId::parse("v0.8.0").unwrap();
+    builds.builds.push(Build {
+        project: "basalt".into(),
+        cmake_flags: recipe_flags(&BASALT),
+        id: v0_8_0.clone(),
+        python: BASALT.runtime.map(|runtime| runtime.python),
+        ..b11538()
+    });
+    builds.other_currents.insert("basalt".into(), v0_8_0);
+    parts.backends.push(Backend {
+        id: "basalt-native".into(),
+        kind: BackendKind::Basalt,
+        source: BackendSource::Build("basalt".into()),
+    });
+    parts.models[0].backend = "basalt-native".into();
+    parts.models[0].files.remove("mmproj");
+    parts.models[0].flags.clear();
 }
 
 /// A digest that is not the one ai-ctl pins.
@@ -1283,24 +1306,28 @@ pub fn gpu_running(processes: &[(u32, &str, u64)]) -> Probed<Gpu> {
     Probed::Found(gpu)
 }
 
-/// A model server whose tokenizer makes one token of each character, and
-/// whose template marks each message with its role.
+/// A model server whose tokenizer makes of each character a token, its
+/// code point as its id, and whose template marks each message with its
+/// role.
 #[derive(Default)]
 pub struct FakeModelServer {
     pub calls: RefCell<Vec<String>>,
     /// The model's context; 98,304 tokens when `None`.
     pub ctx_size: Option<u32>,
-    /// The code's last character and the line break after it make one
-    /// token, as a real tokenizer may merge them.
+    /// In a prompt, the code's last character and the line break after it
+    /// make one token, as a real tokenizer may merge them.
     pub boundary_merge: bool,
-    /// Every count is rounded up to an even number.
+    /// Every prompt's tokens are rounded up to an even number.
     pub even: bool,
-    /// Every prompt holding code counts this target and 3 more tokens, as
+    /// Every prompt holding code makes this target and 3 more tokens, as
     /// a tokenizer whose merges no attempt gets under.
     pub overshoot: Option<usize>,
     pub fails: bool,
     /// What `/metrics` gives at each reading; none when it is disabled.
     pub counters: RefCell<Vec<SpecCounters>>,
+    /// The conversation a Basalt [`FakeChat`] parked, which a clear of the
+    /// cache empties.
+    pub parked: Rc<RefCell<Conversation>>,
 }
 
 impl FakeModelServer {
@@ -1327,29 +1354,36 @@ impl ModelServer for FakeModelServer {
             .collect())
     }
 
-    fn pieces(&self, listen: SocketAddr, model: &str, text: &str) -> Result<Vec<Vec<u8>>> {
-        self.call("pieces", model, listen)?;
-        Ok(text.chars().map(|c| c.to_string().into_bytes()).collect())
-    }
-
-    fn count(&self, listen: SocketAddr, model: &str, text: &str) -> Result<usize> {
-        self.call("count", model, listen)?;
+    fn tokens(&self, listen: SocketAddr, model: &str, text: &str) -> Result<Vec<u32>> {
+        self.call("tokenize", model, listen)?;
+        let mut tokens: Vec<u32> = text.chars().map(u32::from).collect();
+        // The template's output starts with the system message.
+        if !text.starts_with("<system>") {
+            return Ok(tokens);
+        }
         if let Some(target) = self.overshoot
             && text.contains("<file path=\"src/")
         {
-            return Ok(target + 3);
+            return Ok(vec![u32::from('x'); target + 3]);
         }
-        let mut count = text.chars().count();
         if self.boundary_merge
             && let Some(at) = text.find("\n\nYou have read")
             && !text[..at].ends_with("\n\n")
         {
-            count -= 1;
+            tokens.pop();
         }
-        if self.even {
-            count += count % 2;
+        if self.even && tokens.len() % 2 == 1 {
+            tokens.push(u32::from(' '));
         }
-        Ok(count)
+        Ok(tokens)
+    }
+
+    fn text(&self, listen: SocketAddr, model: &str, tokens: &[u32]) -> Result<String> {
+        self.call("detokenize", model, listen)?;
+        Ok(tokens
+            .iter()
+            .map(|&token| char::from_u32(token).unwrap_or(char::REPLACEMENT_CHARACTER))
+            .collect())
     }
 
     fn spec_counters(&self, listen: SocketAddr, model: &str) -> Result<SpecCounters> {
@@ -1358,20 +1392,54 @@ impl ModelServer for FakeModelServer {
         ensure!(!counters.is_empty(), "answered 501: metrics are disabled");
         Ok(counters.remove(0))
     }
+
+    fn clear_cache(&self, listen: SocketAddr, model: &str) -> Result<()> {
+        self.call("clear", model, listen)?;
+        self.parked.take();
+        Ok(())
+    }
 }
 
-/// A llama-server with one slot, whose tokenizer makes one token of each
+/// A conversation a server holds: a prompt, and the prompt with the reply
+/// after it.
+#[derive(Debug, Default)]
+pub struct Conversation {
+    prompt: String,
+    whole: String,
+}
+
+impl Conversation {
+    /// The tokens of `prompt` Basalt takes from this conversation: all of
+    /// its prompt or of its whole when `prompt` continues it, none
+    /// otherwise.
+    fn continued_by(&self, prompt: &str) -> Option<u64> {
+        [&self.whole, &self.prompt]
+            .into_iter()
+            .find(|held| !held.is_empty() && prompt.starts_with(held.as_str()))
+            .map(|held| held.chars().count() as u64)
+    }
+}
+
+/// A server with one slot, whose tokenizer makes one token of each
 /// character. A prompt is its messages marked with their roles, each
-/// reasoning before its content; what it shares with the slot's last prompt
-/// and reply comes from the cache, unless the request asks for none. A reply is `max_tokens` characters of
-/// reasoning: 100 ms to the first, 20 ms between the others, each of these
-/// drafted and every other draft accepted.
+/// reasoning before its content. As llama-server, what a prompt shares with
+/// the slot's last prompt and reply comes from the cache, unless the
+/// request asks for none; as Basalt, with `parked`, only a conversation the
+/// prompt continues does, the slot's or the one parked in RAM, where the
+/// slot's goes when a prompt continues neither. A reply is `max_tokens`
+/// characters of reasoning: 100 ms to the first, 20 ms between the others,
+/// each of these drafted and every other draft accepted.
 #[derive(Default)]
 pub struct FakeChat {
     pub requests: RefCell<Vec<(SocketAddr, ChatRequest)>>,
     /// The request, from 0, that fails.
     pub fails_at: Option<usize>,
-    slot: RefCell<String>,
+    /// The conversation Basalt parked, shared with its
+    /// [`FakeModelServer`]; `None` for llama-server.
+    pub parked: Option<Rc<RefCell<Conversation>>>,
+    /// The cache serves a request that asks for none.
+    pub ignores_cache_prompt: bool,
+    slot: RefCell<Conversation>,
 }
 
 impl FakeChat {
@@ -1410,19 +1478,30 @@ impl ChatClient for FakeChat {
         let prompt = Self::prompt(&request.messages);
         let tokens = prompt.chars().count() as u64;
         let mut slot = self.slot.borrow_mut();
-        let shared = if request.cache_prompt {
-            slot.chars()
-                .zip(prompt.chars())
-                .take_while(|(cached, sent)| cached == sent)
-                .count() as u64
-        } else {
-            0
+        let shared = match &self.parked {
+            Some(parked) => slot.continued_by(&prompt).unwrap_or_else(|| {
+                let mut parked = parked.borrow_mut();
+                let restored = parked.continued_by(&prompt);
+                *parked = std::mem::take(&mut *slot);
+                restored.unwrap_or(0)
+            }),
+            None if request.cache_prompt || self.ignores_cache_prompt => {
+                slot.whole
+                    .chars()
+                    .zip(prompt.chars())
+                    .take_while(|(cached, sent)| cached == sent)
+                    .count() as u64
+            }
+            None => 0,
         };
         // The last token of a prompt is always evaluated.
         let cache_n = shared.min(tokens.saturating_sub(1));
         let generated = u64::from(request.max_tokens);
         let reasoning = "r".repeat(request.max_tokens as usize);
-        *slot = format!("{prompt}<assistant>{reasoning}");
+        *slot = Conversation {
+            whole: format!("{prompt}<assistant>{reasoning}"),
+            prompt,
+        };
         let gap = Duration::from_millis(20);
         let ttft = Duration::from_millis(100);
         Ok(Reply {

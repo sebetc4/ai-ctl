@@ -11,21 +11,6 @@ server in [docs/image/](docs/image/), the gateway's arbitration of the GPU in
 [docs/gpu/llama-swap.md](docs/gpu/llama-swap.md), and OpenWebUI's use of them all in
 [docs/openwebui.md](docs/openwebui.md).
 
-## Status
-
-**v2 rebuild done.** The repository was restarted from a clean base in October 2026 and rebuilt
-for the LLM stack through the v2 rebuild roadmap, completed on 2026-10-12. The first review of
-that code was fixed through the v2-review-fixes roadmap, completed on 2026-10-19: security, bugs,
-tests, performance and structure, then the fixes a closing review of that work asked for and a
-security pass over them.
-
-**Speech and images done.** The audio-image-backends roadmap, completed
-on 2026-10-30, added three servers built natively and served by the gateway behind its key:
-whisper.cpp and audio.cpp for speech-to-text and text-to-speech, voice cloning included, and
-stable-diffusion.cpp to make and edit images. The image-video-models roadmap brought the image
-models to 16 and added three that make videos. The shipped inventory serves 30 models on five
-backends, used from OpenWebUI and the agents' client.
-
 ## Build
 
 The working tree, for development, with the Rust toolchain `rust-toolchain.toml` pins, which
@@ -283,7 +268,7 @@ ai-ctl bench list                                     # the saved runs, oldest f
 ai-ctl bench compare 20261011T154305Z-qwen3.8-27b-llama 20261011T171210Z-qwen3.8-27b-llama
 ```
 
-`bench run` measures a llama-server model the running gateway serves, through the gateway, with
+`bench run` measures a llama-server or Basalt model the running gateway serves, through the gateway, with
 the protocol of [docs/bench.md](docs/bench.md). The prompts are a coding agent's at work on
 ai-ctl's own code, frozen at one commit, fitted to the token with the model's own template and
 tokenizer: two runs send the same tokens, and a request that must miss the prompt cache asks `cache_prompt: false`,
@@ -299,9 +284,11 @@ of the previous context into its RAM cache.
 
 A session needs a context that holds its last turn: about 23K tokens, counted with the model's own
 template before the run starts. A model with less is refused the `session` scenario, and `--scenario`
-runs the others.
+runs the others. On Basalt, a reply ends where the model ends it, before the 512 tokens asked when it
+does, and each fresh prompt first empties the conversations Basalt parked in RAM
+([docs/bench.md](docs/bench.md#basalt)).
 
-Every run also checks the drafts of speculative decoding each request reports against llama-server's
+Every run also checks the drafts of speculative decoding each request reports against the server's
 `/metrics` counters, and reads the GPU every 250 ms: memory, temperature, SM clock, power, and
 what slowed the clocks down — the power limit, heat or the hardware. A column of its own gives the
 readings NVML puts down to a board or reliability policy: on this machine, those the power limit

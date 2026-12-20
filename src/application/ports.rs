@@ -583,21 +583,25 @@ pub trait ChatClient {
     fn stream(&self, addr: SocketAddr, request: &ChatRequest) -> Result<Reply>;
 }
 
-/// llama-server's own endpoints, which the gateway passes through at
-/// `/upstream/<model>/`, loading the model first when it must.
+/// The endpoints of a model's own server, llama-server's or Basalt's, which
+/// the gateway passes through at `/upstream/<model>/`, loading the model
+/// first when it must.
 pub trait ModelServer {
     /// The context size the server runs with (`n_ctx`).
     fn context_size(&self, listen: SocketAddr, model: &str) -> Result<u32>;
     /// The prompt the model's chat template makes of `messages`, ready for
     /// the reply.
     fn template(&self, listen: SocketAddr, model: &str, messages: &[Message]) -> Result<String>;
-    /// The tokens of `text`, each as the bytes it stands for.
-    fn pieces(&self, listen: SocketAddr, model: &str, text: &str) -> Result<Vec<Vec<u8>>>;
-    /// How many tokens `text` makes.
-    fn count(&self, listen: SocketAddr, model: &str, text: &str) -> Result<usize>;
+    /// The ids of the tokens the model's tokenizer cuts `text` into.
+    fn tokens(&self, listen: SocketAddr, model: &str, text: &str) -> Result<Vec<u32>>;
+    /// The text `tokens` stand for.
+    fn text(&self, listen: SocketAddr, model: &str, tokens: &[u32]) -> Result<String>;
     /// The counters of speculative decoding since the server started, from
     /// its `/metrics`.
     fn spec_counters(&self, listen: SocketAddr, model: &str) -> Result<SpecCounters>;
+    /// Empties the conversations Basalt parked in RAM, any of which it
+    /// would restore for a prompt that continues it.
+    fn clear_cache(&self, listen: SocketAddr, model: &str) -> Result<()>;
 }
 
 /// The bench's saved runs.

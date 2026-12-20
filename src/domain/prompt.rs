@@ -74,11 +74,11 @@ sentences how you checked it. Do not summarise the files.";
 /// A later turn of a session, before the next part of the code.
 const TURN: &str = "Output of `read`, the next part of the code:";
 
-/// The text of the corpus, split as the server's tokenizer splits it.
+/// The corpus, cut into tokens as the server's tokenizer cuts it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Corpus {
-    /// Each token, as the bytes it stands for.
-    pieces: Vec<Vec<u8>>,
+    /// The tokens' ids, in the order of the text.
+    tokens: Vec<u32>,
 }
 
 /// Why a tokenized corpus cannot be used.
@@ -87,22 +87,20 @@ pub struct Corpus {
 pub struct EmptyCorpus;
 
 impl Corpus {
-    pub fn new(pieces: Vec<Vec<u8>>) -> Result<Self, EmptyCorpus> {
-        if pieces.is_empty() {
+    pub fn new(tokens: Vec<u32>) -> Result<Self, EmptyCorpus> {
+        if tokens.is_empty() {
             Err(EmptyCorpus)
         } else {
-            Ok(Self { pieces })
+            Ok(Self { tokens })
         }
     }
 
-    /// The text of `count` tokens from token `start`, the corpus starting
-    /// over when it runs out. A character cut by the end of the range is
-    /// replaced.
-    pub fn text(&self, start: usize, count: usize) -> String {
-        let bytes: Vec<u8> = (start..start + count)
-            .flat_map(|index| self.pieces[index % self.pieces.len()].iter().copied())
-            .collect();
-        String::from_utf8_lossy(&bytes).into_owned()
+    /// `count` tokens from token `start`, the corpus starting over when it
+    /// runs out.
+    pub fn tokens(&self, start: usize, count: usize) -> Vec<u32> {
+        (start..start + count)
+            .map(|index| self.tokens[index % self.tokens.len()])
+            .collect()
     }
 }
 
@@ -125,10 +123,6 @@ mod tests {
     use super::*;
     use crate::domain::bench::Role;
 
-    fn corpus(pieces: &[&str]) -> Corpus {
-        Corpus::new(pieces.iter().map(|p| p.as_bytes().to_vec()).collect()).unwrap()
-    }
-
     #[test]
     fn the_corpus_is_ai_ctls_code_in_file_blocks() {
         assert!(CORPUS.starts_with("<file path=\"src/presentation/cli.rs\">\n"));
@@ -139,26 +133,19 @@ mod tests {
     }
 
     #[test]
-    fn a_range_of_tokens_gives_their_text() {
-        let corpus = corpus(&["fn", " main", "()", " {", " }"]);
-        // Five tokens: the sixth is the first again.
-        assert_eq!(corpus.text(0, 6), "fn main() { }fn");
-        assert_eq!(corpus.text(0, 3), "fn main()");
-        assert_eq!(corpus.text(3, 0), "");
+    fn a_range_of_tokens_is_taken_in_order() {
+        let corpus = Corpus::new(vec![10, 11, 12, 13, 14]).unwrap();
+        assert_eq!(corpus.tokens(0, 3), [10, 11, 12]);
+        assert_eq!(corpus.tokens(2, 2), [12, 13]);
+        assert!(corpus.tokens(3, 0).is_empty());
     }
 
     #[test]
     fn the_corpus_starts_over_when_it_runs_out() {
-        let corpus = corpus(&["a", "b", "c"]);
-        assert_eq!(corpus.text(1, 6), "bcabca");
-    }
-
-    #[test]
-    fn a_character_split_across_tokens_is_whole_inside_a_range() {
-        // "é" is 0xC3 0xA9, here in two tokens.
-        let corpus = Corpus::new(vec![b"h".to_vec(), vec![0xC3], vec![0xA9]]).unwrap();
-        assert_eq!(corpus.text(0, 3), "hé");
-        assert_eq!(corpus.text(0, 2), "h\u{FFFD}");
+        let corpus = Corpus::new(vec![1, 2, 3]).unwrap();
+        // Three tokens: the fourth is the first again.
+        assert_eq!(corpus.tokens(0, 4), [1, 2, 3, 1]);
+        assert_eq!(corpus.tokens(1, 6), [2, 3, 1, 2, 3, 1]);
     }
 
     #[test]
