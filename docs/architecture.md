@@ -77,7 +77,8 @@ argv ──► clap (presentation::cli) ──► presentation::run ──► Se
 | `build list`, `build use`, `build prune` | `list`, `use_build` and `prune` of `application::build` |
 | `gateway install` | `Installer` |
 | `gateway config` | `Configurator` |
-| `up`, `down`, `status`, `logs` | `Lifecycle` |
+| `up`, `down`, `logs` | `Lifecycle` |
+| `status` | `Lifecycle`, then `read` of `application::ram`, with the `Guard`'s records |
 | `guard` | `Guard` |
 | `bench run` | `Bench` |
 | `bench list`, `bench compare` | `saved` and `load` of `application::bench` |

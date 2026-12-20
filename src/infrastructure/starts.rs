@@ -2,7 +2,6 @@
 //! the lock a start holds while it is checked.
 
 use std::any::Any;
-use std::fs::File;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
@@ -10,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::application::ports::{Start, StartRecords};
 
-use super::files::{create_private_dir, read_if_present, replace_file};
+use super::files::{create_private_dir, open_lock_file, read_if_present, replace_file};
 
 const STARTS: &str = "starts.json";
 /// Not the gateway's `.lock`, which `up` holds while llama-swap starts the
@@ -41,12 +40,7 @@ impl StartRecords for StartsFile {
     fn lock(&self) -> Result<Box<dyn Any>> {
         create_private_dir(&self.dir)?;
         let path = self.dir.join(LOCK);
-        let file = File::options()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(&path)
-            .with_context(|| format!("cannot open {}", path.display()))?;
+        let file = open_lock_file(&path)?;
         file.lock()
             .with_context(|| format!("cannot lock {}", path.display()))?;
         Ok(Box::new(file))
@@ -92,7 +86,7 @@ impl StartRecords for StartsFile {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use std::fs::{self, File};
     use std::os::unix::fs::PermissionsExt;
 
     use super::*;

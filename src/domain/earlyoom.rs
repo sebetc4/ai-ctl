@@ -20,19 +20,33 @@ pub enum Earlyoom {
     Missing,
     /// Installed, and not running.
     Stopped,
-    Running(Trigger),
+    /// Running, and waiting for the swap to fill too.
+    WaitsForSwap,
+    /// Running on the RAM alone, under the RAM available it holds, as
+    /// [`Trigger::available`] tells it.
+    Acts(String),
 }
 
 impl Earlyoom {
+    /// An earlyoom that runs with `args`.
+    pub fn running(args: &[String]) -> Self {
+        let trigger = trigger(args);
+        if trigger.waits_for_swap {
+            Self::WaitsForSwap
+        } else {
+            Self::Acts(trigger.available)
+        }
+    }
+
     /// Why the machine is not protected, after `earlyoom`; `None` when it is.
     pub fn flaw(&self) -> Option<&'static str> {
         match self {
             Self::Missing => Some("is not installed"),
             Self::Stopped => Some("does not run"),
-            Self::Running(trigger) if trigger.waits_for_swap => {
+            Self::WaitsForSwap => {
                 Some("waits for the swap to fill too, when the machine has stalled")
             }
-            Self::Running(_) => None,
+            Self::Acts(_) => None,
         }
     }
 }
@@ -166,10 +180,16 @@ mod tests {
     fn only_an_earlyoom_that_acts_on_the_ram_protects_the_machine() {
         assert_eq!(Earlyoom::Missing.flaw(), Some("is not installed"));
         assert_eq!(Earlyoom::Stopped.flaw(), Some("does not run"));
+        let running = |args: &str| {
+            let args: Vec<String> = args.split(' ').map(str::to_owned).collect();
+            Earlyoom::running(&args)
+        };
+        assert_eq!(running("-m 4"), Earlyoom::WaitsForSwap);
         assert_eq!(
-            Earlyoom::Running(read("-m 4")).flaw(),
+            running("-m 4").flaw(),
             Some("waits for the swap to fill too, when the machine has stalled")
         );
-        assert_eq!(Earlyoom::Running(read("-m 4 -s 100")).flaw(), None);
+        assert_eq!(running("-m 4 -s 100"), Earlyoom::Acts("4 %".into()));
+        assert_eq!(running("-m 4 -s 100").flaw(), None);
     }
 }

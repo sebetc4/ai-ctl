@@ -512,8 +512,8 @@ fn setup(json: SetupJson) -> Result<Setup> {
             files: model.files,
             ctx_size: model.ctx_size,
             vram_mib: model.vram_mib,
-            // The guard's figure, which no run sets: a run records what it
-            // ran with, and measures its own RAM.
+            // The guard's figure, which a run's file does not keep: no
+            // comparison reads it.
             ram_mib: None,
             ttl: model.ttl,
             preload: model.preload,

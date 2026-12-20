@@ -832,11 +832,8 @@ mod tests {
         .unwrap();
         let host = SystemHost {
             path: None,
-            power_supplies: root.path().join("power"),
-            os_release: root.path().join("os-release"),
             cdi_dirs: vec![run.clone()],
-            toolkits: root.path().join("local"),
-            proc: root.path().join("proc"),
+            ..scripted(root.path())
         };
         let Probed::Found(specs) = host.cdi_specs() else {
             panic!("one specification")
@@ -939,11 +936,8 @@ mod tests {
         fs::write(etc.join("nvidia.yaml.bak"), &spec).unwrap();
         let host = SystemHost {
             path: None,
-            power_supplies: root.path().join("power"),
-            os_release: root.path().join("os-release"),
             cdi_dirs: vec![etc.clone(), run.clone(), root.path().join("missing")],
-            toolkits: root.path().join("local"),
-            proc: root.path().join("proc"),
+            ..scripted(root.path())
         };
         // Which of their host paths are on disk depends on the machine.
         let Probed::Found(specs) = host.cdi_specs() else {
@@ -962,8 +956,6 @@ mod tests {
         );
         let host = SystemHost {
             cdi_dirs: vec![root.path().join("missing")],
-            toolkits: root.path().join("local"),
-            proc: root.path().join("proc"),
             ..host
         };
         assert_eq!(host.cdi_specs(), Probed::Missing);
@@ -992,14 +984,7 @@ mod tests {
     #[test]
     fn the_power_profile_is_asked_of_the_upower_service_alone() {
         let root = tempfile::tempdir().unwrap();
-        let host = SystemHost {
-            path: Some(root.path().as_os_str().to_owned()),
-            power_supplies: root.path().join("power"),
-            os_release: root.path().join("os-release"),
-            cdi_dirs: Vec::new(),
-            toolkits: root.path().join("local"),
-            proc: root.path().join("proc"),
-        };
+        let host = scripted(root.path());
         let busctl = |answer: &str| {
             script(
                 &root.path().join("busctl"),
@@ -1121,14 +1106,7 @@ mod tests {
     #[test]
     fn the_toolkit_packages_are_queried_by_exact_names() {
         let root = tempfile::tempdir().unwrap();
-        let host = SystemHost {
-            path: Some(root.path().as_os_str().to_owned()),
-            power_supplies: root.path().join("power"),
-            os_release: root.path().join("os-release"),
-            cdi_dirs: Vec::new(),
-            toolkits: root.path().join("local"),
-            proc: root.path().join("proc"),
-        };
+        let host = scripted(root.path());
         assert_eq!(host.toolkit_packages(&[(13, 4)]), Probed::Missing);
         // A toolkit installed without its meta-package, as CUDA 13.2 is
         // here, beside links that name no release.
@@ -1188,11 +1166,7 @@ mod tests {
 
         let host = SystemHost {
             path: Some(std::env::join_paths([&wrappers, &bin]).unwrap()),
-            power_supplies: root.path().join("power"),
-            os_release: root.path().join("os-release"),
-            cdi_dirs: Vec::new(),
-            toolkits: root.path().join("local"),
-            proc: root.path().join("proc"),
+            ..scripted(root.path())
         };
         let Probed::Found(compilers) = host.host_compilers() else {
             panic!("no compiler found");
@@ -1215,14 +1189,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         script(&root.path().join("g++-15"), "echo 15.3.1");
         std::os::unix::fs::symlink("g++-15", root.path().join("g++")).unwrap();
-        let host = SystemHost {
-            path: Some(root.path().into()),
-            power_supplies: root.path().join("power"),
-            os_release: root.path().join("os-release"),
-            cdi_dirs: Vec::new(),
-            toolkits: root.path().join("local"),
-            proc: root.path().join("proc"),
-        };
+        let host = scripted(root.path());
         assert_eq!(
             host.host_compilers(),
             Probed::Found(vec![HostCompiler {
@@ -1248,11 +1215,7 @@ mod tests {
         std::os::unix::fs::symlink("cuda-13.2", root.path().join("cuda")).unwrap();
         let host = SystemHost {
             path: Some(root.path().join("cuda/bin").into()),
-            power_supplies: root.path().join("power"),
-            os_release: root.path().join("os-release"),
-            cdi_dirs: Vec::new(),
-            toolkits: root.path().join("local"),
-            proc: root.path().join("proc"),
+            ..scripted(root.path())
         };
         assert_eq!(
             host.cuda_toolkit(),
@@ -1278,11 +1241,9 @@ mod tests {
         fs::create_dir(root.path().join("bin")).unwrap();
         let host = SystemHost {
             path: Some(root.path().join("bin").into()),
-            power_supplies: root.path().join("power"),
-            os_release: root.path().join("os-release"),
-            cdi_dirs: Vec::new(),
             toolkits: local,
             proc: "/proc".into(),
+            ..scripted(root.path())
         };
         let Probed::Found(found) = host.cuda_toolkit() else {
             panic!("no toolkit found");
@@ -1316,11 +1277,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let host = SystemHost {
             path: None,
-            power_supplies: root.path().join("power"),
-            os_release: root.path().join("os-release"),
-            cdi_dirs: Vec::new(),
-            toolkits: root.path().join("local"),
-            proc: root.path().join("proc"),
+            ..scripted(root.path())
         };
         assert_eq!(host.fedora_release(), Probed::Missing);
         fs::write(
@@ -1431,14 +1388,7 @@ mod tests {
             &root.path().join("g++"),
             "echo 'g++: error while loading shared libraries: libisl.so.15' >&2; exit 127",
         );
-        let host = SystemHost {
-            path: Some(root.path().into()),
-            power_supplies: root.path().join("power"),
-            os_release: root.path().join("os-release"),
-            cdi_dirs: Vec::new(),
-            toolkits: root.path().join("local"),
-            proc: root.path().join("proc"),
-        };
+        let host = scripted(root.path());
         assert_eq!(
             host.host_compilers(),
             Probed::Failed("g++: g++: error while loading shared libraries: libisl.so.15".into())

@@ -284,7 +284,6 @@ fn gateway_json(gateway: &Serving, gpu_read: bool) -> Value {
     })
 }
 
-/// The processes an earlier gateway left on the GPU, with how to end them.
 /// The machine's RAM, after the gateway's part of `status`: what is
 /// available, what the guard keeps and the models hold, then what is missing.
 pub fn render_ram(ram: &Ram) -> String {
@@ -343,12 +342,13 @@ pub fn ram_json(ram: Option<&Ram>) -> Value {
         "earlyoom": ram.earlyoom.as_ref().map(|earlyoom| match earlyoom {
             Earlyoom::Missing => "missing",
             Earlyoom::Stopped => "stopped",
-            Earlyoom::Running(trigger) if trigger.waits_for_swap => "waits_for_swap",
-            Earlyoom::Running(_) => "acts",
+            Earlyoom::WaitsForSwap => "waits_for_swap",
+            Earlyoom::Acts(_) => "acts",
         }),
     })
 }
 
+/// The processes an earlier gateway left on the GPU, with how to end them.
 fn render_leftovers(out: &mut String, leftovers: &[GpuProcess]) {
     if leftovers.is_empty() {
         return;
@@ -709,7 +709,6 @@ mod tests {
 
     /// 40000 MiB available, `a` and `b` running, the machine protected.
     fn ram() -> Ram {
-        use crate::domain::earlyoom::trigger;
         use crate::domain::memory::Share;
         let share = |model: &str, ram_mib, held_mib| Share {
             model: model.into(),
@@ -720,10 +719,7 @@ mod tests {
             available_mib: 40000,
             reserve: Reserve::Kept(8192),
             models: Some(vec![share("a", 11801, 4600), share("b", 2000, 1900)]),
-            earlyoom: Some(Earlyoom::Running(trigger(&[
-                "-s".to_owned(),
-                "100".to_owned(),
-            ]))),
+            earlyoom: Some(Earlyoom::Acts("10 %".into())),
         }
     }
 
@@ -788,9 +784,10 @@ mod tests {
                 ..ram()
             }))
         };
-        use crate::domain::earlyoom::trigger;
-        let waits = Earlyoom::Running(trigger(&[]));
-        assert_eq!(state(Some(waits))["earlyoom"], json!("waits_for_swap"));
+        assert_eq!(
+            state(Some(Earlyoom::WaitsForSwap))["earlyoom"],
+            json!("waits_for_swap")
+        );
         assert_eq!(state(Some(Earlyoom::Stopped))["earlyoom"], json!("stopped"));
         assert_eq!(state(Some(Earlyoom::Missing))["earlyoom"], json!("missing"));
         assert_eq!(

@@ -2,7 +2,7 @@
 //! what the guard keeps of it, what the models hold, and whether something
 //! stops a program before the RAM runs out.
 
-use crate::domain::earlyoom::{Earlyoom, trigger};
+use crate::domain::earlyoom::Earlyoom;
 use crate::domain::inventory::Inventory;
 use crate::domain::machine::Probed;
 use crate::domain::memory::Share;
@@ -72,7 +72,7 @@ pub fn earlyoom(protection: &dyn RamProtection) -> Result<Earlyoom, String> {
     match protection.earlyoom() {
         Probed::Missing => Ok(Earlyoom::Missing),
         Probed::Found(None) => Ok(Earlyoom::Stopped),
-        Probed::Found(Some(options)) => Ok(Earlyoom::Running(trigger(&options))),
+        Probed::Found(Some(options)) => Ok(Earlyoom::running(&options)),
         Probed::Failed(err) => Err(err),
     }
 }
@@ -201,7 +201,7 @@ mod tests {
         let options = vec!["-m".to_owned(), "4".to_owned()];
         assert_eq!(
             state(Probed::Found(Some(options.clone()))),
-            Ok(Earlyoom::Running(trigger(&options)))
+            Ok(Earlyoom::WaitsForSwap)
         );
         assert_eq!(state(Probed::Failed("no".into())), Err("no".into()));
     }

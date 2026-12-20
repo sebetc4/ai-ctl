@@ -1,0 +1,7 @@
+#!/bin/sh
+# The fake systemd-run of tests/guard.rs: keeps its arguments in
+# $HOME/systemd-run.args, then runs the command that follows `--`.
+printf '%s\n' "$@" > "$HOME/systemd-run.args"
+while [ "$1" != -- ]; do shift; done
+shift
+exec "$@"

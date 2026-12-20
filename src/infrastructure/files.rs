@@ -60,19 +60,21 @@ pub fn copy_tree(from: &Path, to: &Path) -> Result<()> {
 
 /// The content of `path`; `None` when there is no file.
 pub fn read_if_present(path: &Path) -> Result<Option<String>> {
-    match fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(err).with_context(|| format!("cannot read {}", path.display())),
-    }
+    read_unless(path, |err| err.kind() == io::ErrorKind::NotFound)
 }
 
 /// [`read_if_present`] for a file the kernel makes for a process or a
 /// control group, which can go between its opening and its reading.
 pub fn read_unless_gone(path: &Path) -> Result<Option<String>> {
+    read_unless(path, says_gone)
+}
+
+/// The content of `path`; `None` when its reading fails with an error
+/// `absent` takes for no file.
+fn read_unless(path: &Path, absent: fn(&io::Error) -> bool) -> Result<Option<String>> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
-        Err(err) if says_gone(&err) => Ok(None),
+        Err(err) if absent(&err) => Ok(None),
         Err(err) => Err(err).with_context(|| format!("cannot read {}", path.display())),
     }
 }
@@ -103,6 +105,17 @@ pub fn create_private_dir(dir: &Path) -> Result<()> {
         .with_context(|| format!("cannot create {}", dir.display()))
 }
 
+/// Opens the lock file `path` to write, created when missing, what it holds
+/// kept.
+pub fn open_lock_file(path: &Path) -> Result<File> {
+    File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)
+        .with_context(|| format!("cannot open {}", path.display()))
+}
+
 /// Takes the lock file `.lock` of `dir`, creating both if needed, and writes
 /// in it what the holder is `doing`; the lock is released when the returned
 /// guard is dropped. Fails at once when another process holds it, saying
@@ -110,12 +123,7 @@ pub fn create_private_dir(dir: &Path) -> Result<()> {
 pub fn lock(dir: &Path, doing: &str) -> Result<Box<dyn Any>> {
     fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
     let path = dir.join(".lock");
-    let mut file = File::options()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&path)
-        .with_context(|| format!("cannot open {}", path.display()))?;
+    let mut file = open_lock_file(&path)?;
     match file.try_lock() {
         Ok(()) => {
             // Truncated under the lock: until then the file holds what the
@@ -126,8 +134,7 @@ pub fn lock(dir: &Path, doing: &str) -> Result<Box<dyn Any>> {
             Ok(Box::new(file))
         }
         Err(TryLockError::WouldBlock) => {
-            // A holder that wrote nothing yet, or an older ai-ctl, leaves it
-            // empty.
+            // A holder between its lock and its write leaves it empty.
             let held = fs::read_to_string(&path).unwrap_or_default();
             Err(match held.trim() {
                 "" => anyhow!("another ai-ctl holds {}", path.display()),
@@ -437,11 +444,10 @@ mod tests {
             )
         );
         drop(held);
-        // A holder that wrote nothing, such as an older ai-ctl, is told by
-        // its lock alone.
-        let older = File::options().write(true).open(&path).unwrap();
-        older.set_len(0).unwrap();
-        older.try_lock().unwrap();
+        // A holder that wrote nothing yet is told by its lock alone.
+        let silent = File::options().write(true).open(&path).unwrap();
+        silent.set_len(0).unwrap();
+        silent.try_lock().unwrap();
         assert_eq!(
             lock(&dir, "starting the gateway").unwrap_err().to_string(),
             format!("another ai-ctl holds {}", path.display())

@@ -53,8 +53,9 @@ pub fn scope_name(model: &str, pid: u32) -> String {
     format!("ai-ctl-{model}-{pid}.scope")
 }
 
-/// A start refused: the machine has too little RAM left for the model.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A start refused: the machine has too little RAM left for the model. Its
+/// message lists the models still loading, so `Display` is written by hand.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub struct Refused {
     pub model: String,
     pub budget: Budget,
@@ -64,8 +65,6 @@ pub struct Refused {
     /// The models running already that have RAM still to take.
     pub pending: Vec<Share>,
 }
-
-impl std::error::Error for Refused {}
 
 impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

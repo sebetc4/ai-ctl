@@ -1,34 +1,23 @@
 //! `ai-ctl guard`, as llama-swap runs it: the binary replaces itself with a
-//! model's server, or exits with why it does not. `systemd-run` is a script
-//! that keeps its arguments and runs the command, but in the last test,
-//! which makes a real scope and is skipped where the user's systemd does not
-//! answer.
+//! model's server, or exits with why it does not. `systemd-run` is
+//! `tests/bin/systemd-run`, which keeps its arguments and runs the command,
+//! but in the tests that make a real scope, each skipped where the user's
+//! systemd does not answer.
 
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::LazyLock;
 
 use ai_ctl::application::ports::MachineMemory;
 use ai_ctl::infrastructure::memory::SystemMemory;
 use ai_ctl::presentation::cli::Cli;
 use clap::{CommandFactory, Parser};
 use serde_json::Value;
-use tempfile::TempDir;
 
-/// The directory of the fake `systemd-run`, written before any test starts a
-/// process: a child forked meanwhile would keep the script busy.
-static BIN: LazyLock<TempDir> = LazyLock::new(|| {
-    let dir = tempfile::tempdir().unwrap();
-    let script = dir.path().join("systemd-run");
-    let text = "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$HOME/systemd-run.args\"\n\
-                while [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n";
-    fs::write(&script, text).unwrap();
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
-    dir
-});
+/// The directory of the fake `systemd-run`: a file of the repository, which
+/// no test writes, so that no child forked meanwhile keeps it busy.
+const BIN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/bin");
 
 /// `ai-ctl guard` with `args`, its files under `home`.
 fn guard(home: &Path, args: &[&str]) -> Command {
@@ -38,7 +27,7 @@ fn guard(home: &Path, args: &[&str]) -> Command {
         .args(args)
         .env_clear()
         .env("HOME", home)
-        .env("PATH", format!("{}:/usr/bin:/bin", BIN.path().display()));
+        .env("PATH", format!("{BIN}:/usr/bin:/bin"));
     command
 }
 

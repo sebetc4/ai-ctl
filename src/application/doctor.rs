@@ -503,16 +503,15 @@ impl Doctor<'_> {
             Err(err) => return Check::warn(NAME, err, None),
         };
         let steps: &[&str] = match &state {
-            Earlyoom::Running(trigger) if !trigger.waits_for_swap => {
+            Earlyoom::Acts(available) => {
                 return Check::ok(
                     NAME,
                     format!(
-                        "stops a program at {} available at the most, whatever the swap",
-                        trigger.available
+                        "stops a program at {available} available at the most, whatever the swap"
                     ),
                 );
             }
-            Earlyoom::Running(_) => &[EARLYOOM_OPTIONS, EARLYOOM_RESTART],
+            Earlyoom::WaitsForSwap => &[EARLYOOM_OPTIONS, EARLYOOM_RESTART],
             Earlyoom::Stopped => &[EARLYOOM_OPTIONS, EARLYOOM_START],
             Earlyoom::Missing => &[EARLYOOM_INSTALL, EARLYOOM_OPTIONS, EARLYOOM_START],
         };
