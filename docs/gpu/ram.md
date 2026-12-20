@@ -75,7 +75,7 @@ the commands, and warns when it is missing, stopped or waits for the swap:
 
 ```bash
 sudo dnf install earlyoom
-sudo sed -i "s/-m 4 -M 409600/-M 6553600,4194304 -s 100,100 --ignore '^(qemu-.*|code.*)\\$'/" /etc/default/earlyoom
+sudo sed -i "s/-m 4 -M 409600/-M 6553600,4194304 -s 100,100 --ignore '^(qemu-.*|code.*)\$'/" /etc/default/earlyoom
 sudo systemctl enable --now earlyoom
 ```
 
