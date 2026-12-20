@@ -11,6 +11,7 @@ pub mod doctor;
 pub(crate) mod fakes;
 pub mod gateway;
 pub mod gateway_config;
+pub mod guard;
 pub mod init;
 pub mod lifecycle;
 pub mod ports;

@@ -7,8 +7,8 @@
 //! answers `/health` and `/v1/chat/completions`, with the API key it finds
 //! in `LLAMA_API_KEY` as llama-server does; otherwise it runs the scenario. No GPU is involved: the fake GPU lists the fake llama-servers
 //! alive, as NVML lists a real one, so `down` waits for them to exit.
-//! Skipped when no llama-swap is installed, or when llama-swap's first model
-//! port is taken.
+//! Skipped when no llama-swap is installed, when llama-swap's first model
+//! port is taken, or when the user's systemd does not answer.
 
 use std::any::Any;
 use std::cell::RefCell;
@@ -188,6 +188,14 @@ fn scenario() -> Result<Option<String>> {
         )));
     }
 
+    let mut scope = Command::new("systemd-run");
+    scope.args(["--user", "--scope", "--quiet", "--collect", "--", "true"]);
+    if !scope.output().is_ok_and(|output| output.status.success()) {
+        return Ok(Some(
+            "the user's systemd does not answer, where the model's guard makes its scope".into(),
+        ));
+    }
+
     let root = tempfile::tempdir().context("cannot create a scratch directory")?;
     let listen = free_port()?;
     let inventory = root.path().join("inventory.toml");
@@ -203,6 +211,7 @@ fn scenario() -> Result<Option<String>> {
         root.path().join("gateway"),
         root.path().join("logs"),
         key.clone(),
+        env!("CARGO_BIN_EXE_ai-ctl").into(),
     );
     let api = LlamaSwapApi::new(key.clone());
     let lifecycle = Lifecycle {

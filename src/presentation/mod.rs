@@ -10,6 +10,7 @@ pub mod compare;
 pub mod completions;
 pub mod doctor;
 pub mod gateway;
+pub mod guard;
 pub mod lifecycle;
 
 use std::fmt::{self, Write as _};
@@ -22,11 +23,13 @@ use anyhow::{Context, Result};
 
 use crate::application::doctor::Doctor;
 use crate::application::gateway_config::Configurator;
+use crate::application::guard::Guard;
 use crate::application::init;
 use crate::application::ports::{
     BuildStore, CdiProbe, ChatClient, Compiler, Containers, Downloads, GatewayApi, GatewayProcess,
-    GatewayStore, GpuMonitor, GpuProbe, InventoryStore, ModelServer, PortCheck, PowerProbe,
-    ProcessTable, Programs, PythonEnvironment, RunStore, Sources, ToolchainProbe,
+    GatewayStore, GpuMonitor, GpuProbe, InventoryStore, Launcher, MachineMemory, ModelServer,
+    PortCheck, PowerProbe, ProcessTable, Programs, PythonEnvironment, RunStore, Sources,
+    StartRecords, ToolchainProbe,
 };
 use crate::domain::timestamp::Timestamp;
 use cli::{Cli, Command};
@@ -48,6 +51,9 @@ pub struct Services {
     pub releases: Box<dyn GatewayStore>,
     pub gateway: Box<dyn GatewayProcess>,
     pub processes: Box<dyn ProcessTable>,
+    pub memory: Box<dyn MachineMemory>,
+    pub starts: Box<dyn StartRecords>,
+    pub launcher: Box<dyn Launcher>,
     pub ports: Box<dyn PortCheck>,
     pub api: Box<dyn GatewayApi>,
     pub containers: Box<dyn Containers>,
@@ -70,6 +76,15 @@ impl Services {
             builds: self.builds.as_ref(),
             gpu: self.gpu.as_ref(),
             server_files: self.gateway.server_files(),
+        }
+    }
+
+    /// The memory guard, which each model's command starts with.
+    pub fn guard(&self) -> Guard<'_> {
+        Guard {
+            memory: self.memory.as_ref(),
+            processes: self.processes.as_ref(),
+            starts: self.starts.as_ref(),
         }
     }
 }
@@ -121,6 +136,7 @@ pub fn run(cli: Cli, services: impl FnOnce() -> Result<Services>) -> Result<Exit
         Command::Status { json } => lifecycle::status(&services()?, json),
         Command::Logs { follow, model } => lifecycle::logs(&services()?, follow, model.as_deref()),
         Command::Bench { action } => bench::run(action, &services()?),
+        Command::Guard(command) => guard::run(&command, &services()?),
         Command::Completions { shell } => {
             let mut script = Vec::new();
             completions::write(shell, &mut script);

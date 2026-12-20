@@ -10,6 +10,7 @@ pub mod gateway;
 pub mod gateway_config;
 pub mod inventory;
 pub mod machine;
+pub mod memory;
 pub mod prompt;
 pub mod recipe;
 pub mod safetensors;

@@ -27,7 +27,9 @@ ai-ctl ────────────────────────�
 2. **ai-ctl** does what llama-swap does not: diagnostics of the machine, native builds of the
    backends, a declarative **inventory** of backends and models with their VRAM budgets, generation
    of the llama-swap configuration from it — each model's budget included, which llama-swap's
-   `capacity` router counts —, `up` and `down` of the gateway, and benchmarks. Nothing runs between `down` and `up`.
+   `capacity` router counts —, `up` and `down` of the gateway, and benchmarks. It also stands at the head of each
+   model's command, to check the machine's RAM before it gives its place to the server ([ram.md](ram.md)).
+   Nothing runs between `down` and `up`.
 3. **The agents' client** is a separate project: a command-line tool through which Claude Code's
    agents delegate tasks to the models the gateway serves, files in and a file out. It knows
    tasks, not VRAM: it only calls the gateway, picks a model by what `/v1/models` says it can do

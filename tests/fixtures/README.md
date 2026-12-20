@@ -193,6 +193,17 @@ roadmap `v2-review-fixes`: `phase-3-performance-report.md`.
 | `proc-cgroup-podman-container.txt` | `/proc/<pid>/cgroup` of the container's `sleep` |
 | `proc-cgroup-gnome-shell.txt` | `/proc/<pid>/cgroup` of `gnome-shell`, which keeps a context on the dGPU |
 
+The memory's figures, read by `src/infrastructure/memory.rs`, captured on 2026-12-20, kernel 7.3.9,
+systemd 259: the last two by a Python process holding 30 MiB of anonymous memory and 10 MiB shared, in
+the scope `systemd-run --user --scope --unit=ai-ctl-fixture-1` made. Report:
+roadmap `basalt-adoption`: `phase-3-the-memory-guard-report.md`.
+
+| Fixture | Captured from |
+|---|---|
+| `proc-meminfo.txt` | `/proc/meminfo` |
+| `proc-cgroup-scope.txt` | `/proc/self/cgroup` of that process |
+| `cgroup-memory-stat.txt` | `memory.stat` of its group, under `/sys/fs/cgroup` |
+
 The socket tables, captured on 2026-10-18, kernel 7.2.11, while a Python process listened on
 `127.0.0.1:34545` and `[::1]:53305` and held one connection to the first, accepted. Each excerpt
 keeps the header and the rows whose addresses name the listener's port, and leaves out the

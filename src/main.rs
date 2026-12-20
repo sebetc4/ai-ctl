@@ -21,14 +21,17 @@ use ai_ctl::infrastructure::gateway_store::FsGatewayStore;
 use ai_ctl::infrastructure::git::GitSources;
 use ai_ctl::infrastructure::host::SystemHost;
 use ai_ctl::infrastructure::inventory_file::InventoryFile;
+use ai_ctl::infrastructure::launcher::SystemdScope;
+use ai_ctl::infrastructure::memory::SystemMemory;
 use ai_ctl::infrastructure::nvml::{NvmlMonitor, NvmlProbe};
 use ai_ctl::infrastructure::paths::Paths;
 use ai_ctl::infrastructure::podman::Podman;
 use ai_ctl::infrastructure::run_store::FsRunStore;
 use ai_ctl::infrastructure::server_api::LlamaServerApi;
+use ai_ctl::infrastructure::starts::StartsFile;
 use ai_ctl::infrastructure::uv::Uv;
 use ai_ctl::presentation::{self, Services, cli::Cli};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::Parser;
 
 fn main() -> ExitCode {
@@ -62,7 +65,11 @@ fn services() -> Result<Services> {
             paths.gateway_state_dir(),
             paths.logs_dir(),
             KeyFile::new(paths.api_key_file()),
+            std::env::current_exe().context("cannot tell where ai-ctl's program is")?,
         )),
+        memory: Box::new(SystemMemory::new()),
+        starts: Box::new(StartsFile::new(paths.gateway_state_dir())),
+        launcher: Box::new(SystemdScope),
         processes: Box::new(Procfs),
         ports: Box::new(TcpPorts),
         api: Box::new(LlamaSwapApi::new(KeyFile::new(paths.api_key_file()))),

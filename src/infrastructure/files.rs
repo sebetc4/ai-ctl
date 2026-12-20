@@ -67,6 +67,23 @@ pub fn read_if_present(path: &Path) -> Result<Option<String>> {
     }
 }
 
+/// [`read_if_present`] for a file the kernel makes for a process or a
+/// control group, which can go between its opening and its reading.
+pub fn read_unless_gone(path: &Path) -> Result<Option<String>> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(err) if says_gone(&err) => Ok(None),
+        Err(err) => Err(err).with_context(|| format!("cannot read {}", path.display())),
+    }
+}
+
+/// Whether `err` says that what a kernel's file described is gone.
+fn says_gone(err: &io::Error) -> bool {
+    const ESRCH: i32 = 3;
+    const ENODEV: i32 = 19;
+    err.kind() == io::ErrorKind::NotFound || matches!(err.raw_os_error(), Some(ESRCH | ENODEV))
+}
+
 /// The target of the symbolic link `link`; `None` when there is no link.
 pub fn read_link_if_present(link: &Path) -> Result<Option<PathBuf>> {
     match fs::read_link(link) {
@@ -347,6 +364,23 @@ mod tests {
             error.starts_with(&format!("cannot read {}: ", file.display())),
             "{error}"
         );
+    }
+
+    #[test]
+    fn a_process_or_a_group_that_ends_while_it_is_read_is_gone() {
+        // ENOENT at the opening, ESRCH and ENODEV at the reading.
+        for code in [2, 3, 19] {
+            assert!(says_gone(&io::Error::from_raw_os_error(code)), "{code}");
+        }
+        assert!(!says_gone(&io::Error::from_raw_os_error(13)));
+
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("stat");
+        assert_eq!(read_unless_gone(&file).unwrap(), None);
+        fs::write(&file, "1 (a)").unwrap();
+        assert_eq!(read_unless_gone(&file).unwrap().as_deref(), Some("1 (a)"));
+        let error = format!("{:#}", read_unless_gone(root.path()).unwrap_err());
+        assert!(error.starts_with("cannot read "), "{error}");
     }
 
     #[test]

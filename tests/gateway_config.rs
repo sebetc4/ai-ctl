@@ -65,6 +65,7 @@ fn server_files() -> ServerFiles<'static> {
     ServerFiles {
         dir: Path::new(GATEWAY_DIR),
         api_key: Path::new("/home/user/.local/state/ai-ctl/api-key"),
+        guard: Path::new("/home/user/.local/bin/ai-ctl"),
     }
 }
 

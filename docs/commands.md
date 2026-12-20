@@ -21,6 +21,7 @@ Every command of ai-ctl, with its arguments, options, defaults, output and exit 
 | [`down`](#down) | Stop the gateway and its models, and return once their GPU memory is released |
 | [`status`](#status) | Show whether the gateway runs, its models and the GPU memory in use |
 | [`logs`](#logs) | Print the gateway's log, or stream one model's output |
+| [`guard`](#guard) | Start a model's server once the machine's RAM holds it; the gateway's configuration runs it |
 | [`bench run`](#bench-run) | Measure a llama-server model the running gateway serves |
 | [`bench list`](#bench-list) | List the saved runs |
 | [`bench compare`](#bench-compare) | Set saved runs side by side |
@@ -53,6 +54,7 @@ to a non-empty value.
 | `2` | The command line is invalid: an unknown command or option, a missing argument, a value out of range |
 | `3` | `status` only: no gateway runs |
 | `4` | `build outdated` only: a project has something to build |
+| `78` | `guard` only: the machine's RAM does not hold the model |
 
 ### Environment
 
@@ -186,7 +188,8 @@ ai-ctl gateway config
 ```
 
 Prints, without starting anything, the YAML configuration `up` gives llama-swap, generated from the
-inventory. Each model gets one entry. Its command runs the model's server from the current build
+inventory. Each model gets one entry. Its command starts with this ai-ctl's [`guard`](#guard), which
+checks the machine's RAM, then runs the model's server from the current build
 of its backend's project, or from the backend's image for `llama-server`. The server listens on
 `127.0.0.1` and the port llama-swap gives it, `${PORT}`, with the model's files, its kind's
 defaults and its flags. ai-ctl adds to each kind's command:
@@ -391,6 +394,27 @@ without an error.
 ai-ctl logs -f
 ai-ctl logs qwen3.8-27b-basalt
 ```
+
+## guard
+
+```text
+ai-ctl guard --model <ID> [--ram-mib <MIB> --reserve-mib <MIB>] [--container] -- <COMMAND>…
+```
+
+Checks that the machine's RAM holds a model, then replaces itself with the model's server, `COMMAND`, in
+a systemd scope of its own ([gpu/ram.md](gpu/ram.md)). The gateway's configuration runs it at the head of
+each model's command; `--help` does not list it.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--model` | required | The model's ID, which names the scope and the refusal |
+| `--ram-mib` | unchecked | The RAM the model declares, its `ram_mib`; needs `--reserve-mib` |
+| `--reserve-mib` | unchecked | The RAM kept for everything that is not a model, `ram_reserve_mib`; needs `--ram-mib` |
+| `--container` | off | `COMMAND` runs a container: checked, then run as it is, in no scope |
+
+Exit status: the server's own once it runs; `78` when the RAM left does not hold the model; `1` when the
+RAM, the records or the user's systemd cannot be used. Each refusal is one line on stderr, which llama-swap
+writes to the gateway's log.
 
 ## bench
 

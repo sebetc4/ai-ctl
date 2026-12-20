@@ -78,6 +78,7 @@ argv ──► clap (presentation::cli) ──► presentation::run ──► Se
 | `gateway install` | `Installer` |
 | `gateway config` | `Configurator` |
 | `up`, `down`, `status`, `logs` | `Lifecycle` |
+| `guard` | `Guard` |
 | `bench run` | `Bench` |
 | `bench list`, `bench compare` | `saved` and `load` of `application::bench` |
 | `completions` | none: it stays inside presentation |
@@ -87,8 +88,8 @@ callback the presentation renders as it goes.
 
 Presentation picks the exit code: `1` when `doctor` finds a failed check, when `build outdated`
 cannot read a project's releases or when `build update` fails on a project, `4` when `build
-outdated` finds something to build, `3` when `status` finds no gateway running, `0` otherwise
-(`docs/commands.md`). A command that fails returns its error to `main.rs`, which prints it and
+outdated` finds something to build, `3` when `status` finds no gateway running, `78` when `guard`
+finds too little RAM for a model, `0` otherwise (`docs/commands.md`). A command that fails returns its error to `main.rs`, which prints it and
 exits with `1`.
 
 ---
@@ -152,8 +153,12 @@ directory; it checks that nothing but `/health` answers without the API key, and
 own server holds the key too. It has no libtest harness (`harness = false` in `Cargo.toml`): llama-swap runs the test
 binary itself as the model's llama-server, recognised by its `--alias` argument, and a fake GPU
 lists those fake llama-servers alive, so `down` waits for them as it waits for real ones. It is
-skipped, with the reason printed, when no llama-swap is installed or when port 5800, llama-swap's
-first model port, is taken.
+skipped, with the reason printed, when no llama-swap is installed, when port 5800, llama-swap's
+first model port, is taken, or when the user's systemd does not answer: the model's guard is the real
+binary, and makes a real scope.
+
+`tests/guard.rs` runs the binary's `guard` with a script for `systemd-run`, two starts at once among
+its cases, then once with the real one, skipped where the user's systemd does not answer.
 
 No test depends on wall-clock timing, on a GPU, or on the network: the gateway test waits on real
 processes only within the bounds `up` and `down` give them, and on the loopback.

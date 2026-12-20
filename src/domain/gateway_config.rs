@@ -18,6 +18,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use super::inventory::{BackendKind, Capabilities, FlagValue, Flags, Inventory, Modality, Model};
+use super::memory::FIRST_VICTIM;
 use super::recipe::{PYTHON, PYTHON_ISOLATION};
 use super::text::{is_control_or_separator, joined};
 
@@ -126,6 +127,9 @@ impl CommandLine {
 pub struct ModelEntry {
     /// The ID clients request.
     pub id: String,
+    /// What stands before `cmd`: ai-ctl's `guard`, which gives its place to
+    /// the server once the machine's RAM holds it.
+    pub guard: Vec<String>,
     /// The command that starts the backend on `${PORT}`.
     pub cmd: CommandLine,
     /// The command that stops it; llama-swap sends the command SIGTERM when
@@ -159,7 +163,8 @@ pub struct ModelEntry {
     pub capabilities: Option<Capabilities>,
 }
 
-/// Where the files the models' servers read are.
+/// What the models' commands name of this machine beside their servers: the
+/// files these read, and the guard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ServerFiles<'a> {
     /// The gateway's directory, under which `up` writes those the
@@ -167,6 +172,9 @@ pub struct ServerFiles<'a> {
     pub dir: &'a Path,
     /// The file that keeps ai-ctl's API key.
     pub api_key: &'a Path,
+    /// ai-ctl's own program, whose `guard` stands at the head of each
+    /// command.
+    pub guard: &'a Path,
 }
 
 /// A file a model's server reads, written beside the gateway's
@@ -326,6 +334,8 @@ fn entry(
         }
         BackendKind::Basalt => (basalt(inventory, model, text, server_files.api_key), None),
     };
+    let in_a_container = matches!(runtime, Runtime::Image(_));
+    let guard = guard(inventory, model, text, server_files.guard, in_a_container);
     let (mut lines, cmd_stop) = match runtime {
         Runtime::Native(binary) => (vec![vec![text.path(binary)]], None),
         Runtime::Image(image) => {
@@ -340,6 +350,7 @@ fn entry(
     lines.extend(arguments);
     Some(ModelEntry {
         id,
+        guard,
         cmd: CommandLine(lines),
         cmd_stop,
         proxy: format!("http://{HOST}:{PORT}"),
@@ -367,6 +378,34 @@ fn entry(
     })
 }
 
+/// What each command starts with: ai-ctl's `guard`, which gives its place to
+/// the server that follows it, so that llama-swap holds the server's own
+/// process. It checks the machine's RAM when the model declares what it
+/// needs and the inventory what it keeps free.
+fn guard(
+    inventory: &Inventory,
+    model: &Model,
+    text: Text,
+    program: &Path,
+    in_a_container: bool,
+) -> Vec<String> {
+    let mut words = vec![
+        text.path(program),
+        "guard".to_owned(),
+        "--model".to_owned(),
+        model.id.clone(),
+    ];
+    if let Some((ram_mib, reserve_mib)) = model.ram_mib.zip(inventory.gateway().ram_reserve_mib) {
+        words.extend(["--ram-mib".to_owned(), ram_mib.to_string()]);
+        words.extend(["--reserve-mib".to_owned(), reserve_mib.to_string()]);
+    }
+    if in_a_container {
+        words.push("--container".to_owned());
+    }
+    words.push("--".to_owned());
+    words
+}
+
 /// `podman run` of `image`, whose entrypoint is the server, in the
 /// foreground so that llama-swap holds its process.
 ///
@@ -379,7 +418,8 @@ fn entry(
 /// outside SELinux separation, so the models directory needs no relabelling;
 /// it is mounted read-only at its host path, which keeps the models' paths.
 /// The key's variable passes from llama-swap's environment into the
-/// container's.
+/// container's. Podman marks the server as the first program stopped when
+/// the RAM runs out, as the guard marks a native one.
 fn container(models_dir: &Path, image: &str, name: &str, text: Text) -> Vec<Vec<String>> {
     let dir = text.path(models_dir);
     if dir.contains(':') {
@@ -399,6 +439,7 @@ fn container(models_dir: &Path, image: &str, name: &str, text: Text) -> Vec<Vec<
         words(&["--network", "host"]),
         words(&["--security-opt", "label=disable"]),
         words(&["--device", GPU_DEVICE]),
+        words(&["--oom-score-adj", FIRST_VICTIM]),
         words(&["--env", KEY_VARIABLE]),
         words(&["--volume", &format!("{dir}:{dir}:ro")]),
         vec![text.checked(image)],
@@ -704,7 +745,7 @@ impl GatewayConfig {
 
 /// Whether `config`, a configuration [`GatewayConfig::to_yaml`] wrote,
 /// starts `program` for one of its models: a native model's command holds
-/// its program alone on its first line.
+/// its program alone on a line, the one after the guard's.
 pub fn starts_program(config: &str, program: &Path) -> bool {
     let Some(program) = program.to_str() else {
         return false;
@@ -726,7 +767,7 @@ fn write_model(out: &mut String, model: &ModelEntry) {
         }
     }
     out.push_str("    cmd: |\n");
-    for line in model.cmd.lines() {
+    for line in std::iter::once(&model.guard).chain(model.cmd.lines()) {
         let words: Vec<String> = line.iter().map(|word| shell_word(word)).collect();
         let _ = writeln!(out, "      {}", words.join(" "));
     }
@@ -936,6 +977,7 @@ mod tests {
         ServerFiles {
             dir: Path::new(FILES),
             api_key: Path::new("/state/api-key"),
+            guard: Path::new("/bin/ai-ctl"),
         }
     }
 
@@ -1028,6 +1070,7 @@ mod tests {
                 "--network host",
                 "--security-opt label=disable",
                 "--device nvidia.com/gpu=all",
+                "--oom-score-adj 1000",
                 "--env LLAMA_API_KEY",
                 "--volume /ai/models:/ai/models:ro",
                 "ghcr.io/ggml-org/llama.cpp:server-cuda13",
@@ -1872,6 +1915,7 @@ apiKeys: ["${env.AI_CTL_API_KEY}"]
 models:
   "qwen":
     cmd: |
+      /bin/ai-ctl guard --model qwen --
       /data/builds/llama.cpp/b11538/llama-server
       --host 127.0.0.1
       --port ${PORT}
@@ -1901,6 +1945,7 @@ models:
     evict_cost: 22733
   "fast-1.0":
     cmd: |
+      /bin/ai-ctl guard --model fast-1.0 --
       /data/builds/llama.cpp/b11538/llama-server
       --host 127.0.0.1
       --port ${PORT}
@@ -2087,6 +2132,29 @@ routing:
         let models: Vec<(&str, u32)> = ids.iter().map(|id| (id.as_str(), 10000)).collect();
         let yaml = generated(sized(&models)).unwrap().to_yaml();
         assert!(block(&yaml, "m300").ends_with(&takes(10000, 10000)));
+    }
+
+    #[test]
+    fn each_models_command_starts_with_the_guard() {
+        let guard = |parts: InventoryParts| generated(parts).unwrap().models[0].guard.join(" ");
+        let with = |mut parts: InventoryParts, ram_mib, ram_reserve_mib| {
+            parts.models[0].ram_mib = ram_mib;
+            parts.gateway.ram_reserve_mib = ram_reserve_mib;
+            parts
+        };
+        let unchecked = "/bin/ai-ctl guard --model qwen --";
+        assert_eq!(guard(with(parts(), None, None)), unchecked);
+        assert_eq!(guard(with(parts(), Some(11801), None)), unchecked);
+        assert_eq!(guard(with(parts(), None, Some(8192))), unchecked);
+        assert_eq!(
+            guard(with(parts(), Some(11801), Some(8192))),
+            "/bin/ai-ctl guard --model qwen --ram-mib 11801 --reserve-mib 8192 --"
+        );
+
+        assert_eq!(
+            guard(with(in_a_container(), Some(11801), Some(8192))),
+            "/bin/ai-ctl guard --model qwen --ram-mib 11801 --reserve-mib 8192 --container --"
+        );
     }
 
     #[test]

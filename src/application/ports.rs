@@ -2,6 +2,7 @@
 
 use std::any::Any;
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::io::Write;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -17,6 +18,7 @@ use crate::domain::inventory::Inventory;
 use crate::domain::machine::{
     CdiSpec, CudaRepository, CudaToolkit, Gpu, HostCompiler, Probed, Tool, Version,
 };
+use crate::domain::memory::Scope;
 use crate::domain::recipe::{Artifact, Patch, Recipe};
 
 /// Reads the NVIDIA GPU and its driver.
@@ -390,6 +392,9 @@ pub struct ProcessStat {
     /// The program's name, which the kernel cuts at 15 bytes.
     pub name: String,
     pub parent: u32,
+    /// When it started, in clock ticks since the machine's boot: with its
+    /// PID, it tells the process from a later one given the same PID.
+    pub started: u64,
 }
 
 /// The gateway ai-ctl runs on this machine: its process, and the files it
@@ -443,6 +448,48 @@ pub trait ProcessTable {
     /// The program the process `pid` runs, as `/proc/<pid>/exe` names it;
     /// `None` when the process is gone or belongs to another user.
     fn program(&self, pid: u32) -> Result<Option<PathBuf>>;
+}
+
+/// A model's start the guard let through, as it records it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Start {
+    pub model: String,
+    /// The process of the model's server.
+    pub pid: u32,
+    /// Its [`ProcessStat::started`].
+    pub started: u64,
+    /// The RAM the model declares, in MiB.
+    pub ram_mib: u32,
+}
+
+/// The starts the guard let through, the models stopped since among them
+/// until the next one.
+pub trait StartRecords {
+    /// Takes the lock a start holds from its first reading to its record,
+    /// released when the returned guard is dropped; waits for the start that
+    /// holds it.
+    fn lock(&self) -> Result<Box<dyn Any>>;
+    fn starts(&self) -> Result<Vec<Start>>;
+    /// Writes `starts` in place of those recorded.
+    fn record(&self, starts: &[Start]) -> Result<()>;
+}
+
+/// The machine's RAM, and what a model's server holds of it.
+pub trait MachineMemory {
+    /// What programs can still take without swapping, in MiB.
+    fn available_mib(&self) -> Result<u64>;
+    /// The anonymous and shared memory, in MiB, of the scope `scope` the
+    /// process `pid` runs in; `None` when the process is gone or not in that
+    /// scope yet: the group it starts from holds its launcher's memory too.
+    fn held_mib(&self, pid: u32, scope: &str) -> Result<Option<u64>>;
+}
+
+/// Turns this process into a model's server.
+pub trait Launcher {
+    /// Replaces this process with `command`, in `scope` and marked as the
+    /// first the machine stops when its RAM runs out, or as it is without a
+    /// scope. Returns only when it fails, with why.
+    fn launch(&self, scope: Option<&Scope>, command: &[OsString]) -> anyhow::Error;
 }
 
 /// Whether an address is free to listen on, and who listens on it.

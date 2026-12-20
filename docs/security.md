@@ -342,7 +342,8 @@ can change what runs; none makes untrusted content safe to run.
 ### The Inventory
 
 The inventory decides what llama-swap runs: each model becomes a `cmd` that llama-swap runs on the
-host when a request or a preload starts the model. ai-ctl writes each word of that command quoted for llama-swap's
+host when a request or a preload starts the model, through ai-ctl's own `guard`, which runs the words after its
+`--` as they are, with no shell. ai-ctl writes each word of that command quoted for llama-swap's
 shell-like split, inside a YAML literal block, and refuses a value that contains:
 
 - `${`, which llama-swap reads as a macro, with no escape;
@@ -568,6 +569,7 @@ runs no code of the repository, only `gh` on the build's artifact, its sum check
 | `~/.local/state/ai-ctl/api-key` | 0600 | The key |
 | `~/.local/state/ai-ctl/gateway/gateway.json` | 0644 | The running gateway's record: PID, binary, address, no secret; removed when it stops |
 | `~/.local/state/ai-ctl/gateway/.lock` | 0644 | The lock `up`, `down`, `status`, `build prune` and `build --force` take, and what its last holder did, no secret |
+| `~/.local/state/ai-ctl/gateway/starts.json`, `starts.lock` | 0644 | The models the guard let start, each with its PID, its start time and its `ram_mib`, and the lock a start holds, no secret |
 | `~/.local/state/ai-ctl/gateway/llama-swap.yaml` | 0644 | The configuration `up` wrote, no secret |
 | `~/.local/state/ai-ctl/gateway/output/`, `gateway/dgl/` | 0755, in a 0700 directory | What a DGL job of `sd-server` writes and the scripts a key holder saves, each folder created by the server at its first write, never emptied by ai-ctl |
 | `~/.local/state/ai-ctl/gateway/audiocpp/<model>.json` | 0644, in a 0700 directory | The configuration an `audiocpp_server` model's server reads, written by `up`: its family, task, mode, path, session options and voices, no secret |

@@ -1,5 +1,6 @@
 //! Command-line definition (clap derive).
 
+use std::ffi::OsString;
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
 
@@ -62,6 +63,10 @@ pub enum Command {
         #[command(subcommand)]
         action: BenchAction,
     },
+    /// Start a model's server once the machine's RAM holds it: the gateway's
+    /// configuration runs it at the head of each model's command
+    #[command(hide = true)]
+    Guard(GuardCommand),
     /// Print a shell completion script
     Completions {
         /// Target shell
@@ -88,6 +93,26 @@ pub struct BuildCommand {
     /// Parallel compile jobs [default: one per processor]
     #[arg(long, value_name = "N")]
     pub jobs: Option<NonZeroUsize>,
+}
+
+/// A model's start, as the gateway's configuration writes it.
+#[derive(Debug, Args)]
+pub struct GuardCommand {
+    /// Model ID, as the inventory names it
+    #[arg(long, value_name = "ID")]
+    pub model: String,
+    /// RAM the model declares; unchecked when absent
+    #[arg(long, value_name = "MIB", requires = "reserve_mib")]
+    pub ram_mib: Option<u32>,
+    /// RAM kept for everything that is not a model
+    #[arg(long, value_name = "MIB", requires = "ram_mib")]
+    pub reserve_mib: Option<u32>,
+    /// The command runs a container, which podman puts in a group of its own
+    #[arg(long)]
+    pub container: bool,
+    /// The server's command
+    #[arg(last = true, required = true, value_name = "COMMAND")]
+    pub command: Vec<OsString>,
 }
 
 /// Managing the installed builds.

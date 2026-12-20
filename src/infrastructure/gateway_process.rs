@@ -36,16 +36,23 @@ const LOG: &str = "gateway.log";
 const PREVIOUS_LOG: &str = "gateway.log.1";
 
 /// The gateway's files: its record and configuration in `dir`, its log in
-/// `logs_dir`; and the file of the API key it is started with.
+/// `logs_dir`; the file of the API key it is started with; and `guard`,
+/// ai-ctl's own program, which its models' commands start with.
 pub struct LocalGateway {
     dir: PathBuf,
     logs_dir: PathBuf,
     key: KeyFile,
+    guard: PathBuf,
 }
 
 impl LocalGateway {
-    pub fn new(dir: PathBuf, logs_dir: PathBuf, key: KeyFile) -> Self {
-        Self { dir, logs_dir, key }
+    pub fn new(dir: PathBuf, logs_dir: PathBuf, key: KeyFile, guard: PathBuf) -> Self {
+        Self {
+            dir,
+            logs_dir,
+            key,
+            guard,
+        }
     }
 
     fn record_file(&self) -> PathBuf {
@@ -189,6 +196,7 @@ impl GatewayProcess for LocalGateway {
         ServerFiles {
             dir: &self.dir,
             api_key: self.key.path(),
+            guard: &self.guard,
         }
     }
 
@@ -305,7 +313,7 @@ pub struct Procfs;
 impl ProcessTable for Procfs {
     fn stat(&self, pid: u32) -> Result<Option<ProcessStat>> {
         let path = PathBuf::from(format!("/proc/{pid}/stat"));
-        let Some(stat) = files::read_if_present(&path)? else {
+        let Some(stat) = files::read_unless_gone(&path)? else {
             return Ok(None);
         };
         process_stat(&stat)
@@ -315,7 +323,7 @@ impl ProcessTable for Procfs {
 
     fn in_container(&self, pid: u32) -> Result<bool> {
         let path = PathBuf::from(format!("/proc/{pid}/cgroup"));
-        Ok(files::read_if_present(&path)?.is_some_and(|cgroup| names_a_container(&cgroup)))
+        Ok(files::read_unless_gone(&path)?.is_some_and(|cgroup| names_a_container(&cgroup)))
     }
 
     fn program(&self, pid: u32) -> Result<Option<PathBuf>> {
@@ -478,15 +486,21 @@ fn socket_inode(target: &Path) -> Option<u64> {
         .ok()
 }
 
-/// The program name and the parent in a `/proc/<pid>/stat` line: the name
-/// is in parentheses and may hold any character, the parent is the second
-/// field after it.
+/// The program name, the parent and the start time in a `/proc/<pid>/stat`
+/// line: the name is in parentheses and may hold any character, the parent
+/// is the second field after it and the start time the twentieth.
 fn process_stat(stat: &str) -> Option<ProcessStat> {
     let (before, after) = stat.rsplit_once(')')?;
     let (_, name) = before.split_once('(')?;
-    let parent = after.split_whitespace().nth(1)?.parse().ok()?;
+    let mut fields = after.split_whitespace();
+    let parent = fields.nth(1)?.parse().ok()?;
+    let started = fields.nth(17)?.parse().ok()?;
     let name = name.to_owned();
-    Some(ProcessStat { name, parent })
+    Some(ProcessStat {
+        name,
+        parent,
+        started,
+    })
 }
 
 /// Whether a `/proc/<pid>/cgroup` file names the scope of a podman
@@ -523,6 +537,7 @@ mod tests {
             root.join("gateway"),
             root.join("logs"),
             KeyFile::new(root.join("api-key")),
+            "/bin/ai-ctl".into(),
         )
     }
 
@@ -650,16 +665,21 @@ mod tests {
 
     #[test]
     fn a_stat_line_gives_the_program_and_its_parent() {
-        let stat = |name: &str, parent| {
+        let stat = |name: &str, parent, started| {
             Some(ProcessStat {
                 name: name.into(),
                 parent,
+                started,
             })
         };
-        assert_eq!(process_stat(STAT_CONMON), stat("conmon", 4571));
+        assert_eq!(process_stat(STAT_CONMON), stat("conmon", 4571, 134379));
         // A program named `x) R 1 (y`.
-        assert_eq!(process_stat(STAT_ODD_NAME), stat("x) R 1 (y", 89867));
+        assert_eq!(
+            process_stat(STAT_ODD_NAME),
+            stat("x) R 1 (y", 89867, 135787)
+        );
         assert_eq!(process_stat("77 (truncated"), None);
+        assert_eq!(process_stat("77 (short) S 1 77 77"), None);
     }
 
     #[test]
@@ -676,14 +696,43 @@ mod tests {
         let contained = Procfs.in_container(child.id());
         child.kill().unwrap();
         child.wait().unwrap();
+        let stat = stat.unwrap().unwrap();
         assert_eq!(
-            stat.unwrap(),
-            Some(ProcessStat {
-                name: "sleep".into(),
-                parent: std::process::id()
-            })
+            (stat.name.as_str(), stat.parent),
+            ("sleep", std::process::id())
         );
+        let this = Procfs.stat(std::process::id()).unwrap().unwrap();
+        assert!(this.started > 0 && stat.started >= this.started);
         assert!(!contained.unwrap());
+    }
+
+    #[test]
+    fn a_process_in_a_scope_podman_names_is_in_a_container() {
+        use std::io::{BufRead, BufReader};
+        let unit = format!("--unit=libpod-ai-ctl-test-{}", std::process::id());
+        let mut scope = Command::new("systemd-run");
+        scope
+            .args(["--user", "--scope", "--quiet", "--collect", &unit, "--"])
+            .args(["sh", "-c", "echo ready; read stop"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        let Ok(mut child) = command::spawn(&mut scope) else {
+            println!("skipped: no systemd-run");
+            return;
+        };
+        let mut line = String::new();
+        BufReader::new(child.stdout.as_mut().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        let contained = Procfs.in_container(child.id());
+        drop(child.stdin.take());
+        child.wait().unwrap();
+        if line.is_empty() {
+            println!("skipped: the user's systemd does not answer");
+            return;
+        }
+        assert!(contained.unwrap());
     }
 
     #[test]

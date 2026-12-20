@@ -13,6 +13,7 @@ apiKeys: ["${env.AI_CTL_API_KEY}"]
 models:
   "qwen3.8-27b-basalt":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model qwen3.8-27b-basalt --
       /home/user/.local/share/ai-ctl/builds/basalt/v0.8.0/bin/basalt
       serve
       --python python/bin/python3
@@ -46,6 +47,7 @@ models:
     evict_cost: 22539
   "qwen4-35b-a3b-basalt":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model qwen4-35b-a3b-basalt --
       /home/user/.local/share/ai-ctl/builds/basalt/v0.8.0/bin/basalt
       serve
       --python python/bin/python3
@@ -81,6 +83,7 @@ models:
     evict_cost: 23427
   "qwen3.8-27b-llama":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model qwen3.8-27b-llama --container --
       podman run
       --rm
       --replace
@@ -90,6 +93,7 @@ models:
       --network host
       --security-opt label=disable
       --device nvidia.com/gpu=all
+      --oom-score-adj 1000
       --env LLAMA_API_KEY
       --volume /ai/models:/ai/models:ro
       ghcr.io/ggml-org/llama.cpp:server-cuda13-b11541@sha256:42e80867b03cc22e8cf744c07e0b3194f078838ab6c476095ecdc1621271ec95
@@ -139,6 +143,7 @@ models:
     evict_cost: 21422
   "whisper-large-v3-turbo":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model whisper-large-v3-turbo --
       /home/user/.local/share/ai-ctl/builds/whisper.cpp/v1.9.5/whisper-server
       --host 127.0.0.1
       --port ${PORT}
@@ -158,6 +163,7 @@ models:
     evict_cost: 2213
   "whisper-large-v3":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model whisper-large-v3 --
       /home/user/.local/share/ai-ctl/builds/whisper.cpp/v1.9.5/whisper-server
       --host 127.0.0.1
       --port ${PORT}
@@ -190,6 +196,7 @@ models:
     #     "ui": false
     #   }
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model qwen3-asr-1.7b --
       /home/user/.local/share/ai-ctl/builds/audio.cpp/v0.9.3/audiocpp_server
       --config /home/user/.local/state/ai-ctl/gateway/audiocpp/qwen3-asr-1.7b.json
       --no-ui
@@ -221,6 +228,7 @@ models:
     #     "ui": false
     #   }
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model voxtral-4b-tts --
       /home/user/.local/share/ai-ctl/builds/audio.cpp/v0.9.3/audiocpp_server
       --config /home/user/.local/state/ai-ctl/gateway/audiocpp/voxtral-4b-tts.json
       --no-ui
@@ -253,6 +261,7 @@ models:
     #     "voice_dir": "/ai/models/voices"
     #   }
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model qwen3-tts --
       /home/user/.local/share/ai-ctl/builds/audio.cpp/v0.9.3/audiocpp_server
       --config /home/user/.local/state/ai-ctl/gateway/audiocpp/qwen3-tts.json
       --no-ui
@@ -288,6 +297,7 @@ models:
     #     "voice_dir": "/ai/models/voices"
     #   }
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model qwen3-tts-q8 --
       /home/user/.local/share/ai-ctl/builds/audio.cpp/v0.9.3/audiocpp_server
       --config /home/user/.local/state/ai-ctl/gateway/audiocpp/qwen3-tts-q8.json
       --no-ui
@@ -320,6 +330,7 @@ models:
     #     "voice_dir": "/ai/models/voices"
     #   }
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model fish-s2-pro-q8 --
       /home/user/.local/share/ai-ctl/builds/audio.cpp/v0.9.3/audiocpp_server
       --config /home/user/.local/state/ai-ctl/gateway/audiocpp/fish-s2-pro-q8.json
       --no-ui
@@ -352,6 +363,7 @@ models:
     #     "voice_dir": "/ai/models/voices"
     #   }
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model fish-s2-pro-bf16 --
       /home/user/.local/share/ai-ctl/builds/audio.cpp/v0.9.3/audiocpp_server
       --config /home/user/.local/state/ai-ctl/gateway/audiocpp/fish-s2-pro-bf16.json
       --no-ui
@@ -370,6 +382,7 @@ models:
     evict_cost: 12610
   "flux-3-image-klein":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model flux-3-image-klein --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -393,6 +406,7 @@ models:
     evict_cost: 22745
   "qwen-image-2.1":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model qwen-image-2.1 --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -419,6 +433,7 @@ models:
     evict_cost: 23273
   "fibo-2.0-dev":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model fibo-2.0-dev --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -446,6 +461,7 @@ models:
     evict_cost: 23499
   "minimax-h3-image":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model minimax-h3-image --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -472,6 +488,7 @@ models:
     evict_cost: 22821
   "qwen-image-2.1-turbo":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model qwen-image-2.1-turbo --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -499,6 +516,7 @@ models:
     evict_cost: 23495
   "krea-2-turbo":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model krea-2-turbo --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -525,6 +543,7 @@ models:
     evict_cost: 23937
   "ideogram-4":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model ideogram-4 --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -552,6 +571,7 @@ models:
     evict_cost: 23119
   "z-image-turbo":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model z-image-turbo --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -576,6 +596,7 @@ models:
     evict_cost: 19031
   "ernie-image-turbo":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model ernie-image-turbo --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -602,6 +623,7 @@ models:
     evict_cost: 23519
   "hidream-o1-image-dev":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model hidream-o1-image-dev --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -624,6 +646,7 @@ models:
     evict_cost: 13821
   "p-h3-image":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model p-h3-image --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -651,6 +674,7 @@ models:
     evict_cost: 23565
   "moss-image-sft":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model moss-image-sft --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -675,6 +699,7 @@ models:
     evict_cost: 21815
   "iris-3b-turbo":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model iris-3b-turbo --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -698,6 +723,7 @@ models:
     evict_cost: 23089
   "sensenova-u1.5":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model sensenova-u1.5 --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -721,6 +747,7 @@ models:
     evict_cost: 21269
   "z-image-l2p":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model z-image-l2p --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -745,6 +772,7 @@ models:
     evict_cost: 23891
   "anima-turbo":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model anima-turbo --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -769,6 +797,7 @@ models:
     evict_cost: 12093
   "hyperflow-h3-flash-fl2va":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model hyperflow-h3-flash-fl2va --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -797,6 +826,7 @@ models:
     evict_cost: 23799
   "ltx-2.5-distilled":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model ltx-2.5-distilled --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -824,6 +854,7 @@ models:
     evict_cost: 23513
   "lingbot-video-dense":
     cmd: |
+      /home/user/.local/bin/ai-ctl guard --model lingbot-video-dense --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}

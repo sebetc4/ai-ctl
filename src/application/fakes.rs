@@ -4,6 +4,7 @@
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::ffi::OsString;
 use std::io::Write;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -26,15 +27,17 @@ use crate::domain::machine::{
     CdiSpec, CudaRepository, CudaToolkit, Gpu, GpuProcess, HostCompiler, Probed, Tool, Version,
 };
 
+use crate::domain::memory::Scope;
 use crate::domain::recipe::{LLAMA_CPP, Recipe};
 use crate::domain::timestamp::Timestamp;
 
 use super::ports::{
     BuildStore, CdiProbe, ChatClient, ChatRequest, Compiled, Containers, Contents, GatewayApi,
     GatewayProcess, GatewayRecord, GatewayStore, GpuMonitor, GpuProbe, Installed, InventoryStore,
-    Liveness, ModelServer, Monitoring, PortCheck, PowerProbe, ProcessStat, ProcessTable,
-    ProgramOutput, Programs, PythonEnvironment, Readings, Reply, RunStore, RunningModel, Signal,
-    Staged, StagedRelease, StartedGateway, ToolchainProbe, Unreadable,
+    Launcher, Liveness, MachineMemory, ModelServer, Monitoring, PortCheck, PowerProbe, ProcessStat,
+    ProcessTable, ProgramOutput, Programs, PythonEnvironment, Readings, Reply, RunStore,
+    RunningModel, Signal, Staged, StagedRelease, Start, StartRecords, StartedGateway,
+    ToolchainProbe, Unreadable,
 };
 
 thread_local! {
@@ -732,6 +735,7 @@ pub fn server_files() -> ServerFiles<'static> {
     ServerFiles {
         dir: Path::new(GATEWAY_DIR),
         api_key: Path::new("/state/api-key"),
+        guard: Path::new("/bin/ai-ctl"),
     }
 }
 
@@ -878,6 +882,111 @@ impl GatewayProcess for FakeGateway {
     }
 }
 
+/// When [`FakeProcesses::spawned`] says the process `pid` started.
+pub fn started(pid: u32) -> u64 {
+    u64::from(pid) * 100
+}
+
+/// The calls the guard's ports take, in their order, the lock's release
+/// among them.
+pub type Journal = std::rc::Rc<RefCell<Vec<&'static str>>>;
+
+/// The machine's RAM in memory: what is available, and what each scope
+/// holds, by its name; a process in another group than its scope has no
+/// entry.
+#[derive(Default)]
+pub struct FakeMemory {
+    pub available: u64,
+    pub held: BTreeMap<String, u64>,
+    pub available_mib_fails: bool,
+    pub held_mib_fails: bool,
+    pub journal: Journal,
+}
+
+impl MachineMemory for FakeMemory {
+    fn available_mib(&self) -> Result<u64> {
+        self.journal.borrow_mut().push("available");
+        ensure!(
+            !self.available_mib_fails,
+            "cannot read /proc/meminfo: Too many open files (os error 24)"
+        );
+        Ok(self.available)
+    }
+    fn held_mib(&self, _: u32, scope: &str) -> Result<Option<u64>> {
+        self.journal.borrow_mut().push("held");
+        ensure!(
+            !self.held_mib_fails,
+            "cannot read the memory.stat of {scope}: Permission denied (os error 13)"
+        );
+        Ok(self.held.get(scope).copied())
+    }
+}
+
+/// The guard's records in memory.
+#[derive(Default)]
+pub struct FakeStarts {
+    pub starts: RefCell<Vec<Start>>,
+    pub lock_fails: bool,
+    pub starts_fails: bool,
+    pub record_fails: bool,
+    pub journal: Journal,
+}
+
+/// The lock of [`FakeStarts`], whose release the journal shows.
+struct Unlocks(Journal);
+
+impl Drop for Unlocks {
+    fn drop(&mut self) {
+        self.0.borrow_mut().push("unlock");
+    }
+}
+
+impl StartRecords for FakeStarts {
+    fn lock(&self) -> Result<Box<dyn Any>> {
+        ensure!(
+            !self.lock_fails,
+            "cannot lock /state/gateway/starts.lock: No locks available (os error 37)"
+        );
+        self.journal.borrow_mut().push("lock");
+        Ok(Box::new(Unlocks(self.journal.clone())))
+    }
+    fn starts(&self) -> Result<Vec<Start>> {
+        self.journal.borrow_mut().push("starts");
+        ensure!(
+            !self.starts_fails,
+            "cannot read /state/gateway/starts.json: Permission denied (os error 13)"
+        );
+        Ok(self.starts.borrow().clone())
+    }
+    fn record(&self, starts: &[Start]) -> Result<()> {
+        self.journal.borrow_mut().push("record");
+        ensure!(
+            !self.record_fails,
+            "cannot write /state/gateway/starts.json: No space left on device (os error 28)"
+        );
+        *self.starts.borrow_mut() = starts.to_vec();
+        Ok(())
+    }
+}
+
+/// What a launcher was asked: the scope, and the command.
+pub type Launched = (Option<Scope>, Vec<OsString>);
+
+/// Keeps what it is asked to launch, and fails as without systemd.
+#[derive(Default)]
+pub struct FakeLauncher {
+    pub launched: RefCell<Vec<Launched>>,
+}
+
+impl Launcher for FakeLauncher {
+    fn launch(&self, scope: Option<&Scope>, command: &[OsString]) -> anyhow::Error {
+        self.launched
+            .borrow_mut()
+            .push((scope.cloned(), command.to_vec()));
+        anyhow!("systemd-run not found")
+    }
+}
+
 /// The process table in memory: each process's program name and parent,
 /// any other process being gone. Each `…_fails` makes its method fail,
 /// with the real adapter's kind of error.
@@ -897,7 +1006,15 @@ impl FakeProcesses {
     pub fn spawned(&mut self, processes: &[(u32, &str, u32)]) {
         for &(pid, name, parent) in processes {
             let name = name.to_owned();
-            self.stats.insert(pid, ProcessStat { name, parent });
+            let started = started(pid);
+            self.stats.insert(
+                pid,
+                ProcessStat {
+                    name,
+                    parent,
+                    started,
+                },
+            );
         }
     }
 }
