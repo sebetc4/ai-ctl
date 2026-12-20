@@ -2165,9 +2165,15 @@ mod tests {
             "{}. {file}\neval \"printf '%s\\n' $EARLYOOM_ARGS\"",
             format!("{remedy}\n").repeat(runs)
         );
-        let output = std::process::Command::new("sh")
+        // Started through `spawn`, which holds the fork back while another
+        // test releases a lock or a port the child would keep.
+        let mut shell = std::process::Command::new("sh");
+        shell
             .args(["-c", &read])
-            .output()
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        let output = crate::infrastructure::command::spawn(&mut shell)
+            .and_then(std::process::Child::wait_with_output)
             .unwrap();
         assert!(output.status.success(), "{output:?}");
         let stdout = String::from_utf8(output.stdout).unwrap();

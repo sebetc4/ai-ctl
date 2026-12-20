@@ -337,9 +337,8 @@ mod tests {
         let mut command = Command::new("sh");
         command.args(["-c", "sleep 4 & echo $! > \"$0\"", &pid.to_string_lossy()]);
         let result = execute(command, Some(Duration::from_secs(1)));
-        let _ = Command::new("kill")
-            .arg(fs::read_to_string(&pid).unwrap().trim())
-            .status();
+        let _ = spawn(Command::new("kill").arg(fs::read_to_string(&pid).unwrap().trim()))
+            .and_then(|mut kill| kill.wait());
         match result {
             Err(RunError::Failed(message)) => {
                 assert_eq!(message, "sh did not answer within 1 s");
