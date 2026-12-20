@@ -75,9 +75,12 @@ the commands, and warns when it is missing, stopped or waits for the swap:
 
 ```bash
 sudo dnf install earlyoom
-sudo sed -i "s/-m 4 -M 409600/-M 6553600,4194304 -s 100,100 --ignore '^(qemu-.*|code.*)\$'/" /etc/default/earlyoom
+sudo sed -i -E "/^EARLYOOM_ARGS=/{s/(^EARLYOOM_ARGS=\"|[[:space:]])-[mMsS][[:space:]]*[0-9.,]+/\1/g; s/^EARLYOOM_ARGS=\"/&-M 6553600,4194304 -s 100,100 --ignore '^(qemu-.*|code.*)\$' /}" /etc/default/earlyoom
 sudo systemctl enable --now earlyoom
 ```
+
+The `sed` takes every threshold out of `EARLYOOM_ARGS`, `-m`, `-M`, `-s` and `-S` whatever their values,
+then puts ai-ctl's at its head; the line's other options stay.
 
 | Option | Why |
 |---|---|
@@ -86,7 +89,8 @@ sudo systemctl enable --now earlyoom
 | `--ignore '^(qemu-.*\|code.*)$'` | Never chooses a virtual machine nor VS Code |
 | `--prefer`, `--avoid`, `-r 0` | Fedora's own, kept |
 
-Fedora's `-m 4` goes with its `-M`: given both, `earlyoom` acts on the lower (earlyoom(1), 1.9.0).
+Fedora's `-m 4` goes with its `-M`: given both, `earlyoom` acts on the lower (earlyoom(1), 1.9.0), so the
+`sed` takes it out too.
 
 With no model running, it stops another program at the same threshold, a browser's tab for one. When it
 stops Basalt's engine alone, the request gets a 503 that says so, and the next one starts the engine again

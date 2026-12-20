@@ -1459,6 +1459,46 @@
       "test": "domain::earlyoom::tests::a_threshold_with_decimals_is_read_as_earlyoom_reads_it",
       "review": "2026-12-20-basalt-adoption-phase-3",
       "finding": 13
+    },
+    {
+      "id": "M158",
+      "kind": "a flag removed",
+      "file": "src/application/doctor.rs",
+      "text": "[0-9.,]+/\\1/g;",
+      "replacement": "[0-9.,]+/\\1/;",
+      "test": "application::doctor::tests::earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 10
+    },
+    {
+      "id": "M159",
+      "kind": "a pattern narrowed",
+      "file": "src/application/doctor.rs",
+      "text": "-[mMsS][[:space:]]*[0-9.,]+",
+      "replacement": "-[mMsS][[:space:]][0-9.,]+",
+      "test": "application::doctor::tests::earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 10
+    },
+    {
+      "id": "M160",
+      "kind": "a pattern narrowed",
+      "file": "src/application/doctor.rs",
+      "text": "-[mMsS][[:space:]]*[0-9.,]+",
+      "replacement": "-[mMsS][[:space:]]*[0-9,]+",
+      "test": "application::doctor::tests::earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 10
+    },
+    {
+      "id": "M161",
+      "kind": "a pattern narrowed",
+      "file": "src/application/doctor.rs",
+      "text": "-[mMsS][[:space:]]*[0-9.,]+",
+      "replacement": "-[mMs][[:space:]]*[0-9.,]+",
+      "test": "application::doctor::tests::earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 24
     }
   ]
 }
