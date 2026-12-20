@@ -178,7 +178,14 @@ impl Bench<'_> {
         let n_ctx = self
             .server
             .context_size(listen, model)
-            .with_context(|| format!("cannot read the context size of {model}"))?;
+            // The first request loads the model: llama-swap's 500 does not say
+            // why its server did not start, its log does.
+            .with_context(|| {
+                format!(
+                    "cannot read the context size of {model}, the request that loads it; \
+                     `ai-ctl logs` gives why a model did not start, such as too little RAM"
+                )
+            })?;
         let runs = |scenario| options.scenarios.contains(&scenario);
         let prompts = Prompts::load(self.server, listen, model)?;
         let turn_extra = if runs(Scenario::Session) {
@@ -1726,7 +1733,9 @@ mod tests {
         let error = world.run(&Scenario::ALL).0.unwrap_err();
         assert_eq!(
             format!("{error:#}"),
-            "cannot read the context size of qwen3.8-27b: connection refused"
+            "cannot read the context size of qwen3.8-27b, the request that loads it; \
+             `ai-ctl logs` gives why a model did not start, such as too little RAM: \
+             connection refused"
         );
     }
 
