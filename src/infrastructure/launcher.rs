@@ -110,6 +110,20 @@ mod tests {
     }
 
     #[test]
+    fn a_program_that_cannot_be_run_is_named_with_why() {
+        // A directory is there, and cannot be run.
+        let root = tempfile::tempdir().unwrap();
+        let error = SystemdScope.launch(None, &[root.path().into()]);
+        assert_eq!(
+            format!("{error:#}"),
+            format!(
+                "cannot run {}: Permission denied (os error 13)",
+                root.path().display()
+            )
+        );
+    }
+
+    #[test]
     fn a_program_that_is_not_there_is_named() {
         let error = SystemdScope.launch(None, &["/nonexistent/podman".into()]);
         assert_eq!(format!("{error:#}"), "/nonexistent/podman not found");

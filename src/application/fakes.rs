@@ -897,7 +897,7 @@ pub type Journal = std::rc::Rc<RefCell<Vec<&'static str>>>;
 #[derive(Default)]
 pub struct FakeMemory {
     pub available: u64,
-    pub held: BTreeMap<String, u64>,
+    pub held: BTreeMap<(u32, String), u64>,
     pub available_mib_fails: bool,
     pub held_mib_fails: bool,
     pub journal: Journal,
@@ -912,13 +912,13 @@ impl MachineMemory for FakeMemory {
         );
         Ok(self.available)
     }
-    fn held_mib(&self, _: u32, scope: &str) -> Result<Option<u64>> {
+    fn held_mib(&self, pid: u32, scope: &str) -> Result<Option<u64>> {
         self.journal.borrow_mut().push("held");
         ensure!(
             !self.held_mib_fails,
             "cannot read the memory.stat of {scope}: Permission denied (os error 13)"
         );
-        Ok(self.held.get(scope).copied())
+        Ok(self.held.get(&(pid, scope.to_owned())).copied())
     }
 }
 

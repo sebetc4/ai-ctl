@@ -209,6 +209,26 @@
       "review": "2026-12-19-basalt-adoption-phase-2",
       "finding": 5,
       "reason": "a move across the ports, an adapter of its own and the wiring of status and doctor, out of proportion with a maintenance effect; taken up when another reading of a model's own server joins model_loaded"
+    },
+    {
+      "fingerprint": "performance | src/application/gateway_config.rs + src/application/lifecycle.rs + src/presentation/lifecycle.rs | Configurator::resolve + Inspector::observe + status",
+      "axis": "performance",
+      "effect": "slow",
+      "title": "status reads and parses the inventory twice when the gateway runs",
+      "state": "kept",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 20,
+      "reason": "status's second read and parse of the inventory costs 0.2 ms, out of proportion with a change to the use case's ports"
+    },
+    {
+      "fingerprint": "tests | src/infrastructure/command.rs + tests/cli.rs | build_outdated_reads_the_tags_outside_the_repository_it_stands_in + script",
+      "axis": "tests",
+      "effect": "maintenance",
+      "title": "a test of tests/cli.rs writes its fake git while other tests fork, and fails on a busy text file",
+      "state": "open",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 27,
+      "reason": "older than the phase and outside its scope, below the floor: its local fix, a process-wide RwLock around tests/cli.rs's spawns of ai-ctl and its scripts' writes, as command::exclusive keeps, waits in the register"
     }
   ]
 }

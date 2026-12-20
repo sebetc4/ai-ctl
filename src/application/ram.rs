@@ -102,7 +102,10 @@ mod tests {
             protection: FakeProtection::healthy(),
         };
         world.memory.available = 40000;
-        world.memory.held.insert(scope_name("qwen", 500), 4600);
+        world
+            .memory
+            .held
+            .insert((500, scope_name("qwen", 500)), 4600);
         world.processes.spawned(&[(500, "basalt", 1)]);
         world.starts.starts.get_mut().push(Start {
             model: "qwen".into(),

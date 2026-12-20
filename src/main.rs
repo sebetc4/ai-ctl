@@ -84,3 +84,17 @@ fn services() -> Result<Services> {
         now: std::time::Instant::now,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_models_commands_start_with_this_very_program() {
+        let services = services().unwrap();
+        assert_eq!(
+            services.gateway.server_files().guard,
+            std::env::current_exe().unwrap()
+        );
+    }
+}

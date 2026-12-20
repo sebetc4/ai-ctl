@@ -298,3 +298,56 @@ fn a_real_scope_holds_the_server_and_its_limit() {
     assert!(limit.parse::<u64>().is_ok_and(|bytes| bytes > 0), "{limit}");
     assert_eq!(swap, "0");
 }
+
+#[test]
+fn status_tells_what_a_model_the_guard_started_holds() {
+    let mut probe = Command::new("systemd-run");
+    probe.args(["--user", "--scope", "--quiet", "--collect", "--", "true"]);
+    if !probe.output().is_ok_and(|output| output.status.success()) {
+        println!("skipped: the user's systemd does not answer");
+        return;
+    }
+    let home = tempfile::tempdir().unwrap();
+    let ai_ctl = |args: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ai-ctl"));
+        command
+            .args(args)
+            .env("XDG_STATE_HOME", home.path())
+            .env("XDG_CONFIG_HOME", home.path());
+        command
+    };
+    // The shell keeps 16 MiB in a variable until its stdin closes.
+    let server = "x=$(head -c 16777216 /dev/zero | tr '\\0' a); echo ready; read stop";
+    let mut child = ai_ctl(&[
+        "guard",
+        "--model",
+        "ai-ctl-held",
+        "--ram-mib",
+        "64",
+        "--reserve-mib",
+        "0",
+        "--",
+        "/bin/sh",
+        "-c",
+        server,
+    ])
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .spawn()
+    .unwrap();
+    let ready = first_line(&mut child);
+    let output = ai_ctl(&["status", "--json"]).output().unwrap();
+    drop(child.stdin.take());
+    child.wait().unwrap();
+    assert_eq!(ready, "ready\n");
+    let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let model = &document["ram"]["models"][0];
+    assert_eq!(
+        (&model["id"], &model["ram_mib"]),
+        (&"ai-ctl-held".into(), &64.into())
+    );
+    assert!(
+        model["held_mib"].as_u64().is_some_and(|mib| mib >= 16),
+        "{document}"
+    );
+}

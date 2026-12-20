@@ -158,7 +158,7 @@ mod tests {
                 .get_mut()
                 .push(start(model, pid, ram_mib));
             if let Some(held) = held {
-                self.memory.held.insert(scope_name(model, pid), held);
+                self.memory.held.insert((pid, scope_name(model, pid)), held);
             }
         }
 

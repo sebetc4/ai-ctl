@@ -1359,6 +1359,86 @@
       "test": "infrastructure::gateway_process::tests::up_passes_no_llama_server_option_from_its_environment",
       "review": "2026-12-19-basalt-adoption-phase-2",
       "finding": 8
+    },
+    {
+      "id": "M148",
+      "kind": "a wrong argument passed",
+      "file": "src/application/guard.rs",
+      "text": "self.memory.held_mib(start.pid, &scope)",
+      "replacement": "self.memory.held_mib(std::process::id(), &scope)",
+      "test": "application::guard::tests::a_start_let_through_is_recorded_beside_the_models_running",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 21
+    },
+    {
+      "id": "M149",
+      "kind": "a path changed",
+      "file": "src/infrastructure/memory.rs",
+      "text": "groups: \"/sys/fs/cgroup\".into(),",
+      "replacement": "groups: \"/sys/fs/cgroup/unified\".into(),",
+      "test": "status_tells_what_a_model_the_guard_started_holds",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 21
+    },
+    {
+      "id": "M150",
+      "kind": "a value replaced by a constant",
+      "file": "src/main.rs",
+      "text": "std::env::current_exe().context(\"cannot tell where ai-ctl's program is\")?",
+      "replacement": "\"ai-ctl\".into()",
+      "test": "tests::the_models_commands_start_with_this_very_program",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 22
+    },
+    {
+      "id": "M151",
+      "kind": "an argument replaced by None",
+      "file": "src/presentation/lifecycle.rs",
+      "text": "        inventory.as_ref(),\n",
+      "replacement": "        None,\n",
+      "test": "status_tells_the_ram_and_warns_of_what_it_cannot_read",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 23
+    },
+    {
+      "id": "M152",
+      "kind": "a statement removed",
+      "file": "src/presentation/lifecycle.rs",
+      "text": "        document[\"ram\"] = ram_json(ram.as_ref());\n",
+      "replacement": "",
+      "test": "status_tells_the_ram_and_warns_of_what_it_cannot_read",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 23
+    },
+    {
+      "id": "M153",
+      "kind": "a term removed",
+      "file": "src/presentation/lifecycle.rs",
+      "text": "render_status(&status) + &ram.as_ref().map(render_ram).unwrap_or_default()",
+      "replacement": "render_status(&status)",
+      "test": "status_tells_the_ram_and_warns_of_what_it_cannot_read",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 23
+    },
+    {
+      "id": "M154",
+      "kind": "a write removed",
+      "file": "src/presentation/lifecycle.rs",
+      "text": "let _ = writeln!(stderr, \"warning: {warning}\");",
+      "replacement": "let _ = warning;",
+      "test": "status_tells_the_ram_and_warns_of_what_it_cannot_read",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 23
+    },
+    {
+      "id": "M155",
+      "kind": "a match arm's error replaced",
+      "file": "src/infrastructure/launcher.rs",
+      "text": "_ => Error::new(err).context(format!(\"cannot run {program}\")),",
+      "replacement": "_ => anyhow!(\"{program} not found\"),",
+      "test": "infrastructure::launcher::tests::a_program_that_cannot_be_run_is_named_with_why",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 25
     }
   ]
 }

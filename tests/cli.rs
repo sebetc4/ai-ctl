@@ -655,3 +655,41 @@ fn bench_list_and_compare_without_saved_runs() {
         "error: no run is saved as a; `ai-ctl bench list` lists them\n"
     );
 }
+
+#[test]
+fn status_tells_the_ram_and_warns_of_what_it_cannot_read() {
+    let root = tempfile::tempdir().unwrap();
+    let config = root.path().join("config");
+    let models = root.path().to_str().unwrap();
+    assert!(
+        ai_ctl(&config, &["init", "--models-dir", models])
+            .status
+            .success()
+    );
+    let state = root.path().join(".local/state/ai-ctl/gateway");
+    fs::create_dir_all(&state).unwrap();
+    fs::write(state.join("starts.json"), "not json").unwrap();
+
+    let output = ai_ctl(&config, &["status", "--json"]);
+    let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let ram = &document["ram"];
+    assert!(
+        ram["available_mib"].as_u64().is_some_and(|mib| mib > 0),
+        "{document}"
+    );
+    assert_eq!(ram["reserve_mib"], 8192);
+    assert_eq!(ram["models"], Value::Null);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("warning: cannot read what RAM the models hold"),
+        "{stderr}"
+    );
+
+    let output = ai_ctl(&config, &["status"]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let line = stdout.lines().find(|line| line.starts_with("RAM "));
+    assert!(
+        line.is_some_and(|line| line.contains("8192 MiB kept")),
+        "{stdout}"
+    );
+}
