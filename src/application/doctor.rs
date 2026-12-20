@@ -60,7 +60,7 @@ const UNCHECKED_SHOWN: usize = 3;
 const EARLYOOM_INSTALL: &str = "sudo dnf install earlyoom";
 /// Fedora's options but their thresholds: 400 MiB available, and the swap
 /// full.
-const EARLYOOM_OPTIONS: &str = r#"sudo sed -i "s/-m 4 -M 409600/-M 6553600,4194304 -s 100,100 --ignore '^(qemu-.*|code.*)\$'/" /etc/default/earlyoom   # acts under 6400 MiB available whatever the swap, never on VS Code nor the virtual machines"#;
+const EARLYOOM_OPTIONS: &str = r#"sudo sed -i "s/-m 4 -M 409600/-M 6553600,4194304 -s 100,100 --ignore '^(qemu-.*|code.*)\$'/" /etc/default/earlyoom   # acts at 6400 MiB available at the most, whatever the swap; never on VS Code nor the virtual machines"#;
 const EARLYOOM_START: &str = "sudo systemctl enable --now earlyoom";
 const EARLYOOM_RESTART: &str = "sudo systemctl restart earlyoom";
 const INIT_REMEDY: &str = "ai-ctl init --models-dir <dir>";
@@ -506,7 +506,7 @@ impl Doctor<'_> {
                 return Check::ok(
                     NAME,
                     format!(
-                        "stops a program under {} available, whatever the swap",
+                        "stops a program at {} available at the most, whatever the swap",
                         trigger.available
                     ),
                 );
@@ -2097,7 +2097,7 @@ mod tests {
             outcome(&ram_check(&host, guarded(), NAME)),
             (
                 Status::Ok,
-                "stops a program under 6400 MiB available, whatever the swap",
+                "stops a program at 6400 MiB available at the most, whatever the swap",
                 None
             )
         );

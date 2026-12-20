@@ -5,7 +5,9 @@
 /// When earlyoom asks a program to stop.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Trigger {
-    /// The RAM available under which it acts, for a message.
+    /// The RAM available under which it acts at the earliest, for a message: it
+    /// turns a size into a share of the whole RAM, then compares that share
+    /// with the RAM programs can use, which is less.
     pub available: String,
     /// Whether it waits for the swap to fill too: the machine stalls before
     /// that, its RAM full.

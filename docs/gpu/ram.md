@@ -81,7 +81,7 @@ sudo systemctl enable --now earlyoom
 
 | Option | Why |
 |---|---|
-| `-M 6553600,4194304` | Asks a program to stop under 6400 MiB available, 90 % of the 64 GB used, and kills it under 4096. The reserve, 8192 MiB, is above it, so that a start is refused before a running model is in danger |
+| `-M 6553600,4194304` | Asks a program to stop at 6400 MiB available at the most, and kills it at 4096 at the most. `earlyoom` turns each size into a share of the RAM, 10.05 and 6.43 %, then compares it with what programs can use, `MemAvailable` and `AnonPages`, which is less than the whole: it acted at 5450 MiB on 2026-12-20, 91 % of the RAM used. The reserve, 8192 MiB, is above it, so that a start is refused before a running model is in danger |
 | `-s 100,100` | Ignores the swap. Fedora's options act only once its free part is under 10 % too, which is the stall itself |
 | `--ignore '^(qemu-.*\|code.*)$'` | Never chooses a virtual machine nor VS Code |
 | `--prefer`, `--avoid`, `-r 0` | Fedora's own, kept |
@@ -91,6 +91,11 @@ Fedora's `-m 4` goes with its `-M`: given both, `earlyoom` acts on the lower (ea
 With no model running, it stops another program at the same threshold, a browser's tab for one. When it
 stops Basalt's engine alone, the request gets a 503 that says so, and the next one starts the engine again
 in the same scope, under the same limit.
+
+Tried on 2026-12-20 around `qwen3.8-27b-basalt`, another program taking 44 GiB: at 5450 MiB available
+`earlyoom` chose Basalt's engine, `oom_score` 1387 by its mark, which ended in 1.0 s and gave its RAM back. It
+stopped nothing else, VS Code and the desktop among what lived, and the next request was answered in 4.5 s,
+the engine's restart included.
 
 ---
 
