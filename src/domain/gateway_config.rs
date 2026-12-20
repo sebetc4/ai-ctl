@@ -163,6 +163,17 @@ pub struct ModelEntry {
     pub capabilities: Option<Capabilities>,
 }
 
+/// The guard's flag for a server in a container, which podman puts in a
+/// group of its own.
+const IN_A_CONTAINER: &str = "--container";
+
+impl ModelEntry {
+    /// Whether the guard starts its server in a scope of the user's systemd.
+    pub fn runs_in_a_scope(&self) -> bool {
+        !self.guard.iter().any(|word| word == IN_A_CONTAINER)
+    }
+}
+
 /// What the models' commands name of this machine beside their servers: the
 /// files these read, and the guard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -400,7 +411,7 @@ fn guard(
         words.extend(["--reserve-mib".to_owned(), reserve_mib.to_string()]);
     }
     if in_a_container {
-        words.push("--container".to_owned());
+        words.push(IN_A_CONTAINER.to_owned());
     }
     words.push("--".to_owned());
     words

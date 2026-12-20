@@ -146,7 +146,9 @@ The image and video models are not measured yet: they declare no `ram_mib` and s
   ([above](#when-another-program-fills-the-ram)).
 - **The configuration names the ai-ctl that wrote it**, by its path. A model starts through the program
   found there: after ai-ctl is moved or removed, `ai-ctl down` then `ai-ctl up` writes the new path.
-- **The user's systemd must answer**: the scope is made through it, with no root and no unit file.
+- **The user's systemd must answer**: the scope is made through it, with no root and no unit file. llama-swap
+  takes `up`'s environment, so `up` refuses to start when a model runs natively and that systemd does not
+  answer, as from cron.
 
 ---
 

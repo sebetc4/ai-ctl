@@ -274,7 +274,10 @@ Before starting, `up` pulls the images the models run on, and refuses when:
   unknown, since it may have taken the key from a client while the gateway was down
   ([security.md §3](security.md#3-the-api-key));
 - processes an earlier gateway left hold GPU memory; `status` names them, with the `kill` command
-  that ends them.
+  that ends them;
+- a model runs natively and the user's systemd does not answer, as from cron or a session without
+  `$XDG_RUNTIME_DIR`: each native server runs in a scope the guard makes through it
+  ([gpu/ram.md](gpu/ram.md)), and the error says to run `up` from a login session.
 
 On a running gateway, `up` does nothing when the configuration, address and release are unchanged,
 its binary not replaced since it started, and its `/health` answers, and refuses otherwise: `down`,

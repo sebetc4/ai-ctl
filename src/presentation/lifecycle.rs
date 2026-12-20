@@ -31,6 +31,7 @@ fn lifecycle(services: &Services) -> Lifecycle<'_> {
         ports: services.ports.as_ref(),
         api: services.api.as_ref(),
         containers: services.containers.as_ref(),
+        protection: services.protection.as_ref(),
         pause: services.pause,
         now: services.now,
     }

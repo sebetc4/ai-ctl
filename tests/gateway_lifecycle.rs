@@ -34,6 +34,7 @@ use ai_ctl::infrastructure::api_key::KeyFile;
 use ai_ctl::infrastructure::gateway_api::LlamaSwapApi;
 use ai_ctl::infrastructure::gateway_process::{LocalGateway, Procfs, TcpPorts};
 use ai_ctl::infrastructure::gateway_store::FsGatewayStore;
+use ai_ctl::infrastructure::host::SystemHost;
 use ai_ctl::infrastructure::http;
 use ai_ctl::infrastructure::inventory_file::InventoryFile;
 use ai_ctl::infrastructure::paths::Paths;
@@ -227,6 +228,7 @@ fn scenario() -> Result<Option<String>> {
         ports: &TcpPorts,
         api: &api,
         containers: &NoContainers,
+        protection: &SystemHost::new(),
         pause: std::thread::sleep,
         now: Instant::now,
     };

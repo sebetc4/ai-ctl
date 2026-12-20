@@ -1529,6 +1529,46 @@
       "test": "infrastructure::files::tests::a_refused_lock_says_what_its_holder_does",
       "review": "2026-12-20-basalt-adoption-phase-3",
       "finding": 16
+    },
+    {
+      "id": "M165",
+      "kind": "an iterator's any made all",
+      "file": "src/application/lifecycle.rs",
+      "text": ".any(ModelEntry::runs_in_a_scope)",
+      "replacement": ".all(ModelEntry::runs_in_a_scope)",
+      "test": "application::lifecycle::tests::up_starts_nothing_where_the_users_systemd_does_not_answer",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 12
+    },
+    {
+      "id": "M166",
+      "kind": "a ? swallowing its error",
+      "file": "src/application/lifecycle.rs",
+      "text": "            self.user_systemd()?;",
+      "replacement": "            let _ = self.user_systemd();",
+      "test": "application::lifecycle::tests::up_starts_nothing_where_the_users_systemd_does_not_answer",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 12
+    },
+    {
+      "id": "M167",
+      "kind": "a predicate negated",
+      "file": "src/domain/gateway_config.rs",
+      "text": "!self.guard.iter().any(|word| word == IN_A_CONTAINER)",
+      "replacement": "self.guard.iter().any(|word| word == IN_A_CONTAINER)",
+      "test": "application::lifecycle::tests::up_starts_nothing_where_the_users_systemd_does_not_answer",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 12
+    },
+    {
+      "id": "M168",
+      "kind": "a match arm's return removed",
+      "file": "src/application/lifecycle.rs",
+      "text": "Probed::Found(()) => return Ok(()),",
+      "replacement": "Probed::Found(()) => \"answers\".to_owned(),",
+      "test": "application::lifecycle::tests::up_starts_the_gateway_and_returns_once_it_answers",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 12
     }
   ]
 }

@@ -12,14 +12,14 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 
 use crate::domain::gateway::{OLDEST, PINNED, Release, Sha256};
-use crate::domain::gateway_config::CONTAINER_PREFIX;
+use crate::domain::gateway_config::{CONTAINER_PREFIX, ModelEntry};
 use crate::domain::inventory::{check_id, is_pinned};
 use crate::domain::machine::{Gpu, GpuProcess, Probed};
 
 use super::gateway_config::{Configurator, Prepared};
 use super::ports::{
     Containers, GatewayApi, GatewayProcess, GatewayRecord, GatewayStore, Liveness, PortCheck,
-    ProcessTable, RunningModel, Signal, StartedGateway, found_gpu,
+    ProcessTable, RamProtection, RunningModel, Signal, StartedGateway, found_gpu,
 };
 
 /// How often a starting or stopping gateway is checked.
@@ -238,6 +238,9 @@ pub struct Lifecycle<'a> {
     pub ports: &'a dyn PortCheck,
     pub api: &'a dyn GatewayApi,
     pub containers: &'a dyn Containers,
+    /// Whether the user's systemd answers, which each native server's scope
+    /// needs.
+    pub protection: &'a dyn RamProtection,
     /// Waits between two checks of a starting or stopping gateway.
     pub pause: fn(Duration),
     /// The monotonic clock the waits are bounded by.
@@ -303,6 +306,14 @@ impl Lifecycle<'_> {
             );
         }
         let prepared = &target.prepared;
+        if prepared
+            .config
+            .models
+            .iter()
+            .any(ModelEntry::runs_in_a_scope)
+        {
+            self.user_systemd()?;
+        }
         for image in &prepared.images {
             if !is_pinned(image) {
                 events(Event::Warning(format!(
@@ -334,6 +345,21 @@ impl Lifecycle<'_> {
             log: self.gateway.log(),
             preload: target.prepared.config.preload,
         })
+    }
+
+    /// Fails unless the user's systemd answers: llama-swap takes `up`'s
+    /// environment, and the guard finds that systemd through it.
+    fn user_systemd(&self) -> Result<()> {
+        let why = match self.protection.user_systemd() {
+            Probed::Found(()) => return Ok(()),
+            Probed::Missing => "systemctl not found".to_owned(),
+            Probed::Failed(err) => err,
+        };
+        bail!(
+            "the user's systemd does not answer ({why}); no model that runs natively could \
+             start, each server running in a scope it makes: run `ai-ctl up` from a login \
+             session, where $XDG_RUNTIME_DIR is set"
+        )
     }
 
     /// Stops the gateway: its models first, through its API, then the
@@ -1046,8 +1072,9 @@ mod tests {
     use super::*;
     use crate::application::fakes::{
         ClosedPipe, FakeApi, FakeBuilds, FakeContainers, FakeGateway, FakeInventory, FakePorts,
-        FakeProcesses, FakeReleases, Logged, OTHER_DIGEST, SWAP_BINARY, ScriptedGpu, advance,
-        broken_pipe, gpu, gpu_running, inventory, inventory_parts, listen, now, record,
+        FakeProcesses, FakeProtection, FakeReleases, Logged, OTHER_DIGEST, SWAP_BINARY,
+        ScriptedGpu, advance, broken_pipe, gpu, gpu_running, inventory, inventory_parts, listen,
+        now, record,
     };
     use crate::domain::build::{Build, BuildId};
     use crate::domain::inventory::{
@@ -1064,6 +1091,7 @@ mod tests {
         ports: FakePorts,
         api: FakeApi,
         containers: FakeContainers,
+        protection: FakeProtection,
     }
 
     impl World {
@@ -1078,6 +1106,7 @@ mod tests {
                 ports: FakePorts::default(),
                 api: FakeApi::answering_after(2),
                 containers: FakeContainers::default(),
+                protection: FakeProtection::healthy(),
             }
         }
 
@@ -1095,6 +1124,7 @@ mod tests {
                 ports: &self.ports,
                 api: &self.api,
                 containers: &self.containers,
+                protection: &self.protection,
                 pause: advance,
                 now,
             }
@@ -1475,6 +1505,49 @@ mod tests {
              `listen` address in the inventory. A program you do not know may have taken the \
              API key from a client while the gateway was down: change the key, as \
              docs/security.md §3 says"
+        );
+        assert_eq!(world.gateway.started.get(), 0);
+    }
+
+    #[test]
+    fn up_starts_nothing_where_the_users_systemd_does_not_answer() {
+        let mut world = World::new();
+        world.protection.user_systemd = Probed::Failed(
+            "Failed to connect to user scope bus via local transport: \
+             $DBUS_SESSION_BUS_ADDRESS and $XDG_RUNTIME_DIR not defined"
+                .into(),
+        );
+        assert_eq!(
+            message(world.up().0),
+            "the user's systemd does not answer (Failed to connect to user scope bus via local \
+             transport: $DBUS_SESSION_BUS_ADDRESS and $XDG_RUNTIME_DIR not defined); no model \
+             that runs natively could start, each server running in a scope it makes: run \
+             `ai-ctl up` from a login session, where $XDG_RUNTIME_DIR is set"
+        );
+        assert_eq!(world.gateway.started.get(), 0);
+        // A model in a container needs no scope.
+        let mut world = on_images(&[PINNED_IMAGE]);
+        world.protection.user_systemd = Probed::Missing;
+        world.up().0.unwrap();
+        assert_eq!(world.gateway.started.get(), 1);
+        // Beside a native one, it starts no more than that one.
+        let mut parts = inventory_parts("/models");
+        parts.backends.push(Backend {
+            id: "llama-cuda13".into(),
+            kind: BackendKind::LlamaServer,
+            source: BackendSource::Image(PINNED_IMAGE.into()),
+        });
+        let mut in_a_container = parts.models[0].clone();
+        in_a_container.id = "qwen3.8-27b-image".into();
+        in_a_container.backend = "llama-cuda13".into();
+        parts.models.push(in_a_container);
+        world.inventory = FakeInventory(Ok(Some(Inventory::new(parts).unwrap())));
+        world.gateway.started.set(0);
+        world.gateway.record.replace(None);
+        let error = message(world.up().0);
+        assert!(
+            error.starts_with("the user's systemd does not answer (systemctl not found); "),
+            "{error}"
         );
         assert_eq!(world.gateway.started.get(), 0);
     }

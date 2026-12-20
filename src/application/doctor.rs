@@ -3752,6 +3752,7 @@ mod tests {
             ports: &side.ports,
             api: &side.api,
             containers: &side.containers,
+            protection: &FakeProtection::healthy(),
             pause: advance,
             now,
         }
