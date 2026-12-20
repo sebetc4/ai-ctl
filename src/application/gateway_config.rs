@@ -134,11 +134,12 @@ impl Configurator<'_> {
                         entry.insert(build)
                     }
                 };
-                Ok(Runtime::Native(self.builds.binary(
-                    project,
-                    &build.id,
-                    recipe.installed_path(),
-                )))
+                Ok(Runtime::Native {
+                    binary: self
+                        .builds
+                        .binary(project, &build.id, recipe.installed_path()),
+                    build: build.id.clone(),
+                })
             }
             BackendSource::Image(reference) => Ok(Runtime::Image(reference.clone())),
         }
@@ -159,7 +160,7 @@ fn size(resolved: Resolved, gpu: &Probed<Gpu>, server_files: ServerFiles) -> Res
         .values()
         .filter_map(|runtime| match runtime {
             Runtime::Image(image) => Some(image),
-            Runtime::Native(_) => None,
+            Runtime::Native { .. } => None,
         })
         .collect();
     Ok(Prepared {

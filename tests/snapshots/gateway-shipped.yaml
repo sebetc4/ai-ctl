@@ -84,7 +84,7 @@ models:
   "qwen3.8-27b-llama":
     cmd: |
       /home/user/.local/bin/ai-ctl guard --model qwen3.8-27b-llama --ram-mib 18784 --reserve-mib 8192 --
-      /home/user/.local/share/ai-ctl/builds/llama.cpp/b11538/llama-server
+      /home/user/.local/share/ai-ctl/builds/llama.cpp/v1.2.0/llama-server
       --host 127.0.0.1
       --port ${PORT}
       --alias qwen3.8-27b-llama
@@ -116,10 +116,6 @@ models:
     env:
       - "LLAMA_API_KEY=${env.AI_CTL_API_KEY}"
     ttl: 1800
-    # llama-server advertises keep-alive on a streamed response, then closes the
-    # connection: a request sent right after reuses it and fails with 502
-    # "proxy error: EOF" (llama-swap #1205). Needed until llama.cpp fixes #29680.
-    disableKeepAlives: true
     capabilities:
       in: ["text", "image"]
       out: ["text"]

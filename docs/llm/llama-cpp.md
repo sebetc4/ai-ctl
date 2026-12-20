@@ -139,14 +139,19 @@ llama-server --host 127.0.0.1 --port ${PORT} --alias <model id> --metrics <model
 in its environment, which a `podman run` passes into its container with `--env LLAMA_API_KEY`
 ([stack.md §6.4](../stack.md#64-server-and-gateway-arguments)).
 
-Every llama-server entry sets **`disableKeepAlives: true`**: llama-server advertises keep-alive on a
-streamed response, then closes the connection, and llama-swap writes the next request to that
-closed connection when it arrives within a few tens of milliseconds: 502 `proxy error: EOF`, 3 in
-156 streamed requests in llama-swap #1205. An agent sends its requests back to back. The cost is
-one loopback connection per request. The cause, llama.cpp #29680, is fixed by #30492, commit
-`cf9a9957d` of 2026-11-15, which v1.1.0 and later hold, the native build v1.2.0 among them; the
-shipped images, `b11541`, do not. The setting stays for every `llama-server` entry until a probe
-shows the 502 gone on the native build.
+A llama-server entry sets **`disableKeepAlives: true`** unless it runs a native build of llama.cpp
+v1.1.0 or later. An earlier llama-server, the shipped images `b11541` among them, advertises
+keep-alive on a streamed response, then closes the connection, and llama-swap writes the next
+request to that closed connection when it arrives within a few tens of milliseconds: 502
+`proxy error: EOF`, 3 in 156 streamed requests in llama-swap #1205. An agent sends its requests
+back to back. The cost is one loopback connection per request. The cause, llama.cpp #29680, is
+fixed by #30492, commit `cf9a9957d` of 2026-11-15, which v1.1.0 and later hold. On 2026-12-20,
+through llama-swap v284, the 27B on the native v1.2.0 kept the connection of each of ten streamed
+responses open for the 5 s it advertises, and on the `b11541` image closed it at once each time
+(#29680's own check, on the model's port; roadmap `basalt-adoption`). 600 streamed requests
+through the gateway, without the setting, failed on neither: the window lasts about a millisecond,
+too short for a probe to show, so the server's close decides. A native build that is not a
+release, such as one from a commit, keeps the setting, its fix unknown.
 
 ## 7. Settings Not to Miss
 

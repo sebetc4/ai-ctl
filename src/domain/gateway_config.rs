@@ -17,9 +17,10 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use super::build::BuildId;
 use super::inventory::{BackendKind, Capabilities, FlagValue, Flags, Inventory, Modality, Model};
 use super::memory::FIRST_VICTIM;
-use super::recipe::{PYTHON, PYTHON_ISOLATION};
+use super::recipe::{LLAMA_CPP, PYTHON, PYTHON_ISOLATION};
 use super::text::{is_control_or_separator, joined};
 
 /// The macro llama-swap replaces with the port it assigns to a model.
@@ -89,22 +90,38 @@ fn key_macro() -> String {
     format!("${{env.{API_KEY_VARIABLE}}}")
 }
 
-/// Why llama-server entries open a new connection for every request,
+/// Why a llama-server entry opens a new connection for every request,
 /// written beside the setting. llama-server advertises keep-alive on a
 /// streamed response, then closes the connection; llama-swap reuses it for
-/// the next request, which fails. Drop the setting once the builds in use
-/// include a fix for llama.cpp #29680.
+/// the next request, which fails.
 const KEEP_ALIVE_REASON: &[&str] = &[
     "llama-server advertises keep-alive on a streamed response, then closes the",
     "connection: a request sent right after reuses it and fails with 502",
-    "\"proxy error: EOF\" (llama-swap #1205). Needed until llama.cpp fixes #29680.",
+    "\"proxy error: EOF\" (llama-swap #1205), until llama.cpp v1.1.0 (#29680).",
 ];
+
+/// llama.cpp's first release that keeps the connection of a streamed
+/// response open as it advertises: #29680, fixed by #30492.
+const KEEPS_ALIVE_FROM: [u64; 3] = [1, 1, 0];
+
+/// Whether llama-swap must open a new connection for each request to a
+/// llama-server run from `runtime`: all but a native build of a release
+/// that holds the fix, the official images included.
+fn opens_one_connection_per_request(runtime: &Runtime) -> bool {
+    match runtime {
+        Runtime::Native { build, .. } => LLAMA_CPP
+            .tags
+            .release(build.as_str())
+            .is_none_or(|release| release[..] < KEEPS_ALIVE_FROM[..]),
+        Runtime::Image(_) => true,
+    }
+}
 
 /// Where a backend's program comes from on this machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Runtime {
-    /// The binary of an installed native build.
-    Native(PathBuf),
+    /// The binary of an installed native build, and that build.
+    Native { binary: PathBuf, build: BuildId },
     /// A container image whose entrypoint is the backend's server, run with
     /// podman.
     Image(String),
@@ -348,7 +365,7 @@ fn entry(
     let in_a_container = matches!(runtime, Runtime::Image(_));
     let guard = guard(inventory, model, text, server_files.guard, in_a_container);
     let (mut lines, cmd_stop) = match runtime {
-        Runtime::Native(binary) => (vec![vec![text.path(binary)]], None),
+        Runtime::Native { binary, .. } => (vec![vec![text.path(binary)]], None),
         Runtime::Image(image) => {
             let name = format!("{CONTAINER_PREFIX}{}", model.id);
             let lines = container(inventory.models_dir(), image, &name, text);
@@ -370,7 +387,8 @@ fn entry(
             _ => HEALTH,
         },
         ttl: model.ttl,
-        disable_keep_alives: kind == BackendKind::LlamaServer,
+        disable_keep_alives: kind == BackendKind::LlamaServer
+            && opens_one_connection_per_request(runtime),
         // sd-server and Basalt read the gateway's key from its file, the
         // others from their environment.
         env: match kind {
@@ -963,10 +981,20 @@ mod tests {
         BTreeMap::from([
             (
                 "llama-native".into(),
-                Runtime::Native("/data/builds/llama.cpp/b11538/llama-server".into()),
+                native_build("/data/builds/llama.cpp/b11538/llama-server"),
             ),
             ("llama-cuda13".into(), Runtime::Image(CUDA13.into())),
         ])
+    }
+
+    /// The runtime of the native build that `binary`'s path names, as
+    /// `<builds>/<project>/<build>/<binary>`.
+    fn native_build(binary: &str) -> Runtime {
+        let build = binary.split('/').rev().nth(1).unwrap();
+        Runtime::Native {
+            binary: binary.into(),
+            build: BuildId::parse(build).unwrap(),
+        }
     }
 
     /// The inventory of [`parts`], its model running in the CUDA 13 image.
@@ -1063,6 +1091,27 @@ mod tests {
         assert_eq!(entry.ttl, Some(1800));
         assert!(entry.disable_keep_alives);
         assert_eq!(entry.env, ["LLAMA_API_KEY=${env.AI_CTL_API_KEY}"]);
+    }
+
+    #[test]
+    fn llama_server_keeps_the_connections_it_advertises_from_llama_cpp_v1_1_0() {
+        let opens_one_per_request = |runtime: Runtime| {
+            let mut runtimes = runtimes();
+            runtimes.insert("llama-native".into(), runtime);
+            let inventory = Inventory::new(parts()).unwrap();
+            let config = generate(&inventory, &runtimes, GPU_MIB, server_files()).unwrap();
+            config.models[0].disable_keep_alives
+        };
+        let build = |id: &str| native_build(&format!("/data/builds/llama.cpp/{id}/llama-server"));
+        for release in ["v1.1.0", "v1.2.0", "v2.0.0"] {
+            assert!(!opens_one_per_request(build(release)), "{release}");
+        }
+        // An earlier release, a nightly tag, a candidate and a commit: none
+        // is known to hold the fix.
+        for other in ["v1.0.0", "b12404", "v1.1.0-rc1", "d628a98f09"] {
+            assert!(opens_one_per_request(build(other)), "{other}");
+        }
+        assert!(opens_one_per_request(Runtime::Image(CUDA13.into())));
     }
 
     #[test]
@@ -1359,17 +1408,15 @@ mod tests {
         runtimes.extend([
             (
                 "whisper-native".into(),
-                Runtime::Native("/data/builds/whisper.cpp/v1.9.5/whisper-server".into()),
+                native_build("/data/builds/whisper.cpp/v1.9.5/whisper-server"),
             ),
             (
                 "sd-native".into(),
-                Runtime::Native(
-                    "/data/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server".into(),
-                ),
+                native_build("/data/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server"),
             ),
             (
                 "audio-native".into(),
-                Runtime::Native("/data/builds/audio.cpp/v0.9.3/audiocpp_server".into()),
+                native_build("/data/builds/audio.cpp/v0.9.3/audiocpp_server"),
             ),
         ]);
         (parts, runtimes)
@@ -1508,7 +1555,10 @@ mod tests {
         let mut runtimes = runtimes();
         runtimes.insert(
             "basalt-native".into(),
-            Runtime::Native("/data/builds/basalt/v0.8.0/bin/basalt".into()),
+            Runtime::Native {
+                binary: "/data/builds/basalt/v0.8.0/bin/basalt".into(),
+                build: BuildId::parse("v0.8.0").unwrap(),
+            },
         );
         (parts, runtimes)
     }
@@ -1944,7 +1994,7 @@ models:
     ttl: 1800
     # llama-server advertises keep-alive on a streamed response, then closes the
     # connection: a request sent right after reuses it and fails with 502
-    # "proxy error: EOF" (llama-swap #1205). Needed until llama.cpp fixes #29680.
+    # "proxy error: EOF" (llama-swap #1205), until llama.cpp v1.1.0 (#29680).
     disableKeepAlives: true
     capabilities:
       in: ["text", "image"]
@@ -1970,7 +2020,7 @@ models:
       - "LLAMA_API_KEY=${env.AI_CTL_API_KEY}"
     # llama-server advertises keep-alive on a streamed response, then closes the
     # connection: a request sent right after reuses it and fails with 502
-    # "proxy error: EOF" (llama-swap #1205). Needed until llama.cpp fixes #29680.
+    # "proxy error: EOF" (llama-swap #1205), until llama.cpp v1.1.0 (#29680).
     disableKeepAlives: true
     capabilities:
       in: ["text"]
@@ -2179,7 +2229,7 @@ routing:
 
         let spaced = "/home/me/AI data/builds/llama.cpp/b11538/llama-server";
         let mut runtimes = runtimes();
-        runtimes.insert("llama-native".into(), Runtime::Native(spaced.into()));
+        runtimes.insert("llama-native".into(), native_build(spaced));
         let config = generate(
             &Inventory::new(parts()).unwrap(),
             &runtimes,
@@ -2230,7 +2280,12 @@ routing:
             b"/home/s\xe9b/.local/share/ai-ctl/builds/llama.cpp/b11538/llama-server",
         ));
         let mut runtimes = runtimes();
-        runtimes.insert("llama-native".into(), Runtime::Native(odd.clone()));
+        let build = BuildId::parse("b11538").unwrap();
+        let runtime = Runtime::Native {
+            binary: odd.clone(),
+            build,
+        };
+        runtimes.insert("llama-native".into(), runtime);
         assert_eq!(
             generate(
                 &Inventory::new(parts()).unwrap(),

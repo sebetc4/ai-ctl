@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use ai_ctl::domain::build::BuildId;
 use ai_ctl::domain::gateway_config::{self, Runtime, ServerFiles};
 use ai_ctl::domain::inventory::{BackendSource, Inventory};
 use ai_ctl::domain::recipe::recipe;
@@ -39,7 +40,7 @@ fn runtimes(inventory: &Inventory) -> BTreeMap<String, Runtime> {
             let runtime = match &backend.source {
                 BackendSource::Build(project) => {
                     let tag = match project.as_str() {
-                        "llama.cpp" => "b11538",
+                        "llama.cpp" => "v1.2.0",
                         "whisper.cpp" => "v1.9.5",
                         "stable-diffusion.cpp" => "master-1024-77b72a2",
                         "audio.cpp" => "v0.9.3",
@@ -47,12 +48,13 @@ fn runtimes(inventory: &Inventory) -> BTreeMap<String, Runtime> {
                         other => panic!("no build of {other}"),
                     };
                     let recipe = recipe(project).expect("a shipped project");
-                    Runtime::Native(
-                        PathBuf::from(BUILDS)
+                    Runtime::Native {
+                        binary: PathBuf::from(BUILDS)
                             .join(project)
                             .join(tag)
                             .join(recipe.installed_path()),
-                    )
+                        build: BuildId::parse(tag).unwrap(),
+                    }
                 }
                 BackendSource::Image(image) => Runtime::Image(image.clone()),
             };

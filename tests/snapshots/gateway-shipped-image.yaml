@@ -131,7 +131,7 @@ models:
     ttl: 1800
     # llama-server advertises keep-alive on a streamed response, then closes the
     # connection: a request sent right after reuses it and fails with 502
-    # "proxy error: EOF" (llama-swap #1205). Needed until llama.cpp fixes #29680.
+    # "proxy error: EOF" (llama-swap #1205), until llama.cpp v1.1.0 (#29680).
     disableKeepAlives: true
     capabilities:
       in: ["text", "image"]
