@@ -152,6 +152,7 @@ pub fn parse(text: &str) -> Result<Inventory> {
         },
         vram_margin_mib: gateway.vram_margin_mib.unwrap_or(default.vram_margin_mib),
         expose: gateway.expose.unwrap_or(default.expose),
+        ram_reserve_mib: gateway.ram_reserve_mib,
     };
 
     let mut defaults = BTreeMap::new();
@@ -193,6 +194,7 @@ pub fn parse(text: &str) -> Result<Inventory> {
                 flags,
                 ctx_size: model.ctx_size,
                 vram_mib: model.vram_mib,
+                ram_mib: model.ram_mib,
                 ttl: model.ttl,
                 preload: model.preload,
                 audiocpp: AudiocppFields {
@@ -275,6 +277,7 @@ struct GatewayDto {
     listen: Option<String>,
     vram_margin_mib: Option<u32>,
     expose: Option<bool>,
+    ram_reserve_mib: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -305,6 +308,7 @@ struct ModelDto {
     flags: BTreeMap<String, toml::Value>,
     ctx_size: Option<u32>,
     vram_mib: u32,
+    ram_mib: Option<u32>,
     ttl: Option<u32>,
     #[serde(default)]
     preload: bool,
@@ -698,6 +702,19 @@ mod tests {
         let gateway = parse(&text).unwrap().gateway();
         assert_eq!(gateway.vram_margin_mib, 2048);
         assert_eq!(gateway.listen, Gateway::default().listen);
+    }
+
+    #[test]
+    fn a_model_declares_its_ram_and_the_gateway_its_reserve() {
+        let declared =
+            MINIMAL.replace("vram_mib = 2048", "vram_mib = 2048\n        ram_mib = 4608");
+        let inventory = parse(&format!("{declared}\n[gateway]\nram_reserve_mib = 8192\n")).unwrap();
+        assert_eq!(inventory.gateway().ram_reserve_mib, Some(8192));
+        assert_eq!(inventory.models()[0].ram_mib, Some(4608));
+
+        let undeclared = parse(MINIMAL).unwrap();
+        assert_eq!(undeclared.gateway().ram_reserve_mib, None);
+        assert_eq!(undeclared.models()[0].ram_mib, None);
     }
 
     #[test]

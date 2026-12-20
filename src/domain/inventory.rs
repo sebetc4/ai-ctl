@@ -232,6 +232,10 @@ pub struct Model {
     pub ctx_size: Option<u32>,
     /// VRAM the model needs once loaded, in MiB.
     pub vram_mib: u32,
+    /// RAM the model holds at its peak, in MiB: the anonymous and shared
+    /// memory of its group, the page cache left out. Its start is checked
+    /// against the RAM available only when it is declared.
+    pub ram_mib: Option<u32>,
     /// Seconds of inactivity before the gateway stops it; never when absent.
     pub ttl: Option<u32>,
     /// Loaded when the gateway starts.
@@ -321,6 +325,10 @@ pub struct Gateway {
     pub vram_margin_mib: u32,
     /// Whether `listen` may be an address other machines reach.
     pub expose: bool,
+    /// RAM, in MiB, kept for everything that is not a model: a model starts
+    /// only when the RAM available beyond it holds the model's `ram_mib`.
+    /// Without it, no start is checked and no backend's RAM is limited.
+    pub ram_reserve_mib: Option<u32>,
 }
 
 impl Gateway {
@@ -336,6 +344,7 @@ impl Default for Gateway {
             listen: SocketAddr::from(([127, 0, 0, 1], 8080)),
             vram_margin_mib: Self::DEFAULT_VRAM_MARGIN_MIB,
             expose: false,
+            ram_reserve_mib: None,
         }
     }
 }
@@ -375,6 +384,8 @@ pub enum InventoryError {
     UnknownBackend { model: String, backend: String },
     #[error("model `{0}` needs a VRAM budget above zero (vram_mib)")]
     ZeroVram(String),
+    #[error("model `{0}` needs a RAM figure above zero (ram_mib), or none to start unchecked")]
+    ZeroRam(String),
     #[error("model `{0}` needs a context size above zero (ctx_size)")]
     MissingContextSize(String),
     #[error("model `{0}`: a ttl of zero is not allowed; leave ttl out to keep the model loaded")]
@@ -742,6 +753,9 @@ fn check_model(parts: &InventoryParts, model: &Model, errors: &mut Vec<Inventory
     if model.vram_mib == 0 {
         errors.push(InventoryError::ZeroVram(id.clone()));
     }
+    if model.ram_mib == Some(0) {
+        errors.push(InventoryError::ZeroRam(id.clone()));
+    }
     if model.ttl == Some(0) {
         errors.push(InventoryError::ZeroTtl(id.clone()));
     }
@@ -1032,6 +1046,7 @@ mod tests {
             flags: Flags::from([("cache-type-k".into(), FlagValue::Text("q8_0".into()))]),
             ctx_size: Some(98304),
             vram_mib: 22733,
+            ram_mib: None,
             ttl: Some(1800),
             preload: true,
             audiocpp: Default::default(),
@@ -1184,6 +1199,20 @@ mod tests {
     }
 
     #[test]
+    fn a_declared_ram_must_be_positive() {
+        let mut zero = parts();
+        zero.models[0].ram_mib = Some(0);
+        assert_eq!(
+            errors(zero),
+            [InventoryError::ZeroRam("qwen3.8-27b".into())]
+        );
+
+        let mut one = parts();
+        one.models[0].ram_mib = Some(1);
+        assert!(Inventory::new(one).is_ok());
+    }
+
+    #[test]
     fn budgets_and_context_sizes_must_be_positive() {
         let mut parts = parts();
         parts.models[0].vram_mib = 0;
@@ -1258,6 +1287,7 @@ mod tests {
             flags: Flags::new(),
             ctx_size: None,
             vram_mib,
+            ram_mib: None,
             ttl: None,
             preload: false,
             audiocpp: Default::default(),

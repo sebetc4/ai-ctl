@@ -512,6 +512,9 @@ fn setup(json: SetupJson) -> Result<Setup> {
             files: model.files,
             ctx_size: model.ctx_size,
             vram_mib: model.vram_mib,
+            // The guard's figure, which no run sets: a run records what it
+            // ran with, and measures its own RAM.
+            ram_mib: None,
             ttl: model.ttl,
             preload: model.preload,
             // The bench runs llama-server models, which have none.

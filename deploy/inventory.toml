@@ -32,6 +32,10 @@ listen = "127.0.0.1:8080"
 # the GPU's usable memory. Keep it at least fit-target below; raise it if
 # the display runs on the NVIDIA GPU.
 vram_margin_mib = 1024
+# RAM in MiB kept for everything that is not a model: the desktop, the
+# editor, the virtual machines. A model's own RAM is its ram_mib, the
+# anonymous and shared memory it holds at its peak, page cache left out.
+ram_reserve_mib = 8192
 
 
 # ---------------------------------------------------------------------

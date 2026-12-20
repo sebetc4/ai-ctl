@@ -1194,6 +1194,7 @@ mod tests {
             flags: BTreeMap::new(),
             ctx_size: None,
             vram_mib: 6200,
+            ram_mib: None,
             ttl: None,
             preload: false,
             sd: Default::default(),

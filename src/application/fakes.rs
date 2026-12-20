@@ -548,6 +548,7 @@ pub fn model() -> Model {
         flags: BTreeMap::new(),
         ctx_size: Some(98304),
         vram_mib: 22733,
+        ram_mib: None,
         ttl: Some(1800),
         preload: true,
         audiocpp: Default::default(),

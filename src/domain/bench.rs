@@ -900,6 +900,7 @@ pub mod testing {
                 flags: BTreeMap::new(),
                 ctx_size: Some(98_304),
                 vram_mib: 22_733,
+                ram_mib: None,
                 ttl: Some(1800),
                 preload: true,
                 audiocpp: Default::default(),
