@@ -112,12 +112,12 @@ The architectures and the packs' contents are Basalt's guides of the two models 
 **Vision.** On Basalt the tower reads an image on the GPU in VRAM it borrows for it ([llm/basalt.md](llm/basalt.md#1-the-engine)): on
 2026-12-19, through the gateway, the 27B read a picture in 1.2 s on Basalt and in 23.2 s on
 llama.cpp, Qwen4-35B-A3B in 0.6 s. On llama.cpp the projector stays on the CPU
-(`no-mmproj-offload`), which saves its 0.9 GB of VRAM but makes an image slow to read. llama-server caps a Qwen-VL image at 4096 tokens
-by default (`tools/mtmd/clip.cpp:1756` at `b11700`), a 2048×2048 image or a phone's photo; the
-27B read one in 231 s, and a 1024×1024 image, 1024 tokens, in 24 to 30 s (2026-10-30, through
+(`no-mmproj-offload`), which saves its 0.9 GB of VRAM but makes an image slow to read. llama-server v1.2.0 caps a Qwen-VL image at
+2116 tokens by default, the model taking up to 4096, as its log says at each load; the 27B read a 2048×2048 image in
+69 s at the end of a conversation of 91K tokens (2026-12-20), and a 1024×1024 image, 1024 tokens, in 24 to 30 s (2026-10-30, through
 OpenWebUI). OpenWebUI compresses the images it sends to 1024 a side
 ([openwebui.md §7](openwebui.md#7-images)). On the GPU, the 27B's projector would add its 0.9 GB
-and its working set to a budget of 21422 MiB.
+and its working set to a budget of 20876 MiB.
 
 Every GGUF file name above exists in the Unsloth repositories (checked 2026-10-08). Unsloth
 re-uploaded the Qwen3.8-27B GGUFs on 2026-08-19/20 with its Dynamic V3.0 quantization (about 10 %
@@ -287,12 +287,15 @@ gateway shares, 23019 MiB here (§6.4):
 
 | Model | Context | `vram_mib` | Measured |
 |---|---|---|---|
-| `qwen3.8-27b-basalt` | 147,456 | 22539 | On 2026-12-17, Basalt v0.8.0, at a context of 163,840 and a prompt of 154K: 480 MiB left, too few for any other model; 22,323 MiB at 147,456, an image read at its end, on 2026-12-20 |
-| `qwen4-35b-a3b-basalt` | 524,288 | 23427 | On 2026-12-17, Basalt v0.8.0, a prompt of 358K: past the pool, which it takes whole |
-| `qwen3.8-27b-llama` | 98,304 | 21422 | On 2026-11-14, llama.cpp v1.0.0 ([llm/llama-cpp.md §5](llm/llama-cpp.md#5-the-27bs-vram-budget)): 1597 MiB left, too few for any other model |
+| `qwen3.8-27b-basalt` | 147,456 | 23889 | On 2026-12-20, Basalt v0.8.0, while it read a 2048×2048 image at the end of a conversation of 140K tokens, 1,507 MiB above its peak at the context's limit without one: past the pool, which it takes whole, 154 MiB left of the GPU's 24043 |
+| `qwen4-35b-a3b-basalt` | 524,288 | 23420 | On 2026-12-20, Basalt v0.8.0, the context filled to its limit; an image read at the end of a conversation of 517K tokens raised nothing: past the pool, which it takes whole |
+| `qwen3.8-27b-llama` | 98,304 | 20876 | On 2026-12-20, llama.cpp v1.2.0 ([llm/llama-cpp.md §5](llm/llama-cpp.md#5-the-27bs-vram-budget)), an image read on the CPU raising nothing: 2143 MiB left, too few for any other model |
 
-Both Basalt models were read with their KV in `nvfp4` and their vision on, one request at a time,
-the desktop on the other GPU (probes of 2026-12-17, roadmap `basalt-adoption`). Basalt sizes its
+Each was read by `ai-ctl bench run` and by a 2048×2048 image asked at the end of a conversation that
+fills its context, after a reboot on mains power, nothing but the desktop's few MiB beside on the GPU
+(2026-12-20, roadmap `basalt-adoption`); the Basalt models with their KV in `nvfp4` and their vision
+on, one request at a time. The 27B's tower takes its encoder's 1,651 MiB beside the conversation
+([llm/basalt.md](llm/basalt.md#1-the-engine)), so its image sets its budget. Basalt sizes its
 pool of KV pages at its start from the VRAM free, and refuses the load when that pool cannot hold
 one conversation of the whole context ([llm/basalt.md](llm/basalt.md#1-the-engine)).
 
@@ -348,7 +351,7 @@ keeps free, and moves no layer to the CPU. Each model takes its `vram_mib` from 
 budget exceeds the pool takes all of it, and runs alone. Evicting a model costs its `vram_mib`
 (`evict_cost`): llama-swap makes room by evicting, among the idle models when they free enough
 and among all the running ones otherwise, those whose budgets add up to the least, which are the
-quickest to load again. The 27B on llama.cpp and whisper large-v3-turbo need 23635 MiB, past the
+quickest to load again. The 27B on llama.cpp and whisper large-v3-turbo need 23089 MiB, past the
 pool's 23019, so they never run together; each chat model runs alone (§6.2). A model with no `capacities` would take nothing and start beside any
 other, so ai-ctl writes one for every model; a margin that leaves the pool nothing is refused by
 `doctor`'s configuration check, `gateway config` and `up`.

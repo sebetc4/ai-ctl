@@ -73,8 +73,8 @@ cache-ram = 16384
 
 # --- Vision ---
 # The image projector stays on the CPU: about 1 GB of VRAM saved, for a slow
-# image reading: 24 to 30 s for a 1024x1024 image, 231 s for 2048x2048 or a
-# phone's photo, llama-server's default cap of 4096 tokens (27B, 2026-10-30).
+# image reading: 24 to 30 s for a 1024x1024 image (27B, 2026-10-30), 69 s for
+# 2048x2048 at llama-server v1.2.0's default cap of 2116 tokens (2026-12-20).
 # OpenWebUI compresses the images it sends to 1024 a side (docs/openwebui.md).
 no-mmproj-offload = true
 
@@ -165,9 +165,9 @@ source = { build = "basalt" }
 
 # The 27B on Basalt: its QUASAR NVFP4 pack with its DFlash 2 drafter,
 # whole on the card. 154 tok/s at 8K where llama.cpp gives 79
-# (docs/bench-results.md). vram_mib read on 2026-12-17 at 163,840 tokens,
-# Basalt v0.8.0; this context peaked below it, 22,323 MiB with an image
-# read at its end (2026-12-20).
+# (docs/bench-results.md). vram_mib its peak while it reads a 2048x2048
+# image at the end of a conversation of 140K tokens, Basalt v0.8.0
+# (2026-12-20): above the pool, it runs alone.
 [[models]]
 id = "qwen3.8-27b-basalt"
 backend = "basalt-native"
@@ -176,7 +176,7 @@ dir = "llm/qwen3.8-27b/basalt"
 # 144K tokens, so that an image finds its encoder's 1,651 MiB beside a
 # whole conversation: at 160K it was refused past about 148K (2026-12-20).
 ctx_size = 147456
-vram_mib = 22539
+vram_mib = 23889
 ram_mib = 8805
 # The gateway stops it after 30 minutes idle; the next request restarts it.
 ttl = 1800
@@ -193,8 +193,8 @@ reasoning-effort = "medium"
 
 # Qwen4-35B-A3B on Basalt: its NVFP4 pack, the experts read from the file
 # rather than copied into RAM, 320 tok/s at 8K. It has no fallback (the
-# user's decision, 2026-12-17). vram_mib read on 2026-12-17 at this context,
-# Basalt v0.8.0, above the pool: it runs alone. Its effort levels are
+# user's decision, 2026-12-17). vram_mib read on 2026-12-20 at this context
+# filled, Basalt v0.8.0, above the pool: it runs alone. Its effort levels are
 # xhigh, high, low and off, "high" by default.
 [[models]]
 id = "qwen4-35b-a3b-basalt"
@@ -202,7 +202,7 @@ backend = "basalt-native"
 repo = "jesdga/Qwen4-35B-A3B-Basalt"
 dir = "llm/qwen4-35b-a3b/basalt"
 ctx_size = 524288
-vram_mib = 23427
+vram_mib = 23420
 ram_mib = 14035
 ttl = 1800
 
@@ -218,8 +218,8 @@ mmap-experts = true
 #  Dense 27B, hybrid attention (only 16 of 64 layers keep a KV cache)
 #  Estimated VRAM: weights 15.4 GiB + MTP ~2 GiB + KV q8_0 96K 3.2 GiB
 #                  + DeltaNet state ~0.15 GiB + buffers ~1.5 GiB = ~22.2 GiB
-#  Measured: 21422 MiB at its peak, the context full (`ai-ctl bench run`,
-#  llama.cpp v1.0.0, CUDA 13.5, 2026-11-14), on the earlier upload.
+#  Measured: 20876 MiB at its peak, the context full (`ai-ctl bench run`,
+#  llama.cpp v1.2.0, 2026-12-20); an image, read on the CPU, adds none.
 [[models]]
 id = "qwen3.8-27b-llama"
 backend = "llama-native"
@@ -227,7 +227,7 @@ repo = "unsloth/Qwen3.8-27B-GGUF"
 dir = "llm/qwen3.8-27b"
 # 96K tokens for the active request
 ctx_size = 98304
-vram_mib = 21422
+vram_mib = 20876
 ram_mib = 18784
 ttl = 1800
 

@@ -121,10 +121,11 @@ Estimated from its parts:
 | Compute buffers (ubatch 1024) | ~1.5 |
 | **Total** | **~22.2** |
 
-Measured on 2026-11-14 by `ai-ctl bench run`, llama.cpp v1.0.0 built with CUDA 13.5, on the upload
-of 2026-08-19, the context filled to its limit: 21422 MiB at its peak, 1.3 GiB under the estimate,
-and the inventory's `vram_mib` since. It leaves 2.6 GiB of the GPU's 24043 usable MiB, provided the
-display runs on the iGPU.
+Measured on 2026-12-20 by `ai-ctl bench run`, llama.cpp v1.2.0's native build, on the upload of
+2026-11-11, the context filled to its limit: 20876 MiB at its peak, 1.8 GiB under the estimate,
+and the inventory's `vram_mib` since; a 2048×2048 image read at the end of a conversation of 91K
+tokens raised nothing, the projector being on the CPU. It leaves 3.1 GiB of the GPU's 24043 usable
+MiB, provided the display runs on the iGPU.
 
 ## 6. Arguments Behind the Gateway
 

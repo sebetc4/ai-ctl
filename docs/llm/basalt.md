@@ -41,7 +41,8 @@ the GPU's sharing in [gpu/llama-swap.md](../gpu/llama-swap.md).
   into RAM; the first image since the engine started, or one within the conversation itself, finds
   no room past about 148K tokens of the 27B and gets a 400,
   `no device memory for the image encoder (1651 MiB)`. At its 147,456 tokens the 27B read it at the
-  context's end, by some 50 MiB, nothing else on the GPU (probes of 2026-12-20, roadmap
+  context's end, by some 50 MiB, nothing else on the GPU; after 140K tokens the GPU peaked at
+  23,889 MiB while it read, its `vram_mib` (probes of 2026-12-20, roadmap
   `basalt-adoption`; [stack.md](../stack.md#decisions)). Qwen4-35B-A3B read it after 521K.
 - **While it loads and when it fails.** `/health` answers 503 until the model is loaded, then 200
   with `"loaded": true`. A load Basalt refuses, such as a context whose KV the free VRAM cannot
