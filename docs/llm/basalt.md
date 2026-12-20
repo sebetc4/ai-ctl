@@ -44,9 +44,14 @@ the GPU's sharing in [gpu/llama-swap.md](../gpu/llama-swap.md).
   hold, has `/health` answer 200 with `"loaded": false` and each request 503 with the reason. A
   refused first load then ends the server 2 to 3 s later; a load refused after the start, such as the
   engine's restart after it stopped, leaves it up, which `ai-ctl status` reports
-  ([commands.md](../commands.md#status)). Its engine killed during a request: a 503 that says so, the
-  VRAM given back, and the next request starts it again in 3.8 s, the Python server having lived
-  on (probes of 2026-12-17 and 2026-12-19, roadmap `basalt-adoption`).
+  ([commands.md](../commands.md#status)). Its engine killed during a request, as `earlyoom` does: a
+  request before its first token gets a 503 that says so, a streamed one under way gets an `error`
+  event naming the kill, then `[DONE]`; the VRAM is given back, llama-swap keeps the model ready, its
+  Python server living on, and the next request starts the engine again in 3.8 s. Its scope killed
+  whole, as an OOM kill of its group: the stream stops, without an error or `[DONE]`, and llama-swap
+  sees the exit. Either way a client that then names `qwen3.8-27b-llama` had its first token 5.7 s
+  and 3.5 s later, llama-swap stopping Basalt's server first in the former (probes of 2026-12-17,
+  2026-12-19 and 2026-12-20, roadmap `basalt-adoption`).
 - **Its connections.** Its server answers in HTTP/1.0 and closes each connection after its answer,
   so llama-swap never writes to a connection the server closed, and its entry needs no
   `disableKeepAlives` ([llama-cpp.md §6](llama-cpp.md#6-arguments-behind-the-gateway)).
