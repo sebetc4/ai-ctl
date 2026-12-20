@@ -68,6 +68,7 @@ fn services() -> Result<Services> {
             std::env::current_exe().context("cannot tell where ai-ctl's program is")?,
         )),
         memory: Box::new(SystemMemory::new()),
+        protection: Box::new(SystemHost::new()),
         starts: Box::new(StartsFile::new(paths.gateway_state_dir())),
         launcher: Box::new(SystemdScope),
         processes: Box::new(Procfs),

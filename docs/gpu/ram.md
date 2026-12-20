@@ -66,12 +66,54 @@ available then, its process having ended.
 
 ---
 
+## When Another Program Fills the RAM
+
+Nothing in a model's scope shows it, and the kernel stops a program only once the machine has stalled.
+`earlyoom`, Fedora's package, watches the RAM available and stops the program with the highest
+`oom_score` before that: a model's server first, by its mark. ai-ctl installs nothing; `doctor` gives
+the commands, and warns when it is missing, stopped or waits for the swap:
+
+```bash
+sudo dnf install earlyoom
+sudo sed -i "s/-m 4 -M 409600/-M 6553600,4194304 -s 100,100 --ignore '^(qemu-.*|code.*)\\$'/" /etc/default/earlyoom
+sudo systemctl enable --now earlyoom
+```
+
+| Option | Why |
+|---|---|
+| `-M 6553600,4194304` | Asks a program to stop under 6400 MiB available, 90 % of the 64 GB used, and kills it under 4096. The reserve, 8192 MiB, is above it, so that a start is refused before a running model is in danger |
+| `-s 100,100` | Ignores the swap. Fedora's options act only once its free part is under 10 % too, which is the stall itself |
+| `--ignore '^(qemu-.*\|code.*)$'` | Never chooses a virtual machine nor VS Code |
+| `--prefer`, `--avoid`, `-r 0` | Fedora's own, kept |
+
+Fedora's `-m 4` goes with its `-M`: given both, `earlyoom` acts on the lower (earlyoom(1), 1.9.0).
+
+With no model running, it stops another program at the same threshold, a browser's tab for one. When it
+stops Basalt's engine alone, the request gets a 503 that says so, and the next one starts the engine again
+in the same scope, under the same limit.
+
+---
+
+## Measuring a Model's RAM
+
+A model declares its peak, read in its own scope while it serves the largest request it is meant for, its
+context filled or its largest image made. It is the highest sum of `anon` and `shmem` in:
+
+```text
+/sys/fs/cgroup/user.slice/user-<uid>.slice/user@<uid>.service/app.slice/ai-ctl-<model>-<pid>.scope/memory.stat
+```
+
+`memory.peak` beside it counts the page cache too, and reads higher. For a model that declares its
+`ram_mib` already, `ai-ctl status` shows what it holds.
+
+---
+
 ## Limits
 
 - **The limit is the machine's state at the start.** It does not rise when RAM frees later, until the
   model's next start.
-- **The guard acts at a start only.** Another program that fills the RAM once a model runs is not seen;
-  the mark decides what is stopped then.
+- **The guard acts at a start only.** What another program takes once a model runs is `earlyoom`'s part
+  ([above](#when-another-program-fills-the-ram)).
 - **The configuration names the ai-ctl that wrote it**, by its path. A model starts through the program
   found there: after ai-ctl is moved or removed, `ai-ctl down` then `ai-ctl up` writes the new path.
 - **The user's systemd must answer**: the scope is made through it, with no root and no unit file.
@@ -95,7 +137,16 @@ The user's, after the RAM filled on 2026-12-07 and 2026-12-09 under image models
 - **Set aside: a small server that would answer the reason** in a refused model's place: llama-swap would
   take the model for a running one.
 
-Facts behind it, probed with systemd 259 on 2026-12-17 and 2026-12-20: `systemd-run --user --scope`
+### 2026-12-17 — `earlyoom` for the whole system
+
+The user's, who installs it: it stops programs that are not ai-ctl's.
+
+- **Set aside: `systemd-oomd`**, which Fedora runs. Its pressure trigger would act in the editor's slice,
+  and its swap trigger passes over a group that holds under 5 % of the swap (oomd.conf(5)), as a model's
+  scope, which takes none. Aimed at a scope by `ManagedOOMMemoryPressure=kill`, it took 7 to 20 s of
+  pressure inside that scope.
+
+Facts behind both, probed with systemd 259 on 2026-12-17 and 2026-12-20: `systemd-run --user --scope`
 costs 13 ms and replaces itself with the command; a process past its scope's limit was killed in 1.3 s,
 the editor and the desktop untouched; and it replaces a `$NAME` in the command's arguments unless
 `--expand-environment=no` is given, which the guard does.
@@ -105,4 +156,5 @@ the editor and the desktop untouched; and it replaces a `$NAME` in the command's
 - [systemd-run(1)](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html)
 - [systemd.resource-control(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html),
   `MemoryMax=` and `MemorySwapMax=`
+- [earlyoom](https://github.com/rfjakob/earlyoom)
 - [The kernel's control groups](https://docs.kernel.org/admin-guide/cgroup-v2.html), `memory.stat`

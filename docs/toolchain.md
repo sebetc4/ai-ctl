@@ -224,6 +224,12 @@ order a fresh machine takes it.
    its log, and `ai-ctl down` stops it once the models' VRAM is free (see the README). Nothing runs
    outside `up` and `down`.
 
+### RAM Protection
+
+`earlyoom` stops a program before the machine runs out of RAM, a model's server first. `ai-ctl doctor`
+gives the commands that install it and set its options, and [gpu/ram.md](gpu/ram.md#when-another-program-fills-the-ram)
+says what each option does.
+
 ### Laptop Hygiene
 
 - On mains power, profile `performance`. Fedora 44 ships `tuned-ppd`, which serves the power

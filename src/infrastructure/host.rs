@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, ensure};
 
-use crate::application::ports::{CdiProbe, PowerProbe, ToolchainProbe};
+use crate::application::ports::{CdiProbe, PowerProbe, RamProtection, ToolchainProbe};
 use crate::domain::machine::{
     CdiSpec, CudaRepository, CudaToolkit, DRIVER_PACKAGES, HostCompiler, Probed, Tool, Version,
     toolkit_meta_packages,
@@ -44,6 +44,9 @@ const POWER_PROFILES: [&str; 3] = [
     "org.freedesktop.UPower.PowerProfiles",
 ];
 
+/// What [`unit`] reads of a unit.
+const UNIT_STATE: &str = "--property=LoadState,ActiveState,MainPID";
+
 /// Probes this machine.
 pub struct SystemHost {
     path: Option<OsString>,
@@ -51,6 +54,7 @@ pub struct SystemHost {
     os_release: PathBuf,
     cdi_dirs: Vec<PathBuf>,
     toolkits: PathBuf,
+    proc: PathBuf,
 }
 
 impl SystemHost {
@@ -61,6 +65,7 @@ impl SystemHost {
             os_release: PathBuf::from(OS_RELEASE),
             cdi_dirs: CDI_DIRS.iter().map(PathBuf::from).collect(),
             toolkits: PathBuf::from(TOOLKITS),
+            proc: PathBuf::from("/proc"),
         }
     }
 
@@ -349,6 +354,73 @@ impl PowerProbe for SystemHost {
             Err(err) => failed_run(err),
         }
     }
+}
+
+impl RamProtection for SystemHost {
+    fn user_systemd(&self) -> Probed<()> {
+        let Some(systemctl) = self.find("systemctl") else {
+            return Probed::Missing;
+        };
+        match command::run(&systemctl, &["--user", "show", "--property=SystemState"]) {
+            Ok(output) if output.success => Probed::Found(()),
+            Ok(output) => Probed::Failed(output.failure()),
+            Err(err) => failed_run(err),
+        }
+    }
+
+    fn earlyoom(&self) -> Probed<Option<Vec<String>>> {
+        let Some(systemctl) = self.find("systemctl") else {
+            return Probed::Failed("systemctl not found".to_owned());
+        };
+        let output = match command::run(&systemctl, &["show", UNIT_STATE, "earlyoom.service"]) {
+            Ok(output) if output.success => output,
+            Ok(output) => return Probed::Failed(output.failure()),
+            Err(err) => return Probed::Failed(describe(err)),
+        };
+        let pid = match unit(&output.stdout) {
+            Some(Unit::Absent) => return Probed::Missing,
+            Some(Unit::Stopped) => return Probed::Found(None),
+            Some(Unit::Active(pid)) => pid,
+            None => return Probed::Failed("unexpected systemctl output".to_owned()),
+        };
+        // What it runs with, where its configuration file may have changed
+        // since it started.
+        let path = self.proc.join(pid.to_string()).join("cmdline");
+        match fs::read(&path) {
+            Ok(bytes) => {
+                let text = String::from_utf8_lossy(&bytes);
+                let words = text.trim_end_matches('\0').split('\0');
+                Probed::Found(Some(words.skip(1).map(str::to_owned).collect()))
+            }
+            Err(err) => Probed::Failed(format!("cannot read {}: {err}", path.display())),
+        }
+    }
+}
+
+/// What `systemctl show` tells of a unit.
+#[derive(Debug, PartialEq, Eq)]
+enum Unit {
+    Absent,
+    Stopped,
+    /// Running, its main process' PID.
+    Active(u32),
+}
+
+/// The unit `systemctl show` describes by its `LoadState`, `ActiveState`
+/// and `MainPID`.
+fn unit(properties: &str) -> Option<Unit> {
+    let value = |name: &str| {
+        properties
+            .lines()
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+    };
+    if value("LoadState")? == "not-found" {
+        return Some(Unit::Absent);
+    }
+    if value("ActiveState")? != "active" {
+        return Some(Unit::Stopped);
+    }
+    value("MainPID")?.parse().ok().map(Unit::Active)
 }
 
 fn failed_run<T>(err: RunError) -> Probed<T> {
@@ -764,6 +836,7 @@ mod tests {
             os_release: root.path().join("os-release"),
             cdi_dirs: vec![run.clone()],
             toolkits: root.path().join("local"),
+            proc: root.path().join("proc"),
         };
         let Probed::Found(specs) = host.cdi_specs() else {
             panic!("one specification")
@@ -870,6 +943,7 @@ mod tests {
             os_release: root.path().join("os-release"),
             cdi_dirs: vec![etc.clone(), run.clone(), root.path().join("missing")],
             toolkits: root.path().join("local"),
+            proc: root.path().join("proc"),
         };
         // Which of their host paths are on disk depends on the machine.
         let Probed::Found(specs) = host.cdi_specs() else {
@@ -889,6 +963,7 @@ mod tests {
         let host = SystemHost {
             cdi_dirs: vec![root.path().join("missing")],
             toolkits: root.path().join("local"),
+            proc: root.path().join("proc"),
             ..host
         };
         assert_eq!(host.cdi_specs(), Probed::Missing);
@@ -923,6 +998,7 @@ mod tests {
             os_release: root.path().join("os-release"),
             cdi_dirs: Vec::new(),
             toolkits: root.path().join("local"),
+            proc: root.path().join("proc"),
         };
         let busctl = |answer: &str| {
             script(
@@ -947,6 +1023,102 @@ mod tests {
     }
 
     #[test]
+    fn a_unit_is_absent_stopped_or_active() {
+        let pid = fixture("systemctl-show-active.txt")
+            .lines()
+            .find_map(|line| line.strip_prefix("MainPID=")?.parse().ok())
+            .unwrap();
+        assert_eq!(
+            unit(&fixture("systemctl-show-absent.txt")),
+            Some(Unit::Absent)
+        );
+        assert_eq!(
+            unit(&fixture("systemctl-show-active.txt")),
+            Some(Unit::Active(pid))
+        );
+        let stopped = "MainPID=0\nLoadState=loaded\nActiveState=inactive\n";
+        assert_eq!(unit(stopped), Some(Unit::Stopped));
+        assert_eq!(unit("LoadState=loaded\nActiveState=active\n"), None);
+        assert_eq!(unit(""), None);
+    }
+
+    /// A host whose programs and `/proc` are under `root`.
+    fn scripted(root: &Path) -> SystemHost {
+        SystemHost {
+            path: Some(root.as_os_str().to_owned()),
+            power_supplies: root.join("power"),
+            os_release: root.join("os-release"),
+            cdi_dirs: Vec::new(),
+            toolkits: root.join("local"),
+            proc: root.join("proc"),
+        }
+    }
+
+    /// Writes a `systemctl` that answers `answer` to `asked` alone.
+    fn systemctl(root: &Path, asked: &str, answer: &str) {
+        script(
+            &root.join("systemctl"),
+            &format!(
+                "[ \"$*\" = '{asked}' ] || {{ echo \"unexpected: $*\" >&2; exit 2; }}\n{answer}"
+            ),
+        );
+    }
+
+    #[test]
+    fn the_users_systemd_answers_or_says_why_not() {
+        const ASKED: &str = "--user show --property=SystemState";
+        let root = tempfile::tempdir().unwrap();
+        let host = scripted(root.path());
+        assert_eq!(host.user_systemd(), Probed::Missing);
+        systemctl(root.path(), ASKED, "echo SystemState=degraded");
+        assert_eq!(host.user_systemd(), Probed::Found(()));
+        let error = fixture("systemctl-user-no-bus.txt");
+        systemctl(
+            root.path(),
+            ASKED,
+            &format!("cat <<'EOF' >&2\n{error}EOF\nexit 1"),
+        );
+        assert_eq!(host.user_systemd(), Probed::Failed(error.trim().into()));
+    }
+
+    #[test]
+    fn earlyoom_is_read_from_its_unit_and_its_process() {
+        const ASKED: &str = "show --property=LoadState,ActiveState,MainPID earlyoom.service";
+        let root = tempfile::tempdir().unwrap();
+        let host = scripted(root.path());
+        assert_eq!(
+            host.earlyoom(),
+            Probed::Failed("systemctl not found".into())
+        );
+        let show = |text: &str| {
+            systemctl(root.path(), ASKED, &format!("cat <<'EOF'\n{text}EOF"));
+        };
+        show(&fixture("systemctl-show-absent.txt"));
+        assert_eq!(host.earlyoom(), Probed::Missing);
+        show("LoadState=loaded\nActiveState=inactive\nMainPID=0\n");
+        assert_eq!(host.earlyoom(), Probed::Found(None));
+
+        show("LoadState=loaded\nActiveState=active\nMainPID=77\n");
+        assert!(matches!(host.earlyoom(), Probed::Failed(err) if err.contains("77/cmdline")));
+        fs::create_dir_all(root.path().join("proc/77")).unwrap();
+        fs::write(
+            root.path().join("proc/77/cmdline"),
+            "/usr/bin/earlyoom\x00-s\x00100\x00--ignore\x00^(a b)$\x00",
+        )
+        .unwrap();
+        let options = ["-s", "100", "--ignore", "^(a b)$"].map(str::to_owned);
+        assert_eq!(host.earlyoom(), Probed::Found(Some(options.to_vec())));
+
+        show("nonsense\n");
+        assert_eq!(
+            host.earlyoom(),
+            Probed::Failed("unexpected systemctl output".into())
+        );
+        systemctl(root.path(), ASKED, "echo 'Access denied' >&2; exit 1");
+        assert_eq!(host.earlyoom(), Probed::Failed("Access denied".into()));
+    }
+
+    #[test]
     fn the_toolkit_packages_are_queried_by_exact_names() {
         let root = tempfile::tempdir().unwrap();
         let host = SystemHost {
@@ -955,6 +1127,7 @@ mod tests {
             os_release: root.path().join("os-release"),
             cdi_dirs: Vec::new(),
             toolkits: root.path().join("local"),
+            proc: root.path().join("proc"),
         };
         assert_eq!(host.toolkit_packages(&[(13, 4)]), Probed::Missing);
         // A toolkit installed without its meta-package, as CUDA 13.2 is
@@ -1019,6 +1192,7 @@ mod tests {
             os_release: root.path().join("os-release"),
             cdi_dirs: Vec::new(),
             toolkits: root.path().join("local"),
+            proc: root.path().join("proc"),
         };
         let Probed::Found(compilers) = host.host_compilers() else {
             panic!("no compiler found");
@@ -1047,6 +1221,7 @@ mod tests {
             os_release: root.path().join("os-release"),
             cdi_dirs: Vec::new(),
             toolkits: root.path().join("local"),
+            proc: root.path().join("proc"),
         };
         assert_eq!(
             host.host_compilers(),
@@ -1077,6 +1252,7 @@ mod tests {
             os_release: root.path().join("os-release"),
             cdi_dirs: Vec::new(),
             toolkits: root.path().join("local"),
+            proc: root.path().join("proc"),
         };
         assert_eq!(
             host.cuda_toolkit(),
@@ -1106,6 +1282,7 @@ mod tests {
             os_release: root.path().join("os-release"),
             cdi_dirs: Vec::new(),
             toolkits: local,
+            proc: "/proc".into(),
         };
         let Probed::Found(found) = host.cuda_toolkit() else {
             panic!("no toolkit found");
@@ -1143,6 +1320,7 @@ mod tests {
             os_release: root.path().join("os-release"),
             cdi_dirs: Vec::new(),
             toolkits: root.path().join("local"),
+            proc: root.path().join("proc"),
         };
         assert_eq!(host.fedora_release(), Probed::Missing);
         fs::write(
@@ -1259,6 +1437,7 @@ mod tests {
             os_release: root.path().join("os-release"),
             cdi_dirs: Vec::new(),
             toolkits: root.path().join("local"),
+            proc: root.path().join("proc"),
         };
         assert_eq!(
             host.host_compilers(),

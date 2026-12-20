@@ -1,0 +1,156 @@
+//! earlyoom, the system's own tool that stops a program before the RAM runs
+//! out: when it acts, read from the options it runs with, as earlyoom(1)
+//! describes them at 1.9.0.
+
+/// When earlyoom asks a program to stop.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Trigger {
+    /// The RAM available under which it acts, for a message.
+    pub available: String,
+    /// Whether it waits for the swap to fill too: the machine stalls before
+    /// that, its RAM full.
+    pub waits_for_swap: bool,
+}
+
+/// What guards the machine when another program fills its RAM.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Earlyoom {
+    Missing,
+    /// Installed, and not running.
+    Stopped,
+    Running(Trigger),
+}
+
+impl Earlyoom {
+    /// Why the machine is not protected, after `earlyoom`; `None` when it is.
+    pub fn flaw(&self) -> Option<&'static str> {
+        match self {
+            Self::Missing => Some("is not installed"),
+            Self::Stopped => Some("does not run"),
+            Self::Running(trigger) if trigger.waits_for_swap => {
+                Some("waits for the swap to fill too, when the machine has stalled")
+            }
+            Self::Running(_) => None,
+        }
+    }
+}
+
+/// What earlyoom takes for a threshold it is not given, in percent.
+const DEFAULT_PERCENT: &str = "10";
+/// The options followed by a value, but the four thresholds'.
+const VALUED: &[&str] = &["-r", "-N", "-P", "--prefer", "--avoid", "--ignore"];
+
+/// When earlyoom acts, run with `args`. It stops a program once the RAM
+/// available and the free swap are both under their thresholds, each the
+/// lower of a percentage and a size when both are given.
+pub fn trigger(args: &[String]) -> Trigger {
+    let mut values: [Option<&str>; 4] = [None; 4];
+    let mut args = args.iter().map(String::as_str);
+    while let Some(arg) = args.next() {
+        let threshold = ["-m", "-M", "-s", "-S"]
+            .iter()
+            .position(|option| arg.starts_with(option));
+        match threshold {
+            Some(index) if arg.len() > 2 => values[index] = Some(&arg[2..]),
+            Some(index) => values[index] = args.next(),
+            None if VALUED.contains(&arg) => {
+                args.next();
+            }
+            None => {}
+        }
+    }
+    // The second number of a pair is SIGKILL's threshold.
+    let first = |value: &str| value.split(',').next().and_then(|n| n.parse::<u64>().ok());
+    let [memory_percent, memory_kib, swap_percent, swap_kib] = values;
+    let percent = |value: &str| format!("{} %", value.split(',').next().unwrap_or(value));
+    let mib = |value: &str| {
+        first(value).map_or_else(
+            || format!("{value} KiB"),
+            |kib| format!("{} MiB", kib >> 10),
+        )
+    };
+    let available = match (memory_percent, memory_kib) {
+        (Some(m), Some(size)) => format!("the lower of {} and {}", percent(m), mib(size)),
+        (Some(m), None) => percent(m),
+        (None, Some(size)) => mib(size),
+        (None, None) => percent(DEFAULT_PERCENT),
+    };
+    let ignores_swap = swap_kib.is_none()
+        && swap_percent
+            .and_then(first)
+            .is_some_and(|percent| percent >= 100);
+    Trigger {
+        available,
+        waits_for_swap: !ignores_swap,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(args: &str) -> Trigger {
+        let args: Vec<String> = args.split(' ').map(str::to_owned).collect();
+        trigger(&args)
+    }
+
+    fn expected(available: &str, waits_for_swap: bool) -> Trigger {
+        Trigger {
+            available: available.to_owned(),
+            waits_for_swap,
+        }
+    }
+
+    #[test]
+    fn the_options_ai_ctl_gives_act_on_the_ram_alone() {
+        assert_eq!(
+            read("-r 0 -M 6553600,4194304 -s 100,100 --ignore ^(qemu-.*|code.*)$"),
+            expected("6400 MiB", false)
+        );
+    }
+
+    #[test]
+    fn fedoras_options_wait_for_the_swap() {
+        // `/etc/default/earlyoom` of earlyoom-1.9.0-2.fc44, its lists of
+        // names cut.
+        assert_eq!(
+            read("-r 0 -m 4 -M 409600 --prefer ^(Web)$ --avoid ^(dnf|sway)$"),
+            expected("the lower of 4 % and 400 MiB", true)
+        );
+    }
+
+    #[test]
+    fn without_options_both_thresholds_are_ten_percent() {
+        assert_eq!(trigger(&[]), expected("10 %", true));
+    }
+
+    #[test]
+    fn the_swap_is_ignored_only_at_a_hundred_percent_and_without_a_size() {
+        assert!(read("-s 99").waits_for_swap);
+        assert!(!read("-s 100").waits_for_swap);
+        assert!(!read("-s100").waits_for_swap);
+        assert!(read("-s 100 -S 1024").waits_for_swap);
+        // The last one given counts.
+        assert!(read("-s 100 -s 10").waits_for_swap);
+        assert!(read("-s nonsense").waits_for_swap);
+    }
+
+    #[test]
+    fn an_options_value_is_not_read_as_an_option() {
+        assert_eq!(read("--avoid -m 4 -m 7"), expected("7 %", true));
+        assert_eq!(read("-N -s -m 5"), expected("5 %", true));
+        // This one takes no value.
+        assert_eq!(read("--sort-by-rss -m 5"), expected("5 %", true));
+    }
+
+    #[test]
+    fn only_an_earlyoom_that_acts_on_the_ram_protects_the_machine() {
+        assert_eq!(Earlyoom::Missing.flaw(), Some("is not installed"));
+        assert_eq!(Earlyoom::Stopped.flaw(), Some("does not run"));
+        assert_eq!(
+            Earlyoom::Running(read("-m 4")).flaw(),
+            Some("waits for the swap to fill too, when the machine has stalled")
+        );
+        assert_eq!(Earlyoom::Running(read("-m 4 -s 100")).flaw(), None);
+    }
+}

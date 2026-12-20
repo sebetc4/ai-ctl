@@ -21,6 +21,9 @@ roadmap `v2-review-fixes`: `phase-5-closing-review-report.md` where marked (5).
 |---|---|
 | `busctl-active-profile.txt` | `busctl get-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile` |
 | `busctl-not-activatable.txt` | The same request for a name no daemon serves: busctl's error on stderr |
+| `systemctl-show-absent.txt` | `systemctl show --property=LoadState,ActiveState,MainPID earlyoom.service`, earlyoom not installed, systemd 259, on 2026-12-20 (roadmap `basalt-adoption`: `phase-3-the-memory-guard-report.md`) |
+| `systemctl-show-active.txt` | The same for `systemd-oomd.service`, running |
+| `systemctl-user-no-bus.txt` | `systemctl --user show --property=SystemState` with neither `$DBUS_SESSION_BUS_ADDRESS` nor `$XDG_RUNTIME_DIR`: its error on stderr |
 | `cmake-version.txt` | `cmake --version`, CMake 4.3.0 |
 | `uv-version.txt` | `uv --version`, uv 0.11.3, on 2026-12-17 (roadmap `basalt-adoption`: `phase-1-the-native-build-report.md`) |
 | `git-version.txt` | `git --version`, git 2.56.0 |

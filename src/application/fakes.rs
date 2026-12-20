@@ -35,8 +35,8 @@ use super::ports::{
     BuildStore, CdiProbe, ChatClient, ChatRequest, Compiled, Containers, Contents, GatewayApi,
     GatewayProcess, GatewayRecord, GatewayStore, GpuMonitor, GpuProbe, Installed, InventoryStore,
     Launcher, Liveness, MachineMemory, ModelServer, Monitoring, PortCheck, PowerProbe, ProcessStat,
-    ProcessTable, ProgramOutput, Programs, PythonEnvironment, Readings, Reply, RunStore,
-    RunningModel, Signal, Staged, StagedRelease, Start, StartRecords, StartedGateway,
+    ProcessTable, ProgramOutput, Programs, PythonEnvironment, RamProtection, Readings, Reply,
+    RunStore, RunningModel, Signal, Staged, StagedRelease, Start, StartRecords, StartedGateway,
     ToolchainProbe, Unreadable,
 };
 
@@ -966,6 +966,35 @@ impl StartRecords for FakeStarts {
         );
         *self.starts.borrow_mut() = starts.to_vec();
         Ok(())
+    }
+}
+
+pub struct FakeProtection {
+    pub user_systemd: Probed<()>,
+    pub earlyoom: Probed<Option<Vec<String>>>,
+}
+
+impl FakeProtection {
+    /// The user's systemd answers, and earlyoom runs with `options`.
+    pub fn running(options: &str) -> Self {
+        Self {
+            user_systemd: Probed::Found(()),
+            earlyoom: Probed::Found(Some(options.split(' ').map(str::to_owned).collect())),
+        }
+    }
+
+    /// earlyoom acts on the RAM alone.
+    pub fn healthy() -> Self {
+        Self::running("-r 0 -M 6553600,4194304 -s 100,100")
+    }
+}
+
+impl RamProtection for FakeProtection {
+    fn user_systemd(&self) -> Probed<()> {
+        self.user_systemd.clone()
+    }
+    fn earlyoom(&self) -> Probed<Option<Vec<String>>> {
+        self.earlyoom.clone()
     }
 }
 

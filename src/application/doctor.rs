@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use anyhow::Result;
 
 use crate::domain::diagnostics::{Check, Report, Section, Status};
+use crate::domain::earlyoom::Earlyoom;
 use crate::domain::gateway::{OLDEST, PINNED, SwapStanding, swap_standing};
 use crate::domain::gateway_config::{GPU_DEVICE, InvalidConfig};
 use crate::domain::inventory::{Inventory, Model, UnsupportedVersion, built_projects};
@@ -27,8 +28,10 @@ use super::lifecycle::{
 };
 use super::ports::{
     BuildStore, CdiProbe, Containers, GatewayApi, GatewayProcess, GatewayStore, GpuProbe,
-    InventoryStore, PortCheck, PowerProbe, ProcessTable, Programs, ToolchainProbe,
+    InventoryStore, MachineMemory, PortCheck, PowerProbe, ProcessTable, Programs, RamProtection,
+    ToolchainProbe,
 };
+use super::ram;
 use super::toolchain::{self, fix};
 
 /// The architecture native builds target.
@@ -48,6 +51,18 @@ const VRAM_REMEDY: &str = "run the display on the integrated GPU (hybrid graphic
 const CDI_REMEDY: &str = "sudo systemctl enable --now nvidia-cdi-refresh.path nvidia-cdi-refresh.service   # the toolkit then writes /var/run/cdi/nvidia.yaml at boot and when the kernel modules or nvidia-ctk change";
 const CDI_REFRESH_REMEDY: &str = "sudo systemctl start nvidia-cdi-refresh.service   # writes /var/run/cdi/nvidia.yaml again from the libraries on disk";
 const PROFILE_REMEDY: &str = "busctl set-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile s performance   # or choose Performance in the system menu";
+/// The reserve `doctor` proposes, in MiB: above [`EARLYOOM_OPTIONS`]'s
+/// threshold, so that a start is refused before a running model is in
+/// danger.
+const SUGGESTED_RESERVE: u32 = 8192;
+/// The models a check names before it counts the others.
+const UNCHECKED_SHOWN: usize = 3;
+const EARLYOOM_INSTALL: &str = "sudo dnf install earlyoom";
+/// Fedora's options but their thresholds: 400 MiB available, and the swap
+/// full.
+const EARLYOOM_OPTIONS: &str = r#"sudo sed -i "s/-m 4 -M 409600/-M 6553600,4194304 -s 100,100 --ignore '^(qemu-.*|code.*)\$'/" /etc/default/earlyoom   # acts under 6400 MiB available whatever the swap, never on VS Code nor the virtual machines"#;
+const EARLYOOM_START: &str = "sudo systemctl enable --now earlyoom";
+const EARLYOOM_RESTART: &str = "sudo systemctl restart earlyoom";
 const INIT_REMEDY: &str = "ai-ctl init --models-dir <dir>";
 const SWAP_REMEDY: &str = "ai-ctl gateway install";
 
@@ -57,6 +72,8 @@ pub struct Doctor<'a> {
     pub toolchain: &'a dyn ToolchainProbe,
     pub cdi: &'a dyn CdiProbe,
     pub power: &'a dyn PowerProbe,
+    pub memory: &'a dyn MachineMemory,
+    pub protection: &'a dyn RamProtection,
     pub inventory: &'a dyn InventoryStore,
     pub builds: &'a dyn BuildStore,
     pub programs: &'a dyn Programs,
@@ -90,6 +107,7 @@ impl Doctor<'_> {
             Err(_) => Vec::new(),
         };
         let gateway = self.gateway_checks(&gpu, &inventory, &inspection, &unread);
+        let ram = self.ram_checks(inventory.as_ref().ok().and_then(Option::as_ref));
         Report {
             sections: vec![
                 Section::new("GPU and driver", gpu_checks(&gpu, &accounted)),
@@ -102,6 +120,7 @@ impl Doctor<'_> {
                     self.container_checks(gpu.found().map(|gpu| gpu.driver_version.as_str())),
                 ),
                 Section::new("Power", self.power_checks()),
+                Section::new("RAM", ram),
                 Section::new("Builds", self.build_checks(&used)),
                 Section::new("Inventory", self.inventory_checks(inventory)),
                 Section::new("Gateway", gateway),
@@ -372,6 +391,138 @@ impl Doctor<'_> {
         };
 
         vec![ac, profile]
+    }
+
+    /// The machine's RAM, the guard that checks it before a model starts,
+    /// what that guard rests on, and what stops a program when another fills
+    /// the RAM.
+    fn ram_checks(&self, inventory: Option<&Inventory>) -> Vec<Check> {
+        vec![
+            self.available_ram_check(inventory),
+            self.guard_check(inventory),
+            self.user_systemd_check(),
+            self.earlyoom_check(),
+        ]
+    }
+
+    fn available_ram_check(&self, inventory: Option<&Inventory>) -> Check {
+        const NAME: &str = "Available RAM";
+        let available_mib = match self.memory.available_mib() {
+            Ok(available_mib) => available_mib,
+            Err(err) => return Check::fail(NAME, format!("{err:#}"), None),
+        };
+        let reserve = inventory.and_then(|inventory| inventory.gateway().ram_reserve_mib);
+        match reserve {
+            Some(reserve_mib) if available_mib <= u64::from(reserve_mib) => Check::warn(
+                NAME,
+                format!(
+                    "{available_mib} MiB available, within the {reserve_mib} MiB kept for the \
+                     rest of the machine (ram_reserve_mib): no model that declares its RAM would \
+                     start"
+                ),
+                fix("close programs, or unload the models: ai-ctl down"),
+            ),
+            _ => Check::ok(NAME, format!("{available_mib} MiB available")),
+        }
+    }
+
+    /// Whether the inventory gives the guard what it checks a start with.
+    fn guard_check(&self, inventory: Option<&Inventory>) -> Check {
+        const NAME: &str = "RAM guard";
+        let location = self.inventory.location().display();
+        let Some(inventory) = inventory else {
+            return Check::skip(NAME, "needs the inventory");
+        };
+        let Some(reserve_mib) = inventory.gateway().ram_reserve_mib else {
+            return Check::warn(
+                NAME,
+                "the inventory sets no `ram_reserve_mib`: no start is checked against the RAM, \
+                 and no server is limited",
+                fix(format!(
+                    "add `ram_reserve_mib = {SUGGESTED_RESERVE}` under [gateway] in {location}"
+                )),
+            );
+        };
+        let models = inventory.models();
+        let unchecked: Vec<&str> = models
+            .iter()
+            .filter(|model| model.ram_mib.is_none())
+            .map(|model| model.id.as_str())
+            .collect();
+        if unchecked.is_empty() {
+            return Check::ok(
+                NAME,
+                format!(
+                    "{reserve_mib} MiB kept for the rest of the machine, and every model \
+                     declares its RAM"
+                ),
+            );
+        }
+        let shown = unchecked.len().min(UNCHECKED_SHOWN);
+        let mut names = unchecked[..shown].join(", ");
+        if unchecked.len() > shown {
+            let _ = write!(names, " and {} more", unchecked.len() - shown);
+        }
+        Check::warn(
+            NAME,
+            format!(
+                "{} of {} models declare no `ram_mib` and start unchecked: {names}",
+                unchecked.len(),
+                models.len()
+            ),
+            fix(format!(
+                "measure each one's peak and write it as its `ram_mib` in {location}, as \
+                 docs/gpu/ram.md says"
+            )),
+        )
+    }
+
+    /// The guard starts each server in a scope the user's systemd makes.
+    fn user_systemd_check(&self) -> Check {
+        const NAME: &str = "User's systemd";
+        let failed = |why: &str| {
+            Check::fail(
+                NAME,
+                format!("{why}; no model can start, each server running in a scope it makes"),
+                fix("run ai-ctl from a login session, where $XDG_RUNTIME_DIR is set"),
+            )
+        };
+        match self.protection.user_systemd() {
+            Probed::Found(()) => Check::ok(NAME, "answers"),
+            Probed::Missing => failed("systemctl not found"),
+            Probed::Failed(err) => failed(&err),
+        }
+    }
+
+    /// What stops a program when another than a model fills the RAM.
+    fn earlyoom_check(&self) -> Check {
+        const NAME: &str = "earlyoom";
+        let state = match ram::earlyoom(self.protection) {
+            Ok(state) => state,
+            Err(err) => return Check::warn(NAME, err, None),
+        };
+        let steps: &[&str] = match &state {
+            Earlyoom::Running(trigger) if !trigger.waits_for_swap => {
+                return Check::ok(
+                    NAME,
+                    format!(
+                        "stops a program under {} available, whatever the swap",
+                        trigger.available
+                    ),
+                );
+            }
+            Earlyoom::Running(_) => &[EARLYOOM_OPTIONS, EARLYOOM_RESTART],
+            Earlyoom::Stopped => &[EARLYOOM_OPTIONS, EARLYOOM_START],
+            Earlyoom::Missing => &[EARLYOOM_INSTALL, EARLYOOM_OPTIONS, EARLYOOM_START],
+        };
+        Check::warn(
+            NAME,
+            format!(
+                "it {}: another program that fills the RAM would stall the machine",
+                state.flaw().unwrap_or_default()
+            ),
+            fix(steps.join("\n")),
+        )
     }
 
     /// Each project's current build runs. A project a model runs on needs
@@ -1019,9 +1170,10 @@ mod tests {
     use super::*;
     use crate::application::fakes::{
         FakeApi, FakeBuilds, FakeCdi, FakeContainers, FakeGateway, FakeGpu,
-        FakeInventory as FakeStore, FakePorts, FakePower, FakeProcesses, FakePrograms,
-        FakeReleases, FakeToolchain, LoadFailure, OTHER_DIGEST, ScriptedGpu, advance, b11538, gpu,
-        gxx, inventory, inventory_parts, model, now, printed, record, toolkit, v1_0_0,
+        FakeInventory as FakeStore, FakeMemory, FakePorts, FakePower, FakeProcesses, FakePrograms,
+        FakeProtection, FakeReleases, FakeToolchain, LoadFailure, OTHER_DIGEST, ScriptedGpu,
+        advance, b11538, gpu, gxx, inventory, inventory_parts, model, now, printed, record,
+        toolkit, v1_0_0,
     };
     use crate::application::lifecycle::Lifecycle;
     use crate::application::ports::{Liveness, RunningModel};
@@ -1037,6 +1189,8 @@ mod tests {
         toolchain: FakeToolchain,
         cdi: FakeCdi,
         power: FakePower,
+        memory: FakeMemory,
+        protection: FakeProtection,
     }
 
     /// A machine where every check passes.
@@ -1050,6 +1204,11 @@ mod tests {
             toolchain,
             cdi: FakeCdi::healthy(),
             power: FakePower::healthy(),
+            memory: FakeMemory {
+                available: 45000,
+                ..FakeMemory::default()
+            },
+            protection: FakeProtection::healthy(),
         }
     }
 
@@ -1075,6 +1234,8 @@ mod tests {
             toolchain: &host.toolchain,
             cdi: &host.cdi,
             power: &host.power,
+            memory: &host.memory,
+            protection: &host.protection,
             inventory: &store,
             builds,
             programs,
@@ -1147,6 +1308,8 @@ mod tests {
                 toolchain: &host.toolchain,
                 cdi: &host.cdi,
                 power: &host.power,
+                memory: &host.memory,
+                protection: &host.protection,
                 inventory: &self.inventory,
                 builds: &FakeBuilds::current_b11538(),
                 programs: &FakePrograms::default(),
@@ -1800,9 +1963,195 @@ mod tests {
         (check.status, check.detail.as_str(), check.remedy.as_deref())
     }
 
+    /// The inventory, its reserve set and each model's RAM declared.
+    fn guarded() -> FakeStore {
+        let mut parts = inventory_parts("/models");
+        parts.gateway.ram_reserve_mib = Some(8192);
+        for model in &mut parts.models {
+            model.ram_mib = Some(11801);
+        }
+        FakeStore(Ok(Some(Inventory::new(parts).unwrap())))
+    }
+
+    /// The check `name` of `host`, on the inventory `store` holds.
+    fn ram_check(host: &Host, store: FakeStore, name: &str) -> Check {
+        check(&diagnose(Probed::Found(gpu()), host, store), name).clone()
+    }
+
+    #[test]
+    fn the_available_ram_is_told_and_warned_of_within_the_reserve() {
+        const NAME: &str = "Available RAM";
+        let mut host = healthy_host();
+        let found = ram_check(&host, guarded(), NAME);
+        assert_eq!(outcome(&found), (Status::Ok, "45000 MiB available", None));
+
+        host.memory.available = 8193;
+        assert_eq!(ram_check(&host, guarded(), NAME).status, Status::Ok);
+        host.memory.available = 8192;
+        let within = ram_check(&host, guarded(), NAME);
+        assert_eq!(
+            outcome(&within),
+            (
+                Status::Warn,
+                "8192 MiB available, within the 8192 MiB kept for the rest of the machine \
+                 (ram_reserve_mib): no model that declares its RAM would start",
+                Some("close programs, or unload the models: ai-ctl down")
+            )
+        );
+        // Nothing is kept by an inventory without a reserve.
+        assert_eq!(ram_check(&host, installed(), NAME).status, Status::Ok);
+
+        host.memory.available_mib_fails = true;
+        let unread = ram_check(&host, guarded(), NAME);
+        assert_eq!(unread.status, Status::Fail);
+        assert!(unread.detail.contains("/proc/meminfo"), "{}", unread.detail);
+    }
+
+    #[test]
+    fn the_guard_needs_a_reserve_and_each_models_ram() {
+        const NAME: &str = "RAM guard";
+        let host = healthy_host();
+        assert_eq!(
+            outcome(&ram_check(&host, guarded(), NAME)),
+            (
+                Status::Ok,
+                "8192 MiB kept for the rest of the machine, and every model declares its RAM",
+                None
+            )
+        );
+        let unset = ram_check(&host, installed(), NAME);
+        assert_eq!(unset.status, Status::Warn);
+        assert_eq!(
+            unset.detail,
+            "the inventory sets no `ram_reserve_mib`: no start is checked against the RAM, and \
+             no server is limited"
+        );
+        let remedy = unset.remedy.unwrap();
+        assert!(
+            remedy.starts_with("add `ram_reserve_mib = 8192` under [gateway] in "),
+            "{remedy}"
+        );
+        let absent = ram_check(&host, FakeStore(Ok(None)), NAME);
+        assert_eq!(
+            outcome(&absent),
+            (Status::Skip, "needs the inventory", None)
+        );
+
+        let undeclared = |count: usize| {
+            let mut parts = inventory_parts("/models");
+            parts.gateway.ram_reserve_mib = Some(8192);
+            let declared = Model {
+                ram_mib: Some(1),
+                ..model()
+            };
+            parts.models = (0..count)
+                .map(|index| Model {
+                    id: format!("m{index}"),
+                    ..model()
+                })
+                .chain([declared])
+                .collect();
+            let store = FakeStore(Ok(Some(Inventory::new(parts).unwrap())));
+            ram_check(&host, store, NAME)
+        };
+        assert_eq!(undeclared(1).status, Status::Warn);
+        assert_eq!(
+            undeclared(1).detail,
+            "1 of 2 models declare no `ram_mib` and start unchecked: m0"
+        );
+        assert_eq!(
+            undeclared(3).detail,
+            "3 of 4 models declare no `ram_mib` and start unchecked: m0, m1, m2"
+        );
+        assert_eq!(
+            undeclared(5).detail,
+            "5 of 6 models declare no `ram_mib` and start unchecked: m0, m1, m2 and 2 more"
+        );
+    }
+
+    #[test]
+    fn no_model_starts_without_the_users_systemd() {
+        const NAME: &str = "User's systemd";
+        let mut host = healthy_host();
+        assert_eq!(ram_check(&host, guarded(), NAME).status, Status::Ok);
+        host.protection.user_systemd = Probed::Failed("no bus".into());
+        assert_eq!(
+            outcome(&ram_check(&host, guarded(), NAME)),
+            (
+                Status::Fail,
+                "no bus; no model can start, each server running in a scope it makes",
+                Some("run ai-ctl from a login session, where $XDG_RUNTIME_DIR is set")
+            )
+        );
+        host.protection.user_systemd = Probed::Missing;
+        let missing = ram_check(&host, guarded(), NAME);
+        assert_eq!(missing.status, Status::Fail);
+        assert!(missing.detail.starts_with("systemctl not found; "));
+    }
+
+    #[test]
+    fn an_earlyoom_that_would_not_act_in_time_comes_with_its_commands() {
+        const NAME: &str = "earlyoom";
+        let mut host = healthy_host();
+        assert_eq!(
+            outcome(&ram_check(&host, guarded(), NAME)),
+            (
+                Status::Ok,
+                "stops a program under 6400 MiB available, whatever the swap",
+                None
+            )
+        );
+        let mut state = |earlyoom| {
+            host.protection.earlyoom = earlyoom;
+            let found = ram_check(&host, guarded(), NAME);
+            let steps = found.remedy.unwrap_or_default();
+            let steps: Vec<String> = steps
+                .lines()
+                .map(|step| step.split(' ').take(3).collect::<Vec<_>>().join(" "))
+                .collect();
+            (found.status, found.detail, steps)
+        };
+        let stalls = "another program that fills the RAM would stall the machine";
+        assert_eq!(
+            state(Probed::Missing),
+            (
+                Status::Warn,
+                format!("it is not installed: {stalls}"),
+                vec![
+                    "sudo dnf install".into(),
+                    "sudo sed -i".into(),
+                    "sudo systemctl enable".into()
+                ]
+            )
+        );
+        assert_eq!(
+            state(Probed::Found(None)),
+            (
+                Status::Warn,
+                format!("it does not run: {stalls}"),
+                vec!["sudo sed -i".into(), "sudo systemctl enable".into()]
+            )
+        );
+        let fedoras = vec!["-m".to_owned(), "4".to_owned()];
+        assert_eq!(
+            state(Probed::Found(Some(fedoras))),
+            (
+                Status::Warn,
+                format!(
+                    "it waits for the swap to fill too, when the machine has stalled: {stalls}"
+                ),
+                vec!["sudo sed -i".into(), "sudo systemctl restart".into()]
+            )
+        );
+        assert_eq!(
+            state(Probed::Failed("Access denied".into())),
+            (Status::Warn, "Access denied".into(), vec![])
+        );
+    }
+
     #[test]
     fn a_healthy_machine_passes_every_check() {
-        let report = diagnose(Probed::Found(gpu()), &healthy_host(), installed());
+        let report = diagnose(Probed::Found(gpu()), &healthy_host(), guarded());
         let not_ok: Vec<_> = report
             .checks()
             .filter(|check| check.status != Status::Ok)
@@ -1829,6 +2178,7 @@ mod tests {
                 "Toolchain",
                 "Containers (image backends only)",
                 "Power",
+                "RAM",
                 "Builds",
                 "Inventory",
                 "Gateway"
@@ -2866,6 +3216,8 @@ mod tests {
             toolchain: &host.toolchain,
             cdi: &host.cdi,
             power: &host.power,
+            memory: &host.memory,
+            protection: &host.protection,
             inventory: &store,
             builds: &builds,
             programs: &FakePrograms::default(),

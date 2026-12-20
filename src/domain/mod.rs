@@ -6,6 +6,7 @@
 pub mod bench;
 pub mod build;
 pub mod diagnostics;
+pub mod earlyoom;
 pub mod gateway;
 pub mod gateway_config;
 pub mod inventory;

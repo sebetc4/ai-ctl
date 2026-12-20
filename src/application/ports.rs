@@ -484,6 +484,16 @@ pub trait MachineMemory {
     fn held_mib(&self, pid: u32, scope: &str) -> Result<Option<u64>>;
 }
 
+/// What the guard rests on, and what protects the machine's RAM beside it,
+/// read-only.
+pub trait RamProtection {
+    /// Whether the user's systemd answers, which makes each server's scope.
+    fn user_systemd(&self) -> Probed<()>;
+    /// The arguments earlyoom runs with, `None` when it is installed and
+    /// does not run.
+    fn earlyoom(&self) -> Probed<Option<Vec<String>>>;
+}
+
 /// Turns this process into a model's server.
 pub trait Launcher {
     /// Replaces this process with `command`, in `scope` and marked as the

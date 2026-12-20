@@ -28,8 +28,8 @@ use crate::application::init;
 use crate::application::ports::{
     BuildStore, CdiProbe, ChatClient, Compiler, Containers, Downloads, GatewayApi, GatewayProcess,
     GatewayStore, GpuMonitor, GpuProbe, InventoryStore, Launcher, MachineMemory, ModelServer,
-    PortCheck, PowerProbe, ProcessTable, Programs, PythonEnvironment, RunStore, Sources,
-    StartRecords, ToolchainProbe,
+    PortCheck, PowerProbe, ProcessTable, Programs, PythonEnvironment, RamProtection, RunStore,
+    Sources, StartRecords, ToolchainProbe,
 };
 use crate::domain::timestamp::Timestamp;
 use cli::{Cli, Command};
@@ -52,6 +52,7 @@ pub struct Services {
     pub gateway: Box<dyn GatewayProcess>,
     pub processes: Box<dyn ProcessTable>,
     pub memory: Box<dyn MachineMemory>,
+    pub protection: Box<dyn RamProtection>,
     pub starts: Box<dyn StartRecords>,
     pub launcher: Box<dyn Launcher>,
     pub ports: Box<dyn PortCheck>,
@@ -106,6 +107,8 @@ pub fn run(cli: Cli, services: impl FnOnce() -> Result<Services>) -> Result<Exit
                 toolchain: services.toolchain.as_ref(),
                 cdi: services.cdi.as_ref(),
                 power: services.power.as_ref(),
+                memory: services.memory.as_ref(),
+                protection: services.protection.as_ref(),
                 inventory: services.inventory.as_ref(),
                 builds: services.builds.as_ref(),
                 programs: services.programs.as_ref(),

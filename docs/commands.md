@@ -132,7 +132,7 @@ ai-ctl doctor [--json]
 Checks everything the stack needs on this machine and prints one line per check with its status,
 `ok`, `warn`, `fail`, or `skip` when something it depends on is absent, and the command that fixes
 each problem. `doctor` reads only: it never installs anything and never runs `sudo`. The sections
-are GPU and driver, Toolchain, Containers (image backends only), Power, Builds, Inventory and
+are GPU and driver, Toolchain, Containers (image backends only), Power, RAM, Builds, Inventory and
 Gateway; the
 [README](../README.md#diagnose-the-machine) lists each section's checks. Builds and Inventory
 cover every backend kind: the build of each project a model runs on, and each model's files as
@@ -315,7 +315,10 @@ again after its start, such as after its engine stopped, and ends 2 to 3 s after
 load, the model then leaving the list. `status` asks each ready model's own server, on its port and
 without the key. It also says when the inventory, a build
 or llama-swap changed since the gateway started, and lists the processes an earlier gateway left
-on the GPU with the `kill` command that ends them.
+on the GPU with the `kill` command that ends them. Its last lines tell the machine's RAM
+([gpu/ram.md](gpu/ram.md)): what is available, what the guard keeps for the rest of the machine, what
+each running model holds of the RAM it declares, and what protection is missing, the inventory's
+reserve or `earlyoom`.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -338,7 +341,13 @@ The JSON document, with the gateway running:
     "gpu_mib": 21877
   },
   "gpu": { "used_mib": 22015, "usable_mib": 24075 },
-  "leftovers": [{ "pid": 991, "name": "llama-server", "mib": 21000 }]
+  "leftovers": [{ "pid": 991, "name": "llama-server", "mib": 21000 }],
+  "ram": {
+    "available_mib": 37204,
+    "reserve_mib": 8192,
+    "models": [{ "id": "qwen3.8-27b-basalt", "ram_mib": 7640, "held_mib": 5837 }],
+    "earlyoom": "acts"
+  }
 }
 ```
 
@@ -355,6 +364,11 @@ The JSON document, with the gateway running:
 | `gateway.gpu_mib` | The GPU memory the gateway's processes hold, `0` when they hold none; `null` when the GPU or the driver does not tell |
 | `gpu` | `used_mib` and `usable_mib`; `null` when the GPU cannot be read |
 | `leftovers` | The processes an earlier gateway left on the GPU, each with its `pid`, its `name` and its `mib`, `null` when the driver does not tell |
+| `ram` | The machine's RAM; `null` when it cannot be read, with a warning on stderr |
+| `ram.available_mib` | What programs can still take without swapping |
+| `ram.reserve_mib` | The inventory's `ram_reserve_mib`; `null` when it sets none, no start then being checked, or when it cannot be read |
+| `ram.models` | Each running model that declares its RAM: its `id`, its `ram_mib`, and `held_mib`, the anonymous and shared memory its scope holds; `null` when they cannot be read |
+| `ram.earlyoom` | `acts` when it runs and ignores the swap; `waits_for_swap`; `stopped`; `missing`; `null` when it cannot be told |
 
 A client can rely on the exit status, `running`, `gateway.pid`, `gateway.listen` and `gateway.url`.
 `status` reads the gateway's record and whether its PID still runs llama-swap, and does not look at

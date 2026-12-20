@@ -12,6 +12,8 @@ use crate::application::lifecycle::{
     Configuration, Down, Event, Lifecycle, LogEnd, Serving, Status, Up, kill_command, mib,
     models_list, named,
 };
+use crate::application::ram::{self, Ram, Reserve};
+use crate::domain::earlyoom::Earlyoom;
 use crate::domain::machine::GpuProcess;
 
 use super::Services;
@@ -64,10 +66,21 @@ pub fn status(services: &Services, json: bool) -> Result<ExitCode> {
         // A write error is ignored: reading goes on.
         let _ = writeln!(stderr, "{}", render_event(&event));
     })?;
+    let inventory = services.inventory.load().ok().flatten();
+    let ram = ram::read(
+        services.guard(),
+        services.protection.as_ref(),
+        inventory.as_ref(),
+        &mut |warning| {
+            let _ = writeln!(stderr, "warning: {warning}");
+        },
+    );
     let output = if json {
-        super::json_text(&render_status_json(&status))?
+        let mut document = render_status_json(&status);
+        document["ram"] = ram_json(ram.as_ref());
+        super::json_text(&document)?
     } else {
-        render_status(&status)
+        render_status(&status) + &ram.as_ref().map(render_ram).unwrap_or_default()
     };
     super::print(&output)?;
     Ok(if status.gateway.is_some() {
@@ -272,6 +285,70 @@ fn gateway_json(gateway: &Serving, gpu_read: bool) -> Value {
 }
 
 /// The processes an earlier gateway left on the GPU, with how to end them.
+/// The machine's RAM, after the gateway's part of `status`: what is
+/// available, what the guard keeps and the models hold, then what is missing.
+pub fn render_ram(ram: &Ram) -> String {
+    let mut text = format!("{} MiB available", ram.available_mib);
+    match ram.reserve {
+        Reserve::Kept(reserve_mib) => {
+            let _ = write!(text, ", {reserve_mib} MiB kept for the rest of the machine");
+        }
+        Reserve::Unset => text
+            .push_str("; no model's start is checked, the inventory setting no `ram_reserve_mib`"),
+        Reserve::Unknown => {}
+    }
+    for share in ram.models.iter().flatten() {
+        let _ = write!(
+            text,
+            "; {} holds {} of the {} MiB it declares",
+            share.model, share.held_mib, share.ram_mib
+        );
+    }
+    let mut out = String::new();
+    line(&mut out, "RAM", &text);
+    if let Some(flaw) = ram.earlyoom.as_ref().and_then(Earlyoom::flaw) {
+        let _ = writeln!(
+            out,
+            "earlyoom {flaw}: another program that fills the RAM would stall the machine; \
+             `ai-ctl doctor` gives the commands"
+        );
+    }
+    out
+}
+
+/// The `ram` object of `status --json`; `null` when it cannot be read.
+pub fn ram_json(ram: Option<&Ram>) -> Value {
+    let Some(ram) = ram else {
+        return Value::Null;
+    };
+    let models = ram.models.as_ref().map(|models| {
+        models
+            .iter()
+            .map(|share| {
+                json!({
+                    "id": share.model,
+                    "ram_mib": share.ram_mib,
+                    "held_mib": share.held_mib,
+                })
+            })
+            .collect::<Vec<Value>>()
+    });
+    json!({
+        "available_mib": ram.available_mib,
+        "reserve_mib": match ram.reserve {
+            Reserve::Kept(reserve_mib) => Some(reserve_mib),
+            Reserve::Unset | Reserve::Unknown => None,
+        },
+        "models": models,
+        "earlyoom": ram.earlyoom.as_ref().map(|earlyoom| match earlyoom {
+            Earlyoom::Missing => "missing",
+            Earlyoom::Stopped => "stopped",
+            Earlyoom::Running(trigger) if trigger.waits_for_swap => "waits_for_swap",
+            Earlyoom::Running(_) => "acts",
+        }),
+    })
+}
+
 fn render_leftovers(out: &mut String, leftovers: &[GpuProcess]) {
     if leftovers.is_empty() {
         return;
@@ -628,6 +705,99 @@ mod tests {
             gateway_document(holding(untold), GPU)["gpu_mib"],
             Value::Null
         );
+    }
+
+    /// 40000 MiB available, `a` and `b` running, the machine protected.
+    fn ram() -> Ram {
+        use crate::domain::earlyoom::trigger;
+        use crate::domain::memory::Share;
+        let share = |model: &str, ram_mib, held_mib| Share {
+            model: model.into(),
+            ram_mib,
+            held_mib,
+        };
+        Ram {
+            available_mib: 40000,
+            reserve: Reserve::Kept(8192),
+            models: Some(vec![share("a", 11801, 4600), share("b", 2000, 1900)]),
+            earlyoom: Some(Earlyoom::Running(trigger(&[
+                "-s".to_owned(),
+                "100".to_owned(),
+            ]))),
+        }
+    }
+
+    #[test]
+    fn the_ram_line_tells_what_is_kept_and_what_the_models_hold() {
+        assert_eq!(
+            render_ram(&ram()),
+            "RAM         40000 MiB available, 8192 MiB kept for the rest of the machine; a holds \
+             4600 of the 11801 MiB it declares; b holds 1900 of the 2000 MiB it declares\n"
+        );
+        let idle = Ram {
+            models: Some(vec![]),
+            ..ram()
+        };
+        let text = "RAM         40000 MiB available, 8192 MiB kept for the rest of the machine\n";
+        assert_eq!(render_ram(&idle), text);
+        let unread = Ram {
+            models: None,
+            reserve: Reserve::Unknown,
+            earlyoom: None,
+            ..ram()
+        };
+        assert_eq!(render_ram(&unread), "RAM         40000 MiB available\n");
+    }
+
+    #[test]
+    fn a_missing_protection_of_the_ram_is_told() {
+        let unguarded = Ram {
+            models: Some(vec![]),
+            reserve: Reserve::Unset,
+            earlyoom: Some(Earlyoom::Missing),
+            ..ram()
+        };
+        assert_eq!(
+            render_ram(&unguarded),
+            "RAM         40000 MiB available; no model's start is checked, the inventory setting \
+             no `ram_reserve_mib`\n\
+             earlyoom is not installed: another program that fills the RAM would stall the \
+             machine; `ai-ctl doctor` gives the commands\n"
+        );
+    }
+
+    #[test]
+    fn the_rams_document_gives_each_figure_and_the_protections_state() {
+        assert_eq!(
+            ram_json(Some(&ram())),
+            json!({
+                "available_mib": 40000,
+                "reserve_mib": 8192,
+                "models": [
+                    { "id": "a", "ram_mib": 11801, "held_mib": 4600 },
+                    { "id": "b", "ram_mib": 2000, "held_mib": 1900 },
+                ],
+                "earlyoom": "acts",
+            })
+        );
+        let state = |earlyoom| {
+            ram_json(Some(&Ram {
+                earlyoom,
+                models: None,
+                reserve: Reserve::Unset,
+                ..ram()
+            }))
+        };
+        use crate::domain::earlyoom::trigger;
+        let waits = Earlyoom::Running(trigger(&[]));
+        assert_eq!(state(Some(waits))["earlyoom"], json!("waits_for_swap"));
+        assert_eq!(state(Some(Earlyoom::Stopped))["earlyoom"], json!("stopped"));
+        assert_eq!(state(Some(Earlyoom::Missing))["earlyoom"], json!("missing"));
+        assert_eq!(
+            state(None),
+            json!({ "available_mib": 40000, "reserve_mib": null, "models": null, "earlyoom": null })
+        );
+        assert_eq!(ram_json(None), Value::Null);
     }
 
     #[test]

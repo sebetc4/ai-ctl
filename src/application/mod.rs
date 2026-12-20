@@ -15,4 +15,5 @@ pub mod guard;
 pub mod init;
 pub mod lifecycle;
 pub mod ports;
+pub mod ram;
 pub mod toolchain;
