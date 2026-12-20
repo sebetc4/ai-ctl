@@ -296,6 +296,9 @@ the desktop on the other GPU (probes of 2026-12-17, roadmap `basalt-adoption`). 
 pool of KV pages at its start from the VRAM free, and refuses the load when that pool cannot hold
 one conversation of the whole context ([llm/basalt.md](llm/basalt.md#1-the-engine)).
 
+Their RAM, `ram_mib`, which the guard checks before each start, was measured apart
+([gpu/ram.md](gpu/ram.md#measuring-a-models-ram)): 8805, 14035 and 18784 MiB.
+
 ### 6.3 Model Settings
 
 [`deploy/inventory.toml`](../deploy/inventory.toml) holds the settings with their reasons in

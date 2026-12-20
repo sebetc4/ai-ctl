@@ -57,7 +57,7 @@ The client gets llama-swap's HTTP 500, `upstream command exited prematurely`, wh
 reason. The gateway's log does (`ai-ctl logs`):
 
 ```text
-error: model `qwen4-35b-a3b-basalt` needs 11801 MiB of RAM and 9416 MiB are left for it: 17608 MiB are available, less the 8192 MiB kept for the rest of the machine (ram_reserve_mib)
+error: model `qwen4-35b-a3b-basalt` needs 14035 MiB of RAM and 9416 MiB are left for it: 17608 MiB are available, less the 8192 MiB kept for the rest of the machine (ram_reserve_mib)
 ```
 
 The next request tries again. llama-swap makes room before it runs a model's command: when the refused
@@ -105,6 +105,25 @@ context filled or its largest image made. It is the highest sum of `anon` and `s
 
 `memory.peak` beside it counts the page cache too, and reads higher. For a model that declares its
 `ram_mib` already, `ai-ctl status` shows what it holds.
+
+A chat model keeps its past conversations in RAM: one long prompt does not reach its peak. Each was given
+conversations that fill its context, each new, until two in a row added less than 64 MiB.
+
+Measured on 2026-12-20, each model alone, through the gateway and the guard, its scope read every 50 ms;
+Basalt v0.8.0, llama.cpp v1.2.0, whisper.cpp v1.9.5, audio.cpp v0.9.5:
+
+| Model | `ram_mib` | What took it there |
+|---|---|---|
+| `qwen3.8-27b-basalt` | 8805 | Four conversations of 161K tokens, flat at 8730 from the second, then an image |
+| `qwen4-35b-a3b-basalt` | 14035 | Nine conversations of 521K tokens, flat from the seventh, then a 2048×2048 image |
+| `qwen3.8-27b-llama` | 18784 | Eight conversations of 95K tokens, its 16 GiB prompt cache full at the fifth, then a 2048×2048 image |
+| `whisper-large-v3-turbo`, `whisper-large-v3` | 768, 769 | 30 minutes of audio, twice |
+| `qwen3-asr-1.7b` | 1255 | The same |
+| `voxtral-4b-tts` | 1203 | A text of 1,899 characters, twice |
+| `qwen3-tts`, `qwen3-tts-q8` | 4191, 4116 | That text, in the voice library's longest reference, 38.56 s |
+| `fish-s2-pro-q8`, `fish-s2-pro-bf16` | 3875, 6358 | Its load; 3107 and 3396 after the same requests |
+
+The image and video models are not measured yet: they declare no `ram_mib` and start unchecked.
 
 ---
 

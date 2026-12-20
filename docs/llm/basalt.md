@@ -33,7 +33,12 @@ the GPU's sharing in [gpu/llama-swap.md](../gpu/llama-swap.md).
   borrows VRAM for the image it reads and holds none between images. Qwen4-35B-A3B's experts are
   read from the pack's file rather than copied into RAM, `--mmap-experts`: 10 GiB of RAM given
   back for a third of the prefill at 8K, and its n-gram table, most of the file, is read from the
-  SSD (probes of 2026-12-17, roadmap `basalt-adoption`).
+  SSD (probes of 2026-12-17, roadmap `basalt-adoption`). Past conversations stay in RAM: with their
+  contexts filled again and again, the 27B levels off at 8805 MiB and Qwen4-35B-A3B at 14035
+  ([gpu/ram.md](../gpu/ram.md#measuring-a-models-ram)).
+- **An image after a full context.** The 27B, its VRAM taken by a conversation of 161K tokens, refused
+  a 2048×2048 image with a 400, `no device memory for the image encoder (1651 MiB)`; it read the same
+  image after a prompt of 8K (2026-12-20). Qwen4-35B-A3B read it after 521K.
 - **While it loads and when it fails.** `/health` answers 503 until the model is loaded, then 200
   with `"loaded": true`. A load Basalt refuses, such as a context whose KV the free VRAM cannot
   hold, has `/health` answer 200 with `"loaded": false` and each request 503 with the reason. A

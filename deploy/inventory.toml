@@ -34,7 +34,11 @@ listen = "127.0.0.1:8080"
 vram_margin_mib = 1024
 # RAM in MiB kept for everything that is not a model: the desktop, the
 # editor, the virtual machines. A model's own RAM is its ram_mib, the
-# anonymous and shared memory it holds at its peak, page cache left out.
+# anonymous and shared memory it holds at its peak, page cache left out: a
+# model starts only when the RAM available beyond the reserve holds it.
+# The chat and speech models' were measured on 2026-12-20
+# (docs/gpu/ram.md); the image and video models declare none yet, and
+# start unchecked.
 ram_reserve_mib = 8192
 
 
@@ -162,7 +166,7 @@ source = { build = "basalt" }
 # The 27B on Basalt: its QUASAR NVFP4 pack with its DFlash 2 drafter,
 # whole on the card. 154 tok/s at 8K where llama.cpp gives 79
 # (docs/bench-results.md). vram_mib read on 2026-12-17 at this context,
-# Basalt v0.8.0; Basalt's server holds 7.6 GiB of RAM of its own.
+# Basalt v0.8.0.
 [[models]]
 id = "qwen3.8-27b-basalt"
 backend = "basalt-native"
@@ -170,6 +174,7 @@ repo = "jesdga/Qwen3.8-27B-Basalt"
 dir = "llm/qwen3.8-27b/basalt"
 ctx_size = 163840
 vram_mib = 22539
+ram_mib = 8805
 # The gateway stops it after 30 minutes idle; the next request restarts it.
 ttl = 1800
 # Loaded when the gateway starts.
@@ -195,6 +200,7 @@ repo = "jesdga/Qwen4-35B-A3B-Basalt"
 dir = "llm/qwen4-35b-a3b/basalt"
 ctx_size = 524288
 vram_mib = 23427
+ram_mib = 14035
 ttl = 1800
 
 [models.files]
@@ -219,6 +225,7 @@ dir = "llm/qwen3.8-27b"
 # 96K tokens for the active request
 ctx_size = 98304
 vram_mib = 21422
+ram_mib = 18784
 ttl = 1800
 
 [models.files]
@@ -256,6 +263,7 @@ backend = "whisper-native"
 repo = "ggerganov/whisper.cpp"
 dir = "stt/whisper-large-v3-turbo"
 vram_mib = 2213
+ram_mib = 768
 ttl = 1800
 
 [models.files]
@@ -268,6 +276,7 @@ backend = "whisper-native"
 repo = "ggerganov/whisper.cpp"
 dir = "stt/whisper-large-v3"
 vram_mib = 3895
+ram_mib = 769
 ttl = 1800
 
 [models.files]
@@ -286,6 +295,7 @@ dir = "stt/qwen3-asr-1.7b"
 family = "qwen3_asr"
 task = "asr"
 vram_mib = 5550
+ram_mib = 1255
 ttl = 1800
 
 
@@ -312,6 +322,7 @@ dir = "tts/voxtral-4b-tts"
 family = "voxtral_tts"
 task = "tts"
 vram_mib = 8446
+ram_mib = 1203
 ttl = 1800
 
 [models.files]
@@ -328,6 +339,7 @@ family = "qwen3_tts"
 task = "tts"
 voices = "voices"
 vram_mib = 6902
+ram_mib = 4191
 ttl = 1800
 
 [[models]]
@@ -339,6 +351,7 @@ family = "qwen3_tts"
 task = "tts"
 voices = "voices"
 vram_mib = 5530
+ram_mib = 4116
 ttl = 1800
 
 [models.session_options]
@@ -355,6 +368,7 @@ family = "fish_audio"
 task = "tts"
 voices = "voices"
 vram_mib = 10084
+ram_mib = 3875
 ttl = 1800
 
 [models.files]
@@ -369,6 +383,7 @@ family = "fish_audio"
 task = "tts"
 voices = "voices"
 vram_mib = 12610
+ram_mib = 6358
 ttl = 1800
 
 [models.files]

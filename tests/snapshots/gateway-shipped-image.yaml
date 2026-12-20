@@ -13,7 +13,7 @@ apiKeys: ["${env.AI_CTL_API_KEY}"]
 models:
   "qwen3.8-27b-basalt":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model qwen3.8-27b-basalt --
+      /home/user/.local/bin/ai-ctl guard --model qwen3.8-27b-basalt --ram-mib 8805 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/basalt/v0.8.0/bin/basalt
       serve
       --python python/bin/python3
@@ -47,7 +47,7 @@ models:
     evict_cost: 22539
   "qwen4-35b-a3b-basalt":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model qwen4-35b-a3b-basalt --
+      /home/user/.local/bin/ai-ctl guard --model qwen4-35b-a3b-basalt --ram-mib 14035 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/basalt/v0.8.0/bin/basalt
       serve
       --python python/bin/python3
@@ -83,7 +83,7 @@ models:
     evict_cost: 23427
   "qwen3.8-27b-llama":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model qwen3.8-27b-llama --container --
+      /home/user/.local/bin/ai-ctl guard --model qwen3.8-27b-llama --ram-mib 18784 --reserve-mib 8192 --container --
       podman run
       --rm
       --replace
@@ -143,7 +143,7 @@ models:
     evict_cost: 21422
   "whisper-large-v3-turbo":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model whisper-large-v3-turbo --
+      /home/user/.local/bin/ai-ctl guard --model whisper-large-v3-turbo --ram-mib 768 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/whisper.cpp/v1.9.5/whisper-server
       --host 127.0.0.1
       --port ${PORT}
@@ -163,7 +163,7 @@ models:
     evict_cost: 2213
   "whisper-large-v3":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model whisper-large-v3 --
+      /home/user/.local/bin/ai-ctl guard --model whisper-large-v3 --ram-mib 769 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/whisper.cpp/v1.9.5/whisper-server
       --host 127.0.0.1
       --port ${PORT}
@@ -196,7 +196,7 @@ models:
     #     "ui": false
     #   }
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model qwen3-asr-1.7b --
+      /home/user/.local/bin/ai-ctl guard --model qwen3-asr-1.7b --ram-mib 1255 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/audio.cpp/v0.9.3/audiocpp_server
       --config /home/user/.local/state/ai-ctl/gateway/audiocpp/qwen3-asr-1.7b.json
       --no-ui
@@ -228,7 +228,7 @@ models:
     #     "ui": false
     #   }
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model voxtral-4b-tts --
+      /home/user/.local/bin/ai-ctl guard --model voxtral-4b-tts --ram-mib 1203 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/audio.cpp/v0.9.3/audiocpp_server
       --config /home/user/.local/state/ai-ctl/gateway/audiocpp/voxtral-4b-tts.json
       --no-ui
@@ -261,7 +261,7 @@ models:
     #     "voice_dir": "/ai/models/voices"
     #   }
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model qwen3-tts --
+      /home/user/.local/bin/ai-ctl guard --model qwen3-tts --ram-mib 4191 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/audio.cpp/v0.9.3/audiocpp_server
       --config /home/user/.local/state/ai-ctl/gateway/audiocpp/qwen3-tts.json
       --no-ui
@@ -297,7 +297,7 @@ models:
     #     "voice_dir": "/ai/models/voices"
     #   }
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model qwen3-tts-q8 --
+      /home/user/.local/bin/ai-ctl guard --model qwen3-tts-q8 --ram-mib 4116 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/audio.cpp/v0.9.3/audiocpp_server
       --config /home/user/.local/state/ai-ctl/gateway/audiocpp/qwen3-tts-q8.json
       --no-ui
@@ -330,7 +330,7 @@ models:
     #     "voice_dir": "/ai/models/voices"
     #   }
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model fish-s2-pro-q8 --
+      /home/user/.local/bin/ai-ctl guard --model fish-s2-pro-q8 --ram-mib 3875 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/audio.cpp/v0.9.3/audiocpp_server
       --config /home/user/.local/state/ai-ctl/gateway/audiocpp/fish-s2-pro-q8.json
       --no-ui
@@ -363,7 +363,7 @@ models:
     #     "voice_dir": "/ai/models/voices"
     #   }
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model fish-s2-pro-bf16 --
+      /home/user/.local/bin/ai-ctl guard --model fish-s2-pro-bf16 --ram-mib 6358 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/audio.cpp/v0.9.3/audiocpp_server
       --config /home/user/.local/state/ai-ctl/gateway/audiocpp/fish-s2-pro-bf16.json
       --no-ui
