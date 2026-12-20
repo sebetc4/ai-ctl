@@ -79,9 +79,10 @@ when the whole model sits in VRAM. ai-ctl builds natively by default for the exa
 control over flags, and keeps the images as a second runtime so the bench can settle it.
 
 The gateway runs an image with the same llama-server arguments as a native build, after
-`podman run --rm --replace --name ai-ctl-<model> --pull=never --no-healthcheck --network host
---security-opt label=disable --device nvidia.com/gpu=all --volume <models_dir>:<models_dir>:ro
-<image>`, and stops it with `podman stop ai-ctl-<model>`. The shipped inventory names each image
+`<ai-ctl> guard --model <model> [--ram-mib <n> --reserve-mib <n>] --container -- podman run --rm
+--replace --name ai-ctl-<model> --pull=never --no-healthcheck --network host --security-opt
+label=disable --device nvidia.com/gpu=all --oom-score-adj 1000 --env LLAMA_API_KEY --volume
+<models_dir>:<models_dir>:ro <image>`, and stops it with `podman stop ai-ctl-<model>`. The shipped inventory names each image
 by tag and digest, `<image>:<tag>@sha256:<digest>`: podman runs the content of the digest, which
 no registry can move as it moves a tag, and `ai-ctl up` warns of an image named by its tag only. Checked on 2026-10-10 with podman 5.8.7
 and SELinux enforcing:
@@ -98,6 +99,14 @@ and SELinux enforcing:
   `ai-ctl up` pulls a missing image before starting the gateway.
 - `--replace`: a container left behind by a crash does not block the next start. llama-server
   stops on SIGTERM (`tools/server/server.cpp`), which `podman stop` sends first.
+- `ai-ctl guard ... --container --`: the guard checks the machine's RAM when the model declares
+  its `ram_mib` and the inventory its `ram_reserve_mib`, then gives its place to podman; the server
+  is neither put in a scope nor limited, podman running it in a group of its own
+  ([gpu/ram.md](../gpu/ram.md)).
+- `--oom-score-adj 1000`: the server is the first program stopped when the RAM runs out, as the
+  guard marks a native one.
+- `--env LLAMA_API_KEY`: the key's variable, which llama-swap sets for the model's command, passes
+  into the container.
 
 ## 5. The 27B's VRAM Budget
 

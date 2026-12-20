@@ -1,9 +1,10 @@
 # The Machine's RAM: the Guard
 
 The models share the GPU's memory through llama-swap's `capacity` router, and the machine's RAM with
-everything else: the desktop, the editor, the virtual machines. llama-swap measures no RAM (v284,
-read on 2026-12-19). This document says how ai-ctl keeps a model from taking the RAM the rest of the
-machine needs, and why that way.
+everything else: the desktop, the editor, the virtual machines. llama-swap reports the machine's RAM
+among its performance metrics, `llamaswap_memory_available_bytes` for one, and decides no start on it:
+its router reads none of them (v284, read on 2026-12-20). This document says how ai-ctl keeps a model
+from taking the RAM the rest of the machine needs, and why that way.
 
 ---
 
@@ -112,8 +113,9 @@ context filled or its largest image made. It is the highest sum of `anon` and `s
 /sys/fs/cgroup/user.slice/user-<uid>.slice/user@<uid>.service/app.slice/ai-ctl-<model>-<pid>.scope/memory.stat
 ```
 
-`memory.peak` beside it counts the page cache too, and reads higher. For a model that declares its
-`ram_mib` already, `ai-ctl status` shows what it holds.
+`memory.peak` beside it counts the page cache too, and reads higher. For a native model that
+declares its `ram_mib` already, under an inventory that sets `ram_reserve_mib`, `ai-ctl status` shows
+what it holds: it lists the models the guard checked and started in a scope.
 
 A chat model keeps its past conversations in RAM: one long prompt does not reach its peak. Each was given
 conversations that fill its context, each new, until two in a row added less than 64 MiB.

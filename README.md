@@ -247,6 +247,7 @@ runs, which `logs <model>` streams.
   api-key                        the API key every client of the gateway sends
   gateway/gateway.json           the running gateway: PID, binary, address
   gateway/llama-swap.yaml        the configuration it runs
+  gateway/starts.json            the models the guard checked and started, beside starts.lock
   gateway/audiocpp/<model>.json  the configuration an audiocpp_server model's server reads
   logs/gateway.log               its output and its models'; the previous run's is gateway.log.1
 ```

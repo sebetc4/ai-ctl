@@ -85,6 +85,7 @@ path.
 | `~/.local/state/ai-ctl/api-key` | `up` | The API key every client of the gateway sends, readable by the user only |
 | `~/.local/state/ai-ctl/gateway/gateway.json` | `up` | The running gateway's record: PID, binary, address |
 | `~/.local/state/ai-ctl/gateway/llama-swap.yaml` | `up` | The configuration the gateway runs |
+| `~/.local/state/ai-ctl/gateway/starts.json` | `guard` | The models the guard checked and started in a scope, each with its PID, its start time and its `ram_mib`; `starts.lock` beside it is the lock a check holds |
 | `~/.local/state/ai-ctl/gateway/audiocpp/<model>.json` | `up` | The configuration an `audiocpp_server` model's server reads |
 | `~/.local/state/ai-ctl/logs/gateway.log` | `up` | The gateway's output and its models'; the previous run's is `gateway.log.1` |
 | `~/.local/state/ai-ctl/logs/build-<project>.log` | `build` | The output of CMake and the compilers of the last build |
@@ -93,14 +94,17 @@ The state directory and every directory under it are created at mode 0700.
 
 ### Concurrency
 
-Three locks keep two ai-ctl processes apart. A command that finds its lock taken fails at once,
-saying what the other ai-ctl is doing, as that one wrote it in the lock's file; it never waits.
+Four locks keep two ai-ctl processes apart. A command that finds one of the first three taken
+fails at once, saying what the other ai-ctl is doing, as that one wrote it in the lock's file; it
+never waits. The guard waits for the fourth, so that two models starting at once are checked one
+after the other ([gpu/ram.md](gpu/ram.md)).
 
 | Lock | Taken by |
 |---|---|
 | The builds' | `build`, `build update` during each build, `build use`, `build prune` |
 | The gateway's | `up`, `down`, `build prune`, `build --force` and `build update` while they install over a build, and `status` while it removes a stale record |
 | llama-swap's releases' | `gateway install` |
+| The starts', `gateway/starts.lock` | `guard`, while it checks a start against the RAM, and records it when the model runs in a scope |
 
 ## init
 
@@ -318,8 +322,10 @@ without the key. It also says when the inventory, a build
 or llama-swap changed since the gateway started, or another ai-ctl started it, and lists the processes an earlier gateway left
 on the GPU with the `kill` command that ends them. Its last lines tell the machine's RAM
 ([gpu/ram.md](gpu/ram.md)): what is available, what the guard keeps for the rest of the machine, what
-each running model holds of the RAM it declares, and what protection is missing, the inventory's
-reserve or `earlyoom`.
+each model the guard checked and started in a scope holds of the RAM it declares, and what
+protection is missing, the inventory's reserve or `earlyoom`. A model is checked only when it
+declares its `ram_mib` and the inventory its `ram_reserve_mib`; one in a container is checked but
+runs in no scope, and is not listed.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -368,7 +374,7 @@ The JSON document, with the gateway running:
 | `ram` | The machine's RAM; `null` when it cannot be read, with a warning on stderr |
 | `ram.available_mib` | What programs can still take without swapping |
 | `ram.reserve_mib` | The inventory's `ram_reserve_mib`; `null` when it sets none, no start then being checked, or when it cannot be read |
-| `ram.models` | Each running model that declares its RAM: its `id`, its `ram_mib`, and `held_mib`, the anonymous and shared memory its scope holds; `null` when they cannot be read |
+| `ram.models` | Each running model the guard checked and started in a scope, which needs its `ram_mib` and the inventory's `ram_reserve_mib`, a model in a container never listed: its `id`, its `ram_mib`, and `held_mib`, the anonymous and shared memory its scope holds; `null` when they cannot be read |
 | `ram.earlyoom` | `acts` when it runs and ignores the swap; `waits_for_swap`; `stopped`; `missing`; `null` when it cannot be told |
 
 A client can rely on the exit status, `running`, `gateway.pid`, `gateway.listen` and `gateway.url`.
