@@ -212,14 +212,14 @@ pub fn render_status(status: &Status) -> String {
     match &gateway.configuration {
         Configuration::Current => {}
         Configuration::Outdated => out.push_str(
-            "The inventory, a build or llama-swap changed since the gateway started; \
-             run `ai-ctl down`, then `ai-ctl up`, to apply it\n",
+            "The inventory, a build or llama-swap changed since the gateway started, \
+             or another ai-ctl started it; run `ai-ctl down`, then `ai-ctl up`, to apply it\n",
         ),
         Configuration::Unknown(reason) => {
             let _ = writeln!(
                 out,
-                "Cannot tell whether the gateway runs on what the inventory, the builds and \
-                 llama-swap give now: {reason}"
+                "Cannot tell whether the gateway runs on what this ai-ctl gives from the \
+                 inventory, the builds and llama-swap: {reason}"
             );
         }
     }
@@ -546,8 +546,8 @@ mod tests {
         assert_eq!(
             render_status(&status),
             "Gateway     running on http://127.0.0.1:8080 (PID 4242)\n\
-             The inventory, a build or llama-swap changed since the gateway started; \
-             run `ai-ctl down`, then `ai-ctl up`, to apply it\n"
+             The inventory, a build or llama-swap changed since the gateway started, \
+             or another ai-ctl started it; run `ai-ctl down`, then `ai-ctl up`, to apply it\n"
         );
         let mut gateway = serving(Some(vec![]), vec![]);
         gateway.configuration = Configuration::Unknown(
@@ -563,9 +563,9 @@ mod tests {
             render_status(&status),
             "Gateway     running on http://127.0.0.1:8080 (PID 4242)\n\
              Models      none loaded\n\
-             Cannot tell whether the gateway runs on what the inventory, the builds and \
-             llama-swap give now: cannot size the models to the GPU's memory: cannot read the \
-             GPU: NVML: Unknown Error\n"
+             Cannot tell whether the gateway runs on what this ai-ctl gives from the inventory, \
+             the builds and llama-swap: cannot size the models to the GPU's memory: cannot read \
+             the GPU: NVML: Unknown Error\n"
         );
     }
 

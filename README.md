@@ -309,8 +309,8 @@ it is measured, the overhead's every ten requests each way, the run's tables on 
 27B, a run of 5 repetitions takes about 20 minutes. A request that fails ends the run; the
 scenarios it completed before are saved, and the error names the saved run.
 
-A run refuses to start unless the gateway runs the configuration the inventory and the current
-builds give now, so that it records what it measures: the model's inventory entry, its source —
+A run refuses to start unless the gateway runs the configuration this ai-ctl gives from the
+inventory and the current builds, so that it records what it measures: the model's inventory entry, its source —
 the build, or the image and its digest —, its command line, and the machine. Comparing a native
 build with an image, or one setting with another, is an edit of the inventory, `ai-ctl down` and
 `ai-ctl up`, then one run each. `bench compare` sets saved runs side by side, one table per

@@ -274,7 +274,8 @@ Before starting, `up` pulls the images the models run on, and refuses when:
 
 On a running gateway, `up` does nothing when the configuration, address and release are unchanged,
 its binary not replaced since it started, and its `/health` answers, and refuses otherwise: `down`,
-then `up`, applies a changed inventory, build or release, runs the binary `gateway install` checked
+then `up`, applies a changed inventory, build or release, or the configuration of another ai-ctl,
+which names its own path as each model's guard, runs the binary `gateway install` checked
 again, and restarts a recorded gateway that does not answer; that error quotes the
 log's last lines. A gateway that never answers is stopped and its record removed; one that
 outlives the stop stays recorded. An answer on the address counts only from the socket of the
@@ -314,7 +315,7 @@ server stays up and answers its `/health` with `"loaded": false` once it refused
 again after its start, such as after its engine stopped, and ends 2 to 3 s after a refused first
 load, the model then leaving the list. `status` asks each ready model's own server, on its port and
 without the key. It also says when the inventory, a build
-or llama-swap changed since the gateway started, and lists the processes an earlier gateway left
+or llama-swap changed since the gateway started, or another ai-ctl started it, and lists the processes an earlier gateway left
 on the GPU with the `kill` command that ends them. Its last lines tell the machine's RAM
 ([gpu/ram.md](gpu/ram.md)): what is available, what the guard keeps for the rest of the machine, what
 each running model holds of the RAM it declares, and what protection is missing, the inventory's
@@ -360,7 +361,7 @@ The JSON document, with the gateway running:
 | `gateway.url` | That address as a URL |
 | `gateway.models` | Each model it runs, its `id` and its `state` as llama-swap gives it, such as `starting`, `ready` or `stopping`; `[]` when none is loaded, `null` when the gateway's API did not answer |
 | `gateway.models[].loaded` | Whether a `ready` model's server says it holds its model: `false` for Basalt once it refused to load it, its requests then answered 503 with the reason; `null` when the server tells nothing of it, as every other kind's, or for a model not `ready`; `null` too when its server could not be read within 1 s, with a warning on stderr |
-| `gateway.configuration` | Its `state`: `current`; `outdated` when the inventory, a build or llama-swap changed since the gateway started; `unknown` when that cannot be worked out, with why in `reason`, `null` otherwise |
+| `gateway.configuration` | Its `state`: `current`; `outdated` when the inventory, a build or llama-swap changed since the gateway started, or another ai-ctl started it, such as a release beside a development build, the configuration naming that ai-ctl as each model's guard; `unknown` when that cannot be worked out, with why in `reason`, `null` otherwise |
 | `gateway.gpu_mib` | The GPU memory the gateway's processes hold, `0` when they hold none; `null` when the GPU or the driver does not tell |
 | `gpu` | `used_mib` and `usable_mib`; `null` when the GPU cannot be read |
 | `leftovers` | The processes an earlier gateway left on the GPU, each with its `pid`, its `name` and its `mib`, `null` when the driver does not tell |
@@ -464,8 +465,8 @@ and path.
 | `session` | Sessions of 10 turns, the history sent back at each: the time to the first token and the tokens taken from the cache, turn by turn |
 | `overhead` | The same short request through the gateway and straight to the model's server, 50 times each way |
 
-A run refuses to start unless the gateway runs the configuration the inventory and the current
-builds give now, which needs the GPU read, since the models are sized to its memory. A model whose
+A run refuses to start unless the gateway runs the configuration this ai-ctl gives from the
+inventory and the current builds, which needs the GPU read, since the models are sized to its memory. A model whose
 context cannot hold a session's last turn, about 23K tokens, is
 refused the `session` scenario; `--scenario` runs the others. A request that fails ends the run:
 the scenarios completed before it are printed and saved as the run, then the command fails with

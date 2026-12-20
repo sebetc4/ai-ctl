@@ -309,7 +309,7 @@ impl Bench<'_> {
     }
 
     /// What the gateway runs `model` with, and on what machine. The
-    /// gateway must run the configuration the inventory gives now, or the
+    /// gateway must run the configuration this ai-ctl gives from the inventory, or the
     /// run would record another model, source or flags than it measures.
     fn setup(&self, model: &str, events: &mut dyn FnMut(Event)) -> Result<Setup> {
         let prepared = self.configurator.prepare()?;
@@ -329,7 +329,7 @@ impl Bench<'_> {
             })?;
         ensure!(
             self.gateway.config()?.as_deref() == Some(prepared.config.to_yaml().as_str()),
-            "the gateway runs another configuration than the inventory and the builds give now; \
+            "the gateway runs another configuration than this ai-ctl gives from the inventory and the builds; \
              restart it with `ai-ctl down` and `ai-ctl up` so that the run records what it measures"
         );
         let backend = prepared
@@ -1925,7 +1925,7 @@ mod tests {
         let error = world.run(&Scenario::ALL).0.unwrap_err().to_string();
         assert_eq!(
             error,
-            "the gateway runs another configuration than the inventory and the builds give now; \
+            "the gateway runs another configuration than this ai-ctl gives from the inventory and the builds; \
              restart it with `ai-ctl down` and `ai-ctl up` so that the run records what it \
              measures"
         );

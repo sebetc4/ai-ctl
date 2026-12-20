@@ -875,8 +875,8 @@ fn gateway_check(inspection: &Inspection) -> Check {
             return Check::warn(
                 NAME,
                 format!(
-                    "{at}, on another configuration, address or release than the inventory, \
-                     the builds and llama-swap give now"
+                    "{at}, on another configuration, address or release than this ai-ctl \
+                     gives from the inventory, the builds and llama-swap"
                 ),
                 fix("ai-ctl down && ai-ctl up"),
             );
@@ -3660,7 +3660,7 @@ mod tests {
         *side.gateway.config.borrow_mut() = Some("models: {}\n".into());
         let gateway = side.check("Gateway");
         assert_eq!(gateway.status, Status::Warn);
-        assert!(gateway.detail.ends_with("on another configuration, address or release than the inventory, the builds and llama-swap give now"));
+        assert!(gateway.detail.ends_with("on another configuration, address or release than this ai-ctl gives from the inventory, the builds and llama-swap"));
         assert_eq!(gateway.remedy.as_deref(), Some("ai-ctl down && ai-ctl up"));
 
         let mut side = GatewaySide::serving();

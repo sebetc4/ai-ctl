@@ -259,7 +259,7 @@ impl Lifecycle<'_> {
             ensure!(
                 self.inspector().is_current(&record, &target)?,
                 "the gateway (PID {}) runs on another configuration, address or release \
-                 than the inventory, the builds and llama-swap give now; \
+                 than this ai-ctl gives from the inventory, the builds and llama-swap; \
                  run `ai-ctl down`, then `ai-ctl up`",
                 record.pid
             );
@@ -1356,8 +1356,9 @@ mod tests {
             .insert(1234, format!("{SWAP_BINARY} (deleted)").into());
         assert_eq!(
             message(world.up().0),
-            "the gateway (PID 1234) runs on another configuration, address or release than the \
-             inventory, the builds and llama-swap give now; run `ai-ctl down`, then `ai-ctl up`"
+            "the gateway (PID 1234) runs on another configuration, address or release than \
+             this ai-ctl gives from the inventory, the builds and llama-swap; \
+             run `ai-ctl down`, then `ai-ctl up`"
         );
         assert_eq!(world.gateway.started.get(), 0);
 
@@ -1433,7 +1434,7 @@ mod tests {
             assert_eq!(
                 message(world.up().0),
                 "the gateway (PID 1234) runs on another configuration, address or release than \
-                 the inventory, the builds and llama-swap give now; \
+                 this ai-ctl gives from the inventory, the builds and llama-swap; \
                  run `ai-ctl down`, then `ai-ctl up`"
             );
             assert_eq!(world.gateway.started.get(), 0);
