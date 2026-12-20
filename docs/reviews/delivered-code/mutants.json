@@ -1439,6 +1439,26 @@
       "test": "infrastructure::launcher::tests::a_program_that_cannot_be_run_is_named_with_why",
       "review": "2026-12-20-basalt-adoption-phase-3",
       "finding": 25
+    },
+    {
+      "id": "M156",
+      "kind": "a truncation removed",
+      "file": "src/domain/earlyoom.rs",
+      "text": "(kib / 1024.0).floor()",
+      "replacement": "(kib / 1024.0)",
+      "test": "domain::earlyoom::tests::a_threshold_with_decimals_is_read_as_earlyoom_reads_it",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 13
+    },
+    {
+      "id": "M157",
+      "kind": "a boundary moved",
+      "file": "src/domain/earlyoom.rs",
+      "text": "percent >= 100.0",
+      "replacement": "percent > 100.0",
+      "test": "domain::earlyoom::tests::a_threshold_with_decimals_is_read_as_earlyoom_reads_it",
+      "review": "2026-12-20-basalt-adoption-phase-3",
+      "finding": 13
     }
   ]
 }

@@ -61,14 +61,15 @@ pub fn trigger(args: &[String]) -> Trigger {
             None => {}
         }
     }
-    // The second number of a pair is SIGKILL's threshold.
-    let first = |value: &str| value.split(',').next().and_then(|n| n.parse::<u64>().ok());
+    // The second number of a pair is SIGKILL's threshold. earlyoom takes a
+    // decimal number, and exits on a value that is none.
+    let first = |value: &str| value.split(',').next().and_then(|n| n.parse::<f64>().ok());
     let [memory_percent, memory_kib, swap_percent, swap_kib] = values;
     let percent = |value: &str| format!("{} %", value.split(',').next().unwrap_or(value));
     let mib = |value: &str| {
         first(value).map_or_else(
             || format!("{value} KiB"),
-            |kib| format!("{} MiB", kib >> 10),
+            |kib| format!("{} MiB", (kib / 1024.0).floor()),
         )
     };
     let available = match (memory_percent, memory_kib) {
@@ -80,7 +81,7 @@ pub fn trigger(args: &[String]) -> Trigger {
     let ignores_swap = swap_kib.is_none()
         && swap_percent
             .and_then(first)
-            .is_some_and(|percent| percent >= 100);
+            .is_some_and(|percent| percent >= 100.0);
     Trigger {
         available,
         waits_for_swap: !ignores_swap,
@@ -135,6 +136,22 @@ mod tests {
         // The last one given counts.
         assert!(read("-s 100 -s 10").waits_for_swap);
         assert!(read("-s nonsense").waits_for_swap);
+    }
+
+    #[test]
+    fn a_threshold_with_decimals_is_read_as_earlyoom_reads_it() {
+        // earlyoom 1.9.0 takes a decimal number for each threshold.
+        assert!(!read("-s 100.0").waits_for_swap);
+        assert!(!read("-s100.0").waits_for_swap);
+        assert!(!read("-s 100.0,100.0").waits_for_swap);
+        assert!(read("-s 99.99").waits_for_swap);
+        assert_eq!(read("-M 6553600.5 -s 100"), expected("6400 MiB", false));
+        assert_eq!(read("-M6553600.5,4194304.5"), expected("6400 MiB", true));
+        assert_eq!(read("-M 1023.9"), expected("0 MiB", true));
+        assert_eq!(
+            read("-m 4.5 -M 409600.0"),
+            expected("the lower of 4.5 % and 400 MiB", true)
+        );
     }
 
     #[test]
