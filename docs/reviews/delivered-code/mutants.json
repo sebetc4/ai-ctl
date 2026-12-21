@@ -114,8 +114,8 @@
       "id": "M15",
       "kind": "a check removed",
       "file": "src/domain/gateway_config.rs",
-      "text": "        vec![\"--config\".to_owned(), text.path(&path)],",
-      "replacement": "        vec![\"--config\".to_owned(), path.to_string_lossy().into_owned()],",
+      "text": "[store_path.as_path(), server_files.api_key]",
+      "replacement": "[server_files.api_key]",
       "test": "domain::gateway_config::tests::an_audiocpp_path_the_yaml_cannot_hold_is_refused",
       "review": "2026-11-04-audio-image-backends",
       "finding": 33
@@ -1104,8 +1104,8 @@
       "id": "M122",
       "kind": "a guard forced to pass",
       "file": "src/domain/gateway_config.rs",
-      "text": "!path.contains('?')",
-      "replacement": "true",
+      "text": "activity_store.contains('?')",
+      "replacement": "false",
       "test": "domain::gateway_config::tests::a_gateway_directory_the_yaml_cannot_hold_is_refused_for_the_activity_store",
       "review": "2026-12-21-image-video-models-phase-3",
       "finding": 5
@@ -1124,8 +1124,8 @@
       "id": "M124",
       "kind": "a guard loosened",
       "file": "src/domain/gateway_config.rs",
-      "text": "!path.chars().any(is_control_or_separator)",
-      "replacement": "!path.chars().any(|c| matches!(c, '\\u{2028}' | '\\u{2029}'))",
+      "text": "!text.chars().any(is_control_or_separator)",
+      "replacement": "!text.chars().any(|c| matches!(c, '\\u{2028}' | '\\u{2029}'))",
       "test": "domain::gateway_config::tests::a_gateway_directory_the_yaml_cannot_hold_is_refused_for_the_activity_store",
       "review": "2026-12-21-image-video-models-phase-3",
       "finding": 12
@@ -1134,8 +1134,8 @@
       "id": "M125",
       "kind": "an if guard forced false",
       "file": "src/application/doctor.rs",
-      "text": ".all(|error| matches!(error, ConfigError::ActivityStorePath(_)))",
-      "replacement": ".all(|_| false)",
+      "text": "ConfigError::OwnPath { variable, .. } => format!(",
+      "replacement": "ConfigError::OwnPath { variable, .. } if false => format!(",
       "test": "application::doctor::tests::an_activity_store_the_state_directory_gives_is_not_sent_to_the_inventory",
       "review": "2026-12-21-release-0-4-2",
       "finding": 19
@@ -1154,8 +1154,8 @@
       "id": "M127",
       "kind": "a guard loosened",
       "file": "src/domain/gateway_config.rs",
-      "text": "!path.contains(\"${\")",
-      "replacement": "!path.contains('$')",
+      "text": "!text.contains(\"${\")",
+      "replacement": "!text.contains('$')",
       "test": "domain::gateway_config::tests::a_gateway_directory_holding_a_dollar_braces_a_hash_or_a_percent_is_kept_for_the_activity_store",
       "review": "2026-12-21-release-0-4-2",
       "finding": 8
@@ -1189,6 +1189,16 @@
       "test": "domain::recipe::tests::each_new_recipe_keeps_the_repository_and_options_it_is_built_with",
       "review": "2026-12-21-release-0-4-2",
       "finding": 14
+    },
+    {
+      "id": "M131",
+      "kind": "a check removed",
+      "file": "src/domain/gateway_config.rs",
+      "text": "[store_path.as_path(), server_files.api_key]",
+      "replacement": "[store_path.as_path()]",
+      "test": "domain::gateway_config::tests::a_key_file_path_the_yaml_cannot_hold_is_refused",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 1
     }
   ]
 }

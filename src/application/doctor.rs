@@ -33,10 +33,6 @@ use super::toolchain::{self, fix};
 
 /// The architecture native builds target.
 const BLACKWELL: u32 = 12;
-/// The remedy of an activity store's path the state directory gives, which
-/// no edit of the inventory cures.
-const STATE_HOME_REMEDY: &str =
-    "set XDG_STATE_HOME to an absolute path with no `${`, `?`, control character or line separator";
 /// The device the gateway gives a model's container.
 const CDI_ALL: &str = GPU_DEVICE;
 /// Below this, a process holds a background context: in hybrid graphics the
@@ -264,18 +260,22 @@ impl Doctor<'_> {
                 ),
             ),
             Err(err) => match err.downcast_ref::<InvalidConfig>() {
-                Some(InvalidConfig(errors))
-                    if errors
-                        .iter()
-                        .all(|error| matches!(error, ConfigError::ActivityStorePath(_))) =>
-                {
-                    Check::fail(NAME, format!("{err:#}"), fix(STATE_HOME_REMEDY))
+                Some(InvalidConfig(errors)) => {
+                    let mut remedies: Vec<String> = Vec::new();
+                    for error in errors {
+                        let remedy = match error {
+                            ConfigError::OwnPath { variable, .. } => format!(
+                                "set {variable} to an absolute path with no `${{`, `?`, control \
+                                 character, line separator, U+FFFE or U+FFFF"
+                            ),
+                            _ => format!("fix {}", self.inventory.location().display()),
+                        };
+                        if !remedies.contains(&remedy) {
+                            remedies.push(remedy);
+                        }
+                    }
+                    Check::fail(NAME, format!("{err:#}"), fix(remedies.join("; ")))
                 }
-                Some(_) => Check::fail(
-                    NAME,
-                    format!("{err:#}"),
-                    fix(format!("fix {}", self.inventory.location().display())),
-                ),
                 None => Check::skip(NAME, "needs the inventory, its builds and the GPU"),
             },
         }
@@ -1083,6 +1083,7 @@ mod tests {
     struct GatewaySide {
         gpu: Probed<Gpu>,
         inventory: FakeStore,
+        builds: FakeBuilds,
         releases: FakeReleases,
         gateway: FakeGateway,
         processes: FakeProcesses,
@@ -1096,6 +1097,7 @@ mod tests {
             Self {
                 gpu: Probed::Found(gpu()),
                 inventory: installed(),
+                builds: FakeBuilds::current_b11538(),
                 releases: FakeReleases::current("v285"),
                 gateway: FakeGateway::default(),
                 processes: FakeProcesses::default(),
@@ -1138,7 +1140,7 @@ mod tests {
                 cdi: &host.cdi,
                 power: &host.power,
                 inventory: &self.inventory,
-                builds: &FakeBuilds::current_b11538(),
+                builds: &self.builds,
                 programs: &FakePrograms::default(),
                 releases: &self.releases,
                 gateway: &self.gateway,
@@ -3243,9 +3245,48 @@ mod tests {
         assert_eq!(
             remedy,
             Some(
-                "set XDG_STATE_HOME to an absolute path with no `${`, `?`, control character or \
-                 line separator"
+                "set XDG_STATE_HOME to an absolute path with no `${`, `?`, control character, \
+                 line separator, U+FFFE or U+FFFF"
             )
+        );
+    }
+
+    #[test]
+    fn a_state_directory_an_audiocpp_model_reads_from_is_not_sent_to_the_inventory() {
+        let v0_9_5 = crate::domain::build::BuildId::parse("v0.9.5").unwrap();
+        let mut side = GatewaySide::new();
+        side.gateway.dir = Some("/state/${x}/gateway");
+        side.builds.builds.push(Build {
+            project: "audio.cpp".into(),
+            cmake_flags: crate::application::fakes::recipe_flags(&crate::domain::recipe::AUDIO_CPP),
+            id: v0_9_5.clone(),
+            patches: vec!["api-key.patch".into()],
+            ..b11538()
+        });
+        side.builds
+            .other_currents
+            .insert("audio.cpp".into(), v0_9_5);
+        let state = "set XDG_STATE_HOME to an absolute path with no `${`, `?`, control character, \
+                     line separator, U+FFFE or U+FFFF";
+        let mut parts = with_an_audiocpp_model(&[]);
+        side.inventory = stored(parts.clone());
+        let refused = side.check("Gateway configuration");
+        assert_eq!(
+            (refused.status, refused.remedy.as_deref()),
+            (Status::Fail, Some(state))
+        );
+
+        // A value of the inventory's own beside it needs the inventory too.
+        parts.models[0].flags.insert(
+            "chat-template-file".into(),
+            FlagValue::Text("${HOME}/t.jinja".into()),
+        );
+        side.inventory = stored(parts);
+        assert_eq!(
+            side.check("Gateway configuration").remedy,
+            Some(format!(
+                "fix /home/user/.config/ai-ctl/inventory.toml; {state}"
+            ))
         );
     }
 

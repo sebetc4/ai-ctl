@@ -236,7 +236,9 @@ pub enum ConfigError {
         "model `{model}`: `{text}` contains `${{`, which llama-swap reads as a macro and cannot escape"
     )]
     Macro { model: String, text: String },
-    #[error("model `{model}`: {text:?} contains a control character or a line separator")]
+    #[error(
+        "model `{model}`: {text:?} contains a control character, a line separator, U+FFFE or U+FFFF"
+    )]
     ControlCharacter { model: String, text: String },
     #[error("model `{model}`: path {path:?} is not valid UTF-8")]
     NonUtf8Path { model: String, path: PathBuf },
@@ -250,11 +252,17 @@ pub enum ConfigError {
     )]
     NoPool { margin_mib: u32, gpu_mib: u64 },
     #[error(
-        "llama-swap's activity store cannot be {0:?}: its path must be UTF-8, with no `${{`, \
-         `?`, control character or line separator; it lies under XDG_STATE_HOME, or \
-         ~/.local/state when that is unset: set XDG_STATE_HOME to an absolute path without them"
+        "llama-swap's configuration cannot hold {path:?}: it must be UTF-8, with no `${{`, `?`, \
+         control character, line separator, U+FFFE or U+FFFF; it lies under {variable}, or that \
+         directory's default in the home directory when it is unset: set {variable} to an \
+         absolute path without them"
     )]
-    ActivityStorePath(PathBuf),
+    OwnPath {
+        /// The environment variable that moves ai-ctl's directory holding
+        /// the path.
+        variable: &'static str,
+        path: PathBuf,
+    },
 }
 
 /// Every reason the inventory cannot be written as a configuration, in the
@@ -291,19 +299,30 @@ pub fn generate(
             gpu_mib,
         });
     }
+    let refused_program = runtimes
+        .values()
+        .filter_map(|runtime| match runtime {
+            Runtime::Native(program) => Some(program.as_path()),
+            Runtime::Image(_) => None,
+        })
+        .find(|path| !fits_the_configuration(path));
     let store_path = server_files.dir.join(ACTIVITY_STORE);
-    let activity_store = store_path
-        .to_str()
-        .filter(|path| {
-            !path.contains("${")
-                && !path.contains('?')
-                && !path.chars().any(is_control_or_separator)
-        })
-        .unwrap_or_else(|| {
-            errors.push(ConfigError::ActivityStorePath(store_path.clone()));
-            ""
-        })
-        .to_owned();
+    let activity_store = lossy(&store_path);
+    // One path speaks for its directory, whose every path breaks the same
+    // rules; `?` ends the store's path alone, for llama-swap's SQLite driver.
+    let refused_in_state = [store_path.as_path(), server_files.api_key]
+        .into_iter()
+        .find(|path| !fits_the_configuration(path))
+        .or_else(|| activity_store.contains('?').then_some(&store_path));
+    for (variable, refused) in [
+        ("XDG_DATA_HOME", refused_program),
+        ("XDG_STATE_HOME", refused_in_state),
+    ] {
+        errors.extend(refused.map(|path| ConfigError::OwnPath {
+            variable,
+            path: path.to_owned(),
+        }));
+    }
     if !errors.is_empty() {
         return Err(InvalidConfig(errors));
     }
@@ -325,6 +344,19 @@ pub fn generate(
         preload,
         runs_jobs,
     })
+}
+
+/// Whether the configuration can hold `path`, one of ai-ctl's own
+/// directories'.
+fn fits_the_configuration(path: &Path) -> bool {
+    path.to_str()
+        .is_some_and(|text| !text.contains("${") && !text.chars().any(is_control_or_separator))
+}
+
+/// One of ai-ctl's own paths as the configuration writes it, [`generate`]
+/// refusing one that is not UTF-8.
+fn lossy(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
 }
 
 /// The entry of `model`, taking its budget from `pool`, each error found
@@ -366,7 +398,7 @@ fn entry(
         }
     };
     let (mut lines, cmd_stop) = match runtime {
-        Runtime::Native(binary) => (vec![vec![text.path(binary)]], None),
+        Runtime::Native(binary) => (vec![vec![lossy(binary)]], None),
         Runtime::Image(image) => {
             let name = format!("{CONTAINER_PREFIX}{}", model.id);
             let lines = container(inventory.models_dir(), image, &name, text);
@@ -480,7 +512,7 @@ fn sd_server(inventory: &Inventory, model: &Model, text: Text, api_key: &Path) -
         vec!["--listen-ip".to_owned(), HOST.to_owned()],
         vec!["--listen-port".to_owned(), PORT.to_owned()],
         vec!["--eager-load".to_owned()],
-        vec!["--api-key-file".to_owned(), text.path(api_key)],
+        vec!["--api-key-file".to_owned(), lossy(api_key)],
     ];
     lines.extend(files(inventory, BackendKind::SdServer, model, text));
     lines.extend(flags(inventory, BackendKind::SdServer, model, text));
@@ -501,7 +533,7 @@ fn audiocpp_server(
         .join(AUDIOCPP_DIR)
         .join(format!("{}.json", model.id));
     let mut lines = vec![
-        vec!["--config".to_owned(), text.path(&path)],
+        vec!["--config".to_owned(), lossy(&path)],
         vec!["--no-ui".to_owned()],
         vec!["--host".to_owned(), HOST.to_owned()],
         vec!["--port".to_owned(), PORT.to_owned()],
@@ -1203,6 +1235,18 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn the_refusal_of_a_character_the_yaml_parser_refuses_names_it() {
+        for (character, name) in [("\u{fffe}", "U+FFFE"), ("\u{ffff}", "U+FFFF")] {
+            let mut parts = parts();
+            parts.models[0]
+                .flags
+                .insert("zzz".into(), FlagValue::Text(character.into()));
+            let in_a_flag = InvalidConfig(generated(parts).unwrap_err()).to_string();
+            assert!(in_a_flag.contains(name), "{in_a_flag}");
+        }
+    }
+
     /// A model of `backend` in `dir`, with `files` and `flags` and no other
     /// field set.
     fn served(id: &str, backend: &str, dir: &str, files: &[(&str, &str)], flags: Flags) -> Model {
@@ -1644,7 +1688,8 @@ mod tests {
             &generated_with((parts, runtimes)).unwrap_err()[..],
             [ConfigError::ControlCharacter { model, .. }] if model == "qwen3-tts-q8"
         ));
-        // And the gateway's directory through `--config`, for each model.
+        // And the gateway's directory through `--config`, refused once for
+        // the models and the activity store.
         let refused = generated_in(
             audio_and_image(),
             ServerFiles {
@@ -1656,11 +1701,10 @@ mod tests {
         assert!(
             matches!(
                 &refused[..],
-                [
-                    ConfigError::Macro { .. },
-                    ConfigError::Macro { .. },
-                    ConfigError::ActivityStorePath(_)
-                ]
+                [ConfigError::OwnPath {
+                    variable: "XDG_STATE_HOME",
+                    ..
+                }]
             ),
             "{refused:?}"
         );
@@ -1706,10 +1750,10 @@ mod tests {
             assert_eq!(
                 refusals(dir),
                 [format!(
-                    "llama-swap's activity store cannot be {shown}: its path must be UTF-8, with no \
-                     `${{`, `?`, control character or line separator; it lies under \
-                     XDG_STATE_HOME, or ~/.local/state when that is unset: set XDG_STATE_HOME to \
-                     an absolute path without them"
+                    "llama-swap's configuration cannot hold {shown}: it must be UTF-8, with no \
+                     `${{`, `?`, control character, line separator, U+FFFE or U+FFFF; it lies under \
+                     XDG_STATE_HOME, or that directory's default in the home directory when it is \
+                     unset: set XDG_STATE_HOME to an absolute path without them"
                 )]
             );
         }
@@ -1754,8 +1798,7 @@ mod tests {
     #[test]
     fn a_key_file_path_the_yaml_cannot_hold_is_refused() {
         use std::os::unix::ffi::OsStrExt;
-        // The key file reaches the configuration through `--api-key-file`,
-        // for the sd-server model alone.
+        // The key file reaches the configuration through `--api-key-file`.
         let generated = |api_key: &Path| {
             generated_in(
                 audio_and_image(),
@@ -1765,28 +1808,22 @@ mod tests {
                 },
             )
         };
+        let refused = |path: &Path| {
+            Err(vec![ConfigError::OwnPath {
+                variable: "XDG_STATE_HOME",
+                path: path.to_owned(),
+            }])
+        };
         assert_eq!(
             generated(Path::new("/state/${x}/api-key")),
-            Err(vec![ConfigError::Macro {
-                model: "flux-3-image-klein".into(),
-                text: "/state/${x}/api-key".into(),
-            }])
+            refused("/state/${x}/api-key".as_ref())
         );
         assert_eq!(
             generated(Path::new("/state/a\u{2028}  evil:/api-key")),
-            Err(vec![ConfigError::ControlCharacter {
-                model: "flux-3-image-klein".into(),
-                text: "/state/a\u{2028}  evil:/api-key".into(),
-            }])
+            refused("/state/a\u{2028}  evil:/api-key".as_ref())
         );
         let odd = PathBuf::from(std::ffi::OsStr::from_bytes(b"/home/s\xe9b/state/api-key"));
-        assert_eq!(
-            generated(&odd),
-            Err(vec![ConfigError::NonUtf8Path {
-                model: "flux-3-image-klein".into(),
-                path: odd.clone(),
-            }])
-        );
+        assert_eq!(generated(&odd), refused(&odd));
         // A space is quoted for llama-swap's splitter, as a model's file is.
         let yaml = generated(Path::new("/home/me/AI state/api-key"))
             .unwrap()
@@ -2191,8 +2228,8 @@ routing:
                 GPU_MIB,
                 server_files()
             ),
-            Err(InvalidConfig(vec![ConfigError::NonUtf8Path {
-                model: "qwen".into(),
+            Err(InvalidConfig(vec![ConfigError::OwnPath {
+                variable: "XDG_DATA_HOME",
                 path: odd
             }]))
         );

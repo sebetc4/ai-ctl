@@ -338,7 +338,8 @@ shell-like split, inside a YAML literal block, and refuses a value that contains
 - U+2028 or U+2029, which llama-swap's YAML parser reads as line ends. Such a character in a flag
   value, invisible or written as a TOML `\u2028` escape, ended the `cmd` block and added a model
   of the value's own, whose command llama-swap ran on the host (finding 3 of the review,
-  reproduced end to end).
+  reproduced end to end);
+- U+FFFE or U+FFFF, which llama-swap's YAML parser refuses anywhere in a file.
 
 With these refused, a value cannot leave its word. The same holds for every text an
 `audiocpp_server` model's configuration carries, which the YAML holds too. What the inventory
