@@ -1909,6 +1909,26 @@
       "test": "application::bench::tests::a_fresh_request_comes_after_the_context_is_set_aside",
       "review": "2026-12-21-basalt-adoption-roadmap",
       "finding": 13
+    },
+    {
+      "id": "M204",
+      "kind": "a remedy's expression removed",
+      "file": "src/application/doctor.rs",
+      "text": "; s/--avoid '\\^\\((qemu-\\.\\*\\|code\\.\\*\\|)*/--avoid '^(qemu-.*|code.*|/}",
+      "replacement": "}",
+      "test": "infrastructure::host::tests::earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds",
+      "review": "2026-12-21-basalt-adoption-roadmap",
+      "finding": 1
+    },
+    {
+      "id": "M205",
+      "kind": "a repetition removed",
+      "file": "src/application/doctor.rs",
+      "text": "; s/--avoid '\\^\\((qemu-\\.\\*\\|code\\.\\*\\|)*/--avoid '^(qemu-.*|code.*|/}",
+      "replacement": "; s/--avoid '\\^\\(/&qemu-.*|code.*|/}",
+      "test": "infrastructure::host::tests::earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds",
+      "review": "2026-12-21-basalt-adoption-roadmap",
+      "finding": 1
     }
   ]
 }

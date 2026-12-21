@@ -241,6 +241,16 @@
       "reason": "docs/commands.md's Environment table lists the variables ai-ctl itself reads, and states nothing of what reaches the programs it runs; each variable ai-ctl takes out is stated where its reader looks: CHANGELOG.md for LLAMA_ARG_*, docs/security.md for the UV_* a Basalt build sets aside, docs/builds.md and docs/commands.md for PYTHONPATH, PYTHONHOME and PYTHONNOUSERSITE"
     },
     {
+      "fingerprint": "bugs | docs/gpu/ram.md + src/application/doctor.rs + src/application/lifecycle.rs + src/infrastructure/launcher.rs | Doctor::user_systemd_check + Lifecycle::up + Lifecycle::user_systemd + top level + words",
+      "axis": "bugs",
+      "effect": "wrong action",
+      "title": "native models stop starting once the user's last session ends, after up checked the user's systemd",
+      "state": "rejected",
+      "review": "2026-12-21-basalt-adoption-roadmap",
+      "finding": 12,
+      "reason": "settled on systemd v259's logind, read on 2026-12-21 at the user's word: a session leaves its user's list only once its scope is inactive (session_may_gc, manager_gc), and every class but the manager's pins the user (SESSION_CLASS_PIN_USER, user_pinned_by_sessions), so a gateway left in an ssh session's scope keeps the user's manager and $XDG_RUNTIME_DIR; one started from the desktop lives in user@.service's own scopes and ends with it at the last logout (the verifier's journal of 2026-12-17)"
+    },
+    {
       "fingerprint": "the CLI's contract | docs/gpu/llama-swap.md | top level",
       "axis": "the CLI's contract",
       "effect": "none",

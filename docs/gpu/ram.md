@@ -76,19 +76,20 @@ the commands, and warns when it is missing, stopped or waits for the swap:
 
 ```bash
 sudo dnf install earlyoom
-sudo sed -i -E "/^EARLYOOM_ARGS=/{s/(^EARLYOOM_ARGS=\"|[[:space:]])-[mMsS][[:space:]]*[0-9.,]+/\1/g; s/^EARLYOOM_ARGS=\"/&-M 6553600,4194304 -s 100,100 --ignore '^(qemu-.*|code.*)\$' /}" /etc/default/earlyoom
+sudo sed -i -E "/^EARLYOOM_ARGS=/{s/(^EARLYOOM_ARGS=\"|[[:space:]])-[mMsS][[:space:]]*[0-9.,]+/\1/g; s/^EARLYOOM_ARGS=\"/&-M 6553600,4194304 -s 100,100 /; s/--avoid '\^\((qemu-\.\*\|code\.\*\|)*/--avoid '^(qemu-.*|code.*|/}" /etc/default/earlyoom
 sudo systemctl enable --now earlyoom
 ```
 
 The `sed` takes every threshold out of `EARLYOOM_ARGS`, `-m`, `-M`, `-s` and `-S` whatever their values,
-then puts ai-ctl's at its head; the line's other options stay.
+then puts ai-ctl's at its head, and VS Code and the virtual machines at the head of Fedora's `--avoid`,
+once however often it runs; the line's other options stay.
 
 | Option | Why |
 |---|---|
 | `-M 6553600,4194304` | Asks a program to stop at 6400 MiB available at the most, and kills it at 4096 at the most. `earlyoom` turns each size into a share of the RAM, 10.05 and 6.43 %, then compares it with what programs can use, `MemAvailable` and `AnonPages`, which is less than the whole: it acted at 5450 MiB on 2026-12-20, 91 % of the RAM used. The reserve, 8192 MiB, is above it, so that a start is refused before a running model is in danger |
 | `-s 100,100` | Ignores the swap. Fedora's options act only once its free part is under 10 % too, which is the stall itself |
-| `--ignore '^(qemu-.*\|code.*)$'` | Never chooses a virtual machine nor VS Code |
-| `--prefer`, `--avoid`, `-r 0` | Fedora's own, kept |
+| `--avoid '^(qemu-.*\|code.*\|…)$'` | Chooses a virtual machine or VS Code after the rest: `earlyoom` takes 300 from their score, and keeps the last `--avoid` it is given, Fedora's, which the names join. Never `--ignore`, which spares any program of such a name, and any account names its own: one called `codehog` that fills the RAM is left alone (`earlyoom` 1.9.0 in `--dryrun`, 2026-12-21) |
+| `--prefer`, `--avoid`'s other names, `-r 0` | Fedora's own, kept |
 
 Fedora's `-m 4` goes with its `-M`: given both, `earlyoom` acts on the lower (earlyoom(1), 1.9.0), so the
 `sed` takes it out too.

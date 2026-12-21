@@ -121,7 +121,7 @@ mod tests {
     #[test]
     fn the_options_ai_ctl_gives_act_on_the_ram_alone() {
         assert_eq!(
-            read("-r 0 -M 6553600,4194304 -s 100,100 --ignore ^(qemu-.*|code.*)$"),
+            read("-r 0 -M 6553600,4194304 -s 100,100 --avoid ^(qemu-.*|code.*|dnf)$"),
             expected("6400 MiB", false)
         );
     }

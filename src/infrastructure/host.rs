@@ -1122,19 +1122,17 @@ mod tests {
                 "6553600,4194304",
                 "-s",
                 "100,100",
-                "--ignore",
-                "^(qemu-.*|code.*)$",
                 "-r",
                 "0",
                 "--prefer",
                 "^(Web Content)$",
                 "--avoid",
-                "^(dnf|sway)$"
+                "^(qemu-.*|code.*|dnf|sway)$"
             ]
         );
         assert_eq!(
             options_after_the_remedy("-m4 -M409600.5 -S 1024", 1),
-            options[..6]
+            options[..4]
         );
         // Run again, as on a unit stopped since, it changes nothing earlyoom reads.
         let again = options_after_the_remedy(fedoras, 2);
