@@ -1,6 +1,7 @@
 //! `gateway config`: the gateway's configuration, generated from the
 //! installed inventory, the current builds and the GPU's memory.
 
+use std::cmp::Ordering;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddr;
@@ -79,9 +80,9 @@ pub(super) fn required_inventory(inventory: &dyn InventoryStore) -> Result<Inven
 pub(super) fn version_remedy(err: &anyhow::Error, location: &Path) -> Option<String> {
     let &UnsupportedVersion { found, reads } = err.downcast_ref()?;
     let location = location.display();
-    match found {
-        0 => None,
-        _ if found > reads => Some(format!(
+    match (found, found.cmp(&reads)) {
+        (0, _) => None,
+        (_, Ordering::Greater) => Some(format!(
             "{location} is written for a newer ai-ctl: install that one, or move the file away \
              and run `{INIT_REMEDY}`"
         )),
