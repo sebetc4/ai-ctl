@@ -311,85 +311,6 @@ models:
     capacities:
       vram: 22745
     evict_cost: 22745
-  "qwen-image-2.1":
-    cmd: |
-      /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
-      --listen-ip 127.0.0.1
-      --listen-port ${PORT}
-      --eager-load
-      --api-key-file /home/user/.local/state/ai-ctl/api-key
-      --diffusion-model /ai/models/image/qwen-image-2.1/qwen_image_2.1-Q8_0.gguf
-      --llm /ai/models/image/qwen-image-2.1/Qwen3VL-8B-Instruct-Q8_0.gguf
-      --llm_vision /ai/models/image/qwen-image-2.1/mmproj-Qwen3VL-8B-Instruct-F16.gguf
-      --vae /ai/models/image/qwen-image-2.1/vae/diffusion_pytorch_model.safetensors
-      --cfg-scale 1
-      --offload-to-cpu
-      --sampling-method euler
-      --steps 40
-    proxy: "http://127.0.0.1:${PORT}"
-    checkEndpoint: "/"
-    ttl: 1800
-    capabilities:
-      in: ["text", "image"]
-      out: ["image"]
-    # Its budget of 23273 MiB exceeds the pool's 23051: it takes all of it,
-    # and runs alone.
-    capacities:
-      vram: 23051
-    evict_cost: 23273
-  "fibo-2.0-dev":
-    cmd: |
-      /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
-      --listen-ip 127.0.0.1
-      --listen-port ${PORT}
-      --eager-load
-      --api-key-file /home/user/.local/state/ai-ctl/api-key
-      --diffusion-model /ai/models/image/fibo-2.0-dev/transformer/diffusion_pytorch_model.safetensors.index.json
-      --llm /ai/models/image/fibo-2.0-dev/Qwen3VL-4B-Instruct-Q8_0.gguf
-      --llm_vision /ai/models/image/fibo-2.0-dev/mmproj-Qwen3VL-4B-Instruct-F16.gguf
-      --vae /ai/models/image/fibo-2.0-dev/vae/diffusion_pytorch_model.safetensors
-      --cfg-scale 5
-      --negative-prompt '{"short_description":"","objects":[{"description":"the main subject","texture":"smooth, featureless, plastic-like, airbrushed, no fine surface detail","appearance_details":"soft blurred edges, simplified shapes, no fine detail","skin_tone_and_texture":"waxy airbrushed skin, poreless, plastic smooth"}],"background_setting":"a plain seamless studio backdrop, perfectly smooth gradient, blurred and featureless, no visible texture","lighting":{},"aesthetics":{"artifacts":["oversaturated colours","neon colour cast","overexposed highlights","lens flare","slight blur","motion blur","haze"]},"photographic_characteristics":{"depth_of_field":"shallow, heavy bokeh obscuring most of the frame","focus":"soft, slightly out of focus, lacking fine texture"},"style_medium":"","context":"","artistic_style":""}'
-      --offload-to-cpu
-      --sampling-method euler
-      --steps 50
-    proxy: "http://127.0.0.1:${PORT}"
-    checkEndpoint: "/"
-    ttl: 1800
-    capabilities:
-      in: ["text", "image"]
-      out: ["image"]
-    # Its budget of 23499 MiB exceeds the pool's 23051: it takes all of it,
-    # and runs alone.
-    capacities:
-      vram: 23051
-    evict_cost: 23499
-  "minimax-h3-image":
-    cmd: |
-      /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
-      --listen-ip 127.0.0.1
-      --listen-port ${PORT}
-      --eager-load
-      --api-key-file /home/user/.local/state/ai-ctl/api-key
-      --diffusion-model /ai/models/image/minimax-h3-image/minimax_h3_image_pruned-Q4_K_M.gguf
-      --llm /ai/models/image/minimax-h3-image/qwen3vl_32b_minimax_h3-Q4_K_M.gguf
-      --vae /ai/models/image/minimax-h3-image/vae/diffusion_pytorch_model.safetensors
-      --cfg-scale 1
-      --diffusion-fa
-      --offload-to-cpu
-      --rng cpu
-      --sampling-method euler
-      --sigmas minimax-h3-image
-      --steps 6
-    proxy: "http://127.0.0.1:${PORT}"
-    checkEndpoint: "/"
-    ttl: 1800
-    capabilities:
-      in: ["text", "image"]
-      out: ["image"]
-    capacities:
-      vram: 22821
-    evict_cost: 22821
   "qwen-image-2.1-turbo":
     cmd: |
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
@@ -520,55 +441,6 @@ models:
     capacities:
       vram: 23051
     evict_cost: 23519
-  "hidream-o1-image-dev":
-    cmd: |
-      /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
-      --listen-ip 127.0.0.1
-      --listen-port ${PORT}
-      --eager-load
-      --api-key-file /home/user/.local/state/ai-ctl/api-key
-      --model /ai/models/image/hidream-o1-image-dev/hidream-o1-image-dev-Q8_0.gguf
-      --cfg-scale 1
-      --eta 7.5
-      --extra-sample-args noise_scale_start=7.5,noise_scale_end=7.5,noise_clip_std=2.5
-      --sampling-method lcm
-      --sigmas 0.999,0.987,0.974,0.96,0.945,0.929,0.913,0.895,0.877,0.857,0.836,0.814,0.79,0.764,0.737,0.707,0.675,0.64,0.602,0.56,0.515,0.464,0.409,0.347,0.278,0.199,0.11,0.008,0
-    proxy: "http://127.0.0.1:${PORT}"
-    checkEndpoint: "/"
-    ttl: 1800
-    capabilities:
-      in: ["text"]
-      out: ["image"]
-    capacities:
-      vram: 13821
-    evict_cost: 13821
-  "p-h3-image":
-    cmd: |
-      /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
-      --listen-ip 127.0.0.1
-      --listen-port ${PORT}
-      --eager-load
-      --api-key-file /home/user/.local/state/ai-ctl/api-key
-      --diffusion-model /ai/models/image/p-h3-image/diffusion_models/p-h3-image_int8_convrot.safetensors
-      --llm /ai/models/image/p-h3-image/text_encoders/p-h3-image_text_encoder_int8_convrot.safetensors
-      --vae /ai/models/image/p-h3-image/vae/p-h3-image_vae_bf16.safetensors
-      --cfg-scale 1
-      --offload-to-cpu
-      --rng cpu
-      --sampling-method euler
-      --sigmas p-h3-image
-      --steps 8
-    proxy: "http://127.0.0.1:${PORT}"
-    checkEndpoint: "/"
-    ttl: 1800
-    capabilities:
-      in: ["text", "image"]
-      out: ["image"]
-    # Its budget of 23565 MiB exceeds the pool's 23051: it takes all of it,
-    # and runs alone.
-    capacities:
-      vram: 23051
-    evict_cost: 23565
   "moss-image-sft":
     cmd: |
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
@@ -593,29 +465,6 @@ models:
     capacities:
       vram: 21815
     evict_cost: 21815
-  "iris-3b-turbo":
-    cmd: |
-      /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
-      --listen-ip 127.0.0.1
-      --listen-port ${PORT}
-      --eager-load
-      --api-key-file /home/user/.local/state/ai-ctl/api-key
-      --diffusion-model /ai/models/image/iris-3b/turbo/model.safetensors
-      --llm /ai/models/image/iris-3b/Qwen3VL-4B-Instruct-Q8_0.gguf
-      --cfg-scale 1
-      --sampling-method euler
-      --sigmas 1.0,0.938,0.833,0.625,0.0
-    proxy: "http://127.0.0.1:${PORT}"
-    checkEndpoint: "/"
-    ttl: 1800
-    capabilities:
-      in: ["text"]
-      out: ["image"]
-    # Its budget of 23089 MiB exceeds the pool's 23051: it takes all of it,
-    # and runs alone.
-    capacities:
-      vram: 23051
-    evict_cost: 23089
   "sensenova-u1.5":
     cmd: |
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
@@ -639,54 +488,6 @@ models:
     capacities:
       vram: 21269
     evict_cost: 21269
-  "z-image-l2p":
-    cmd: |
-      /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
-      --listen-ip 127.0.0.1
-      --listen-port ${PORT}
-      --eager-load
-      --api-key-file /home/user/.local/state/ai-ctl/api-key
-      --diffusion-model /ai/models/image/z-image-l2p/z-image-l2p-BF16.gguf
-      --llm /ai/models/image/z-image-l2p/Qwen3-4B-Q8_0.gguf
-      --cfg-scale 2
-      --sampling-method euler
-      --scheduler simple
-      --steps 30
-    proxy: "http://127.0.0.1:${PORT}"
-    checkEndpoint: "/"
-    ttl: 1800
-    capabilities:
-      in: ["text"]
-      out: ["image"]
-    # Its budget of 23891 MiB exceeds the pool's 23051: it takes all of it,
-    # and runs alone.
-    capacities:
-      vram: 23051
-    evict_cost: 23891
-  "anima-turbo":
-    cmd: |
-      /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
-      --listen-ip 127.0.0.1
-      --listen-port ${PORT}
-      --eager-load
-      --api-key-file /home/user/.local/state/ai-ctl/api-key
-      --diffusion-model /ai/models/image/anima/split_files/diffusion_models/anima-turbo-v1.2b.safetensors
-      --llm /ai/models/image/anima/split_files/text_encoders/qwen_3_06b_base.safetensors
-      --vae /ai/models/image/anima/split_files/vae/qwen_image_vae.safetensors
-      --cfg-scale 1
-      --offload-to-cpu
-      --sampling-method euler
-      --scheduler simple
-      --steps 8
-    proxy: "http://127.0.0.1:${PORT}"
-    checkEndpoint: "/"
-    ttl: 1800
-    capabilities:
-      in: ["text"]
-      out: ["image"]
-    capacities:
-      vram: 12093
-    evict_cost: 12093
   "hyperflow-h3-flash-fl2va":
     cmd: |
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server

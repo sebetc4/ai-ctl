@@ -202,12 +202,11 @@ not fit beside the 27B: the first sentence evicts the 27B and waits for Qwen3-TT
 | **Image Compression Height** (Compression de la hauteur de l'image) | `1024` |
 
 - The image size is the size the image models make. At 1024×1024, an image takes from about
-  3 s to two minutes, depending on the model, its load apart; at 2048×2048, an edit from a
-  little over a minute to five, and longer for Fibo 2.0 Dev
-  ([image/models.md](image/models.md)). Thirteen image models make up to 4096×4096, sd-server's
+  7 s to a minute and a half, depending on the model, its load apart; at 2048×2048, an edit from a
+  little over a minute to a minute and a half
+  ([image/models.md](image/models.md)). Seven image models make up to 4096×4096, sd-server's
   limit, so that a larger size, asked from the command line or by the chat model, only takes
-  longer; Krea 2 Turbo and Z-Image L2P make 2048×2048 at most and Iris-3B Turbo 3072×3072, a
-  larger size ending their server
+  longer; Krea 2 Turbo makes 2048×2048 at most, a larger size ending its server
   ([image/models.md §2](image/models.md#2-requests)).
 - The compression is the size of the images you attach. The chat model reads an attached image
   with its projector on the CPU ([stack.md §5](stack.md#5-models)): about 25 s for a 1024×1024
@@ -226,8 +225,7 @@ message it sends. The chat model may give the tool a size of its own, which wins
 setting: asked to edit a 2048×2048 image, the 27B asked for 2048×2048.
 
 An image model evicts the chat model: the request stops it, and the chat model loads again to
-write its answer once the image is made. Loaded again, it reads the attached image a second time. Checked on 2026-10-30 at 1024×1024: an image with Fibo 2.0 Dev in about 2 min 35 s
-from the question to the answer, an edit with FLUX.3 Image Klein in about 2 minutes, of which
+write its answer once the image is made. Loaded again, it reads the attached image a second time. Checked on 2026-10-30 at 1024×1024: an edit with FLUX.3 Image Klein in about 2 minutes, of which
 the 27B read the attached image twice, 26 and 30 s, and FLUX edited it in 22 s.
 
 ---
@@ -242,8 +240,8 @@ document that describes them.
 |---|---|---|
 | Speech to text | `whisper-large-v3-turbo`, `whisper-large-v3` ([whisper-cpp.md §4](audio/whisper-cpp.md#4-models)) | `qwen3-asr-1.7b` does not fit: it reads WAV only, and OpenWebUI sends MP3 or WebM |
 | Text to speech | `qwen3-tts`, `qwen3-tts-q8`, `fish-s2-pro-q8`, `fish-s2-pro-bf16`, `voxtral-4b-tts` ([audio-cpp.md §5](audio/audio-cpp.md#5-models)) | The first four clone the library's voices; Voxtral speaks its own 20, such as `fr_female` and `fr_male` |
-| Image generation | Any of the 16 image models ([image/models.md §1](image/models.md#1-the-models-served)) | The three video models do not fit: OpenWebUI has no video engine |
-| Image editing | `flux-3-image-klein`, `qwen-image-2.1`, `qwen-image-2.1-turbo`, `fibo-2.0-dev`, `minimax-h3-image`, `p-h3-image` | The models that take an image; Fibo 2.0 Dev edits up to 2016×2016 |
+| Image generation | Any of the eight image models ([image/models.md §1](image/models.md#1-the-models-served)) | The three video models do not fit: OpenWebUI has no video engine |
+| Image editing | `qwen-image-2.1-turbo`, `flux-3-image-klein` | The models that take an image, the first the better at most edits |
 
 To switch voices, type another voice in **TTS Voice**. A voice added to the library is used
 without restarting anything.

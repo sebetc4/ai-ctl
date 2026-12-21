@@ -327,9 +327,11 @@ model = "Fish-Audio-S2-Pro-GGUF/fish-audio-s2-pro-bf16.gguf"
 #  Image and video generation, under stable-diffusion.cpp
 #  (docs/image/models.md, which gives each file's
 #  download and what each model asks of a prompt: a model's files come
-#  from several repositories, so no `repo` is set). Sixteen image models
-#  and three video models, served for their use to choose among them;
-#  each is loaded when a request names it, and runs alone or nearly.
+#  from several repositories, so no `repo` is set). Eight image models,
+#  each for the uses a bench on this machine gave it, enough of them to
+#  compete on one prompt, and three video models, served for their use to
+#  choose among them; each is loaded when a request names it, and runs
+#  alone or nearly.
 #  sd-server answers ready before it reads a weight: a model's first
 #  request carries its load, 3 to 35 s. Most keep their weights in RAM,
 #  up to 33 GiB, and the GPU takes them at each step; `max-ram` bounds
@@ -345,9 +347,10 @@ model = "Fish-Audio-S2-Pro-GGUF/fish-audio-s2-pro-bf16.gguf"
 #  POST /upstream/<model>/sdcpp/v1/vid_gen?wait=true.
 # ---------------------------------------------------------------------
 
-# The fast one, and the one that follows a layout: about 10 s an image
-# at 1024x1024, 51 s at 2048x2048. Its publisher has every prompt
-# rewritten into a full caption first.
+# Edits an image: recolours an object, redraws a photo in another style,
+# where Qwen-Image 2.1 Turbo fails. About 10 s an image at 1024x1024,
+# 51 s at 2048x2048. Its publisher has every prompt rewritten into a full
+# caption first.
 [[models]]
 id = "flux-3-image-klein"
 backend = "sd-native"
@@ -366,77 +369,9 @@ cfg-scale = 1.0
 sampling-method = "euler"
 steps = 16
 
-# Another style, legible text: 35 to 48 s an image at 1024x1024, 40
-# steps without guidance, as its publisher runs it. An edit tries to
-# keep the reference's prefix cache in VRAM: its budget is that peak.
-[[models]]
-id = "qwen-image-2.1"
-backend = "sd-native"
-dir = "image/qwen-image-2.1"
-vram_mib = 23273
-ttl = 1800
-
-[models.files]
-diffusion-model = "qwen_image_2.1-Q8_0.gguf"
-vae = "vae/diffusion_pytorch_model.safetensors"
-llm = "Qwen3VL-8B-Instruct-Q8_0.gguf"
-llm_vision = "mmproj-Qwen3VL-8B-Instruct-F16.gguf"
-
-[models.flags]
-offload-to-cpu = true
-cfg-scale = 1.0
-sampling-method = "euler"
-steps = 40
-
-# The finest rendering at 50 steps: about two minutes an image at
-# 1024x1024, 10 at 2048x2048. An edit stays under 2048x2048, which the
-# server refuses. The negative prompt is Bria's for text-to-image, a
-# JSON caption.
-[[models]]
-id = "fibo-2.0-dev"
-backend = "sd-native"
-dir = "image/fibo-2.0-dev"
-vram_mib = 23499
-ttl = 1800
-
-[models.files]
-diffusion-model = "transformer/diffusion_pytorch_model.safetensors.index.json"
-vae = "vae/diffusion_pytorch_model.safetensors"
-llm = "Qwen3VL-4B-Instruct-Q8_0.gguf"
-llm_vision = "mmproj-Qwen3VL-4B-Instruct-F16.gguf"
-
-[models.flags]
-offload-to-cpu = true
-cfg-scale = 5.0
-sampling-method = "euler"
-steps = 50
-negative-prompt = '{"short_description":"","objects":[{"description":"the main subject","texture":"smooth, featureless, plastic-like, airbrushed, no fine surface detail","appearance_details":"soft blurred edges, simplified shapes, no fine detail","skin_tone_and_texture":"waxy airbrushed skin, poreless, plastic smooth"}],"background_setting":"a plain seamless studio backdrop, perfectly smooth gradient, blurred and featureless, no visible texture","lighting":{},"aesthetics":{"artifacts":["oversaturated colours","neon colour cast","overexposed highlights","lens flare","slight blur","motion blur","haze"]},"photographic_characteristics":{"depth_of_field":"shallow, heavy bokeh obscuring most of the frame","focus":"soft, slightly out of focus, lacking fine texture"},"style_medium":"","context":"","artistic_style":""}'
-
-# MiniMax's image model, made for 4096x4096: 6 steps, about 5 s an image
-# at 1024x1024, 19 s at 2048x2048, 99 s at 4096x4096; 32 GiB of RAM.
-[[models]]
-id = "minimax-h3-image"
-backend = "sd-native"
-dir = "image/minimax-h3-image"
-vram_mib = 22821
-ttl = 1800
-
-[models.files]
-diffusion-model = "minimax_h3_image_pruned-Q4_K_M.gguf"
-vae = "vae/diffusion_pytorch_model.safetensors"
-llm = "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
-
-[models.flags]
-offload-to-cpu = true
-diffusion-fa = true
-cfg-scale = 1.0
-steps = 6
-sampling-method = "euler"
-sigmas = "minimax-h3-image"
-rng = "cpu"
-
-# Qwen-Image 2.1 in 8 steps: about 9 s an image at 1024x1024, 47 s at
-# 2048x2048.
+# The first choice from an image, to edit it, take it as a reference or
+# cut its subject out on a real alpha channel. 8 steps: about 9 s an
+# image at 1024x1024, 47 s at 2048x2048.
 [[models]]
 id = "qwen-image-2.1-turbo"
 backend = "sd-native"
@@ -457,9 +392,10 @@ steps = 8
 sampling-method = "euler"
 sigmas = "qwen-image-2.1-turbo"
 
-# Krea 2 in 8 steps, for its aesthetics: about 12 s an image at
-# 1024x1024, 64 s at 2048x2048, its largest size: a larger one ends its
-# server. The simple scheduler gives its publisher's uniform grid.
+# Web visuals, concept art, advertising and rich scenes, in 8 steps:
+# about 12 s an image at 1024x1024, 64 s at 2048x2048, its largest size:
+# a larger one ends its server. The simple scheduler gives its
+# publisher's uniform grid.
 [[models]]
 id = "krea-2-turbo"
 backend = "sd-native"
@@ -480,10 +416,11 @@ steps = 8
 sampling-method = "euler"
 scheduler = "simple"
 
-# Typography and design. Its prompt is a JSON caption written after its
-# publisher's instructions: a plain one paints a refusal. 76 to 93 s an
-# image at 1024x1024 on its publisher's preset, 48 steps, the guidance
-# from 7 to 3 on the last three.
+# Posters, logos and any text. Its prompt is a JSON caption written after
+# its publisher's instructions: a plain one paints a refusal, and some
+# harmless ones do too. 76 to 93 s an image at 1024x1024 on its
+# publisher's preset, 48 steps, the guidance from 7 to 3 on the last
+# three.
 [[models]]
 id = "ideogram-4"
 backend = "sd-native"
@@ -505,8 +442,8 @@ steps = 48
 sampling-method = "euler"
 extra-sample-args = "mu=0.0,std=1.5,guidance_schedule=7x45+3x3"
 
-# Photorealism, English and Chinese text, in 8 steps: about 7 s an image
-# at 1024x1024, 38 s at 2048x2048.
+# Drafts and trials of a prompt, in 8 steps: about 7 s an image at
+# 1024x1024, 38 s at 2048x2048.
 [[models]]
 id = "z-image-turbo"
 backend = "sd-native"
@@ -527,8 +464,8 @@ steps = 8
 sampling-method = "euler"
 scheduler = "simple"
 
-# Posters, comics and text-heavy images, in 8 steps: about 10 s an image
-# at 1024x1024, 53 s at 2048x2048.
+# Game assets and illustration, in 8 steps: about 10 s an image at
+# 1024x1024, 53 s at 2048x2048.
 [[models]]
 id = "ernie-image-turbo"
 backend = "sd-native"
@@ -549,53 +486,8 @@ steps = 8
 sampling-method = "euler"
 scheduler = "simple"
 
-# One transformer over pixels and text, no VAE: 28 steps, about 8 s an
-# image at 1024x1024, 41 s at 2048x2048, the size its publisher runs it
-# at. Its weights stay on the GPU. The sigmas are its publisher's grid.
-# No image input: on this engine its edit ignores the reference.
-[[models]]
-id = "hidream-o1-image-dev"
-backend = "sd-native"
-dir = "image/hidream-o1-image-dev"
-image_input = false
-vram_mib = 13821
-ttl = 1800
-
-[models.files]
-model = "hidream-o1-image-dev-Q8_0.gguf"
-
-[models.flags]
-cfg-scale = 1.0
-sampling-method = "lcm"
-sigmas = "0.999,0.987,0.974,0.96,0.945,0.929,0.913,0.895,0.877,0.857,0.836,0.814,0.79,0.764,0.737,0.707,0.675,0.64,0.602,0.56,0.515,0.464,0.409,0.347,0.278,0.199,0.11,0.008,0"
-eta = 7.5
-extra-sample-args = "noise_scale_start=7.5,noise_scale_end=7.5,noise_clip_std=2.5"
-
-# MiniMax-H3-Image distilled by Pruna, 8 steps: about 6 s an image at
-# 1024x1024, 19 s at 2048x2048, 42 s at 2912x2912, its publisher's size;
-# 31 GiB of RAM.
-[[models]]
-id = "p-h3-image"
-backend = "sd-native"
-dir = "image/p-h3-image"
-vram_mib = 23565
-ttl = 1800
-
-[models.files]
-diffusion-model = "diffusion_models/p-h3-image_int8_convrot.safetensors"
-llm = "text_encoders/p-h3-image_text_encoder_int8_convrot.safetensors"
-vae = "vae/p-h3-image_vae_bf16.safetensors"
-
-[models.flags]
-offload-to-cpu = true
-cfg-scale = 1.0
-steps = 8
-sampling-method = "euler"
-sigmas = "p-h3-image"
-rng = "cpu"
-
-# Text and objects placed by a JSON layout, by tags or by a plain
-# prompt; 50 steps: about 87 s an image at 1024x1024, 8 minutes at
+# Portraits, photographs and landscapes, and the default when the use is
+# not clear; 50 steps: about 87 s an image at 1024x1024, 8 minutes at
 # 2048x2048.
 [[models]]
 id = "moss-image-sft"
@@ -617,31 +509,10 @@ cfg-scale = 3.0
 steps = 50
 sampling-method = "euler"
 
-# The fastest: 4 steps over pixels, no VAE, about 3 s an image at
-# 1024x1024. Distilled at seven sizes of about one megapixel; a prompt
-# is cut at 300 tokens. 3072x3072 at most: a larger size ends its
-# server. The sigmas are its publisher's schedule.
-[[models]]
-id = "iris-3b-turbo"
-backend = "sd-native"
-dir = "image/iris-3b"
-image_input = false
-vram_mib = 23089
-ttl = 1800
-
-[models.files]
-diffusion-model = "turbo/model.safetensors"
-llm = "Qwen3VL-4B-Instruct-Q8_0.gguf"
-
-[models.flags]
-cfg-scale = 1.0
-sampling-method = "euler"
-sigmas = "1.0,0.938,0.833,0.625,0.0"
-
-# One model over pixels and text, no VAE, for infographics and text; 50
-# steps: about 26 s an image at 1024x1024, two minutes at 2048x2048. Its
-# weights stay on the GPU. Its convolutions stay in BF16, which CUDA's
-# direct convolution aborts on: off for the diffusion model.
+# Anime, comics and concept art, by one model over pixels and text, no
+# VAE; 50 steps: about 26 s an image at 1024x1024, two minutes at
+# 2048x2048. Its weights stay on the GPU. Its convolutions stay in BF16,
+# which CUDA's direct convolution aborts on: off for the diffusion model.
 [[models]]
 id = "sensenova-u1.5"
 backend = "sd-native"
@@ -660,50 +531,6 @@ steps = 50
 sampling-method = "euler"
 rng = "cuda"
 conv-direct = "auto,diffusion=off"
-
-# Z-Image Turbo taken to pixels, no VAE; 30 steps: about a minute an
-# image at 1024x1024, five and a half at 2048x2048, its largest size: a
-# larger one ends its server.
-[[models]]
-id = "z-image-l2p"
-backend = "sd-native"
-dir = "image/z-image-l2p"
-image_input = false
-vram_mib = 23891
-ttl = 1800
-
-[models.files]
-diffusion-model = "z-image-l2p-BF16.gguf"
-llm = "Qwen3-4B-Q8_0.gguf"
-
-[models.flags]
-cfg-scale = 2.0
-steps = 30
-sampling-method = "euler"
-scheduler = "simple"
-
-# Anime and illustration, by tags, by sentences or both; 8 steps: about
-# 4 s an image at 1024x1024, 21 s at 2048x2048. The lightest: whisper
-# large-v3-turbo runs beside it.
-[[models]]
-id = "anima-turbo"
-backend = "sd-native"
-dir = "image/anima"
-image_input = false
-vram_mib = 12093
-ttl = 1800
-
-[models.files]
-diffusion-model = "split_files/diffusion_models/anima-turbo-v1.2b.safetensors"
-llm = "split_files/text_encoders/qwen_3_06b_base.safetensors"
-vae = "split_files/vae/qwen_image_vae.safetensors"
-
-[models.flags]
-offload-to-cpu = true
-cfg-scale = 1.0
-steps = 8
-sampling-method = "euler"
-scheduler = "simple"
 
 # The video model for every use: MiniMax-H3 distilled to 6 steps, from
 # text or from a first frame. 124 frames at 832x480, 5 s of video at 24

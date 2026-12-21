@@ -63,7 +63,7 @@ backends, each with several models; each model's `vram_mib` is its peak measured
 | LLM | llama.cpp (`llama-server`), [stack.md](../stack.md) | GGUF inference, OpenAI and Anthropic APIs | 21422 MiB for the 27B, measured on 2026-11-14 at v1.0.0 built with CUDA 13.5: it runs alone |
 | Speech-to-text | whisper.cpp (`whisper-server`), [audio/whisper-cpp.md](../audio/whisper-cpp.md) | ggml; `/v1/audio/transcriptions` | 2213 and 3895 MiB for large-v3-turbo and large-v3 |
 | Speech, all tasks | audio.cpp (`audiocpp_server`), [audio/audio-cpp.md](../audio/audio-cpp.md) | ggml; TTS, voice cloning, ASR (110+ model families); `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/tasks/run` | 5550 MiB for Qwen3-ASR, 5530 to 12610 MiB for the five TTS models, measured on 2026-11-16 at v0.9.5 built with CUDA 13.5, the cloning ones with the voice library's longest reference, 38.56 s |
-| Image and video | stable-diffusion.cpp (`sd-server`), [image/stable-diffusion-cpp.md](../image/stable-diffusion-cpp.md) | ggml; `/v1/images/generations`, `/v1/images/edits`, and its own jobs for videos | 12093 to 23937 MiB for the 16 image and three video models, measured in 2026-12 at `master-1203-da1c031`, each the highest peak its requests reached, their weights in RAM (2 to 33 GiB): each runs alone but Anima Turbo, HiDream-O1-Image Dev and Z-Image Turbo, which leave room for a speech model |
+| Image and video | stable-diffusion.cpp (`sd-server`), [image/stable-diffusion-cpp.md](../image/stable-diffusion-cpp.md) | ggml; `/v1/images/generations`, `/v1/images/edits`, and its own jobs for videos | 19031 to 23937 MiB for the eight image and three video models, measured in 2026-12 at `master-1203-da1c031`, each the highest peak its requests reached, their weights in RAM (2 to 33 GiB): each runs alone but Z-Image Turbo, which leaves room for a whisper model |
 
 The clients are OpenCode, OpenWebUI, scripts, and Claude Code's agents through the agents'
 client. Several backends default to port 8080; behind llama-swap each gets its own (below).
@@ -72,7 +72,9 @@ client. Several backends default to port 8080; behind llama-swap each gets its o
 generation may each have several models, on one backend or several. Each is an entry of the
 inventory, and llama-swap serves them side by side, so that a client picks by the request's
 `model` the one suited to its need, and a new model or backend can be tried beside the others. A
-comparison drops only a model that fails. Set aside: one model per use, chosen once.
+comparison drops a model that fails, or whose every use others serve better, as the bench of the
+image models did ([image/models.md, Decisions](../image/models.md#decisions)). Set aside: one model per use, chosen
+once.
 
 ### To Come
 

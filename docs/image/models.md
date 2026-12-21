@@ -15,49 +15,47 @@ publisher or from Unsloth, and a third party's file only where it names it. Each
 files in one directory, its text encoder and VAE included, a file two models share hard-linked
 into both.
 
-The inventory serves 19 models: 16 make images, three make videos, every model phase 1 of the
-roadmap `image-video-models` kept (Decisions). Each
-runs alone but three, whose budgets leave room in the gateway's pool of 23019 MiB for a speech
-model: Anima Turbo and HiDream-O1-Image Dev for a whisper model or most text-to-speech models,
-Z-Image Turbo for a whisper model alone. Each budget is the highest VRAM
-peak its requests reached at `master-1203-da1c031`, a request refused or failed included: phase
-1's ladders up to 4096×4096 or a 15 s clip, and an edit at 2048×2048 for the models that take an
+The inventory serves 11 models: eight make images, each kept for the uses a bench on this machine
+gave it, and three make videos (Decisions). Each runs alone but Z-Image Turbo, whose budget leaves
+room in the gateway's pool of 23019 MiB for a whisper model. Each budget is the highest VRAM
+peak its requests reached at `master-1203-da1c031`, a request refused or failed included: ladders
+up to 4096×4096 or a 15 s clip, and an edit at 2048×2048 for the models that take an
 image. Nothing is measured above 2048×2048 since 2026-12-07 (Decisions): the budgets taken at
 4096×4096 stay, as ceilings.
 
-The image models, by the user's mean rank on four of phase 1's prompts at 1024×1024, seen blind on
-2026-12-06, 1 the best of 16. The time is the median of five prompts at 1024×1024, the RAM the
-server's resident peak, both from phase 1 at `master-1203-da1c031`; FLUX.3 Image Klein, ERNIE-Image
-Turbo and Krea 2 Turbo have since moved to a higher precision (Decisions), their RAM that of
-2026-12-07, ERNIE-Image Turbo's on the tensors of the encoder it has served since 2026-12-09,
-their time not taken again; HiDream-O1-Image Dev's time is that of its publisher's
-grid, one prompt warm through the gateway on 2026-12-07, its 21.2 s in phase 1 having been
-measured on another. A rank marked * was given before the entry's grid or encoder was brought to
-its publisher's, on 2026-12-07, ERNIE-Image Turbo's encoder on 2026-12-09:
+What each image model is for, by the user's notes of 2026-12-20, 1 to 5, given blind on 49 cases of
+their own, 26 images from a prompt and 23 from an image, an edit, a reference or a treatment:
 
-| Model, `id` | Takes | Steps, guidance | One image | VRAM budget | RAM | Rank |
-|---|---|---|---|---|---|---|
-| HiDream-O1-Image Dev, `hidream-o1-image-dev` | text | 28, none | 8.4 s | 13821 MiB | 2.5 GiB | 4.0 * |
-| MOSS-Image SFT, `moss-image-sft` | text | 50, 3.0 | 87.1 s | 21815 MiB | 15.3 GiB | 4.0 |
-| Qwen-Image 2.1 Turbo, `qwen-image-2.1-turbo` | text, images | 8, none | 8.6 s | 23495 MiB | 16.7 GiB | 5.25 * |
-| SenseNova U1.5, `sensenova-u1.5` | text | 50, 4.0 | 25.8 s | 21269 MiB | 2.4 GiB | 5.5 |
-| FLUX.3 Image Klein, `flux-3-image-klein` | text, images | 16, none | 9.7 s | 22745 MiB | 19.6 GiB | 6.0 |
-| ERNIE-Image Turbo, `ernie-image-turbo` | text | 8, none | 9.6 s | 23519 MiB | 23.1 GiB | 6.5 * |
-| Iris-3B Turbo, `iris-3b-turbo` | text | 4, none | 2.6 s | 23089 MiB | 2.0 GiB | 7.25 |
-| MiniMax-H3-Image, `minimax-h3-image` | text, images | 6, none | 5.2 s | 22821 MiB | 32.1 GiB | 8.33 |
-| Krea 2 Turbo, `krea-2-turbo` | text | 8, none | 11.9 s | 23937 MiB | 21.9 GiB | 8.75 |
-| P-H3-Image, `p-h3-image` | text, images | 8, none | 6.2 s | 23565 MiB | 30.7 GiB | 9.0 |
-| Fibo 2.0 Dev, `fibo-2.0-dev` | text, images | 50, 5.0 | 109.4 s | 23499 MiB | 21.5 GiB | 10.0 |
-| Z-Image L2P, `z-image-l2p` | text | 30, 2.0 | 60.7 s | 23891 MiB | 2.5 GiB | 10.0 * |
-| Z-Image Turbo, `z-image-turbo` | text | 8, none | 6.6 s | 19031 MiB | 11.4 GiB | 10.0 * |
-| Anima Turbo, `anima-turbo` | text | 8, none | 3.8 s | 12093 MiB | 6.8 GiB | 10.75 * |
-| Qwen-Image 2.1, `qwen-image-2.1` | text, images | 40, none | 35 to 48 s | 23273 MiB | 17.8 GiB | — |
-| Ideogram 4, `ideogram-4` | text | 48, 7.0 | 76 to 93 s | 23119 MiB | 26.4 GiB | — |
+| Model, `id` | Take it for | What to know |
+|---|---|---|
+| MOSS-Image SFT, `moss-image-sft` | Portraits, 4.50, photographs and landscapes, 4.00; the default when the use is not clear, no note of 1 in 26 cases | A minute an image |
+| Krea 2 Turbo, `krea-2-turbo` | Web visuals, 4.67, concept art and advertising and rich scenes, 4.50 | Misspells the text of a poster or a logo |
+| SenseNova U1.5, `sensenova-u1.5` | Anime and comics, 4.50, concept art; 2.5 GiB of RAM, so beside heavy software | 100 s an image at 4 MP; weaker on posters and logos |
+| Ideogram 4, `ideogram-4` | Posters, logos and any text, 4.25 | 27 GiB of RAM; three images of 52 were its own card "Image blocked by safety filter", on harmless prompts |
+| ERNIE-Image Turbo, `ernie-image-turbo` | Game assets, 5.00, illustration, 4.00 | Weak on photographs |
+| Z-Image Turbo, `z-image-turbo` | Drafts and trials of a prompt, 5 s an image | Uneven, two notes of 1 |
+| Qwen-Image 2.1 Turbo, `qwen-image-2.1-turbo` | Every work from an image, 4.43 over the 23 cases with no note of 1: edits, references, a subject cut out on a real alpha channel, a restoration | Others do better from a prompt alone |
+| FLUX.3 Image Klein, `flux-3-image-klein` | From an image too, 3.65, beside Qwen-Image 2.1 Turbo: it recolours an object and redraws a photograph in another style, and corrected a light the other missed | Two notes of 1, a scarf to add and a text to change |
 
-Qwen-Image 2.1 and Ideogram 4 ranked 15.0 and 15.75 on settings since replaced: Qwen-Image 2.1's
-guidance of 6.0, from sd.cpp's `docs/qwen_image_2.1.md`, made the images near black, and Ideogram
-4 ran a preset other than its publisher's; their times are those of the settings above, on the
-same prompts.
+Two to four cases a use order the models of a use loosely: the uses say where to start, and several
+models asked the same prompt give a choice (Decisions). Their costs, the mean note over the cases
+from a prompt, the time the median of the bench at the model's own size, up to 4 MP, and the median
+of five prompts at 1024×1024; the RAM is the server's resident peak at 1024×1024:
+
+| Model | Takes | Steps, guidance | Note | One image, its size | One image, 1024×1024 | VRAM budget | RAM |
+|---|---|---|---|---|---|---|---|
+| `moss-image-sft` | text | 50, 3.0 | 3.81 | 63 s, 1 MP | 87.1 s | 21815 MiB | 15.3 GiB |
+| `krea-2-turbo` | text | 8, none | 3.54 | 27 s, 4 MP | 11.9 s | 23937 MiB | 21.9 GiB |
+| `sensenova-u1.5` | text | 50, 4.0 | 3.38 | 100 s, 4 MP | 25.8 s | 21269 MiB | 2.4 GiB |
+| `z-image-turbo` | text | 8, none | 3.19 | 5 s, 1 MP | 6.6 s | 19031 MiB | 11.4 GiB |
+| `ideogram-4` | text | 48, 7.0 | 3.15 | 71 s, 1 MP | 76 to 93 s | 23119 MiB | 26.4 GiB |
+| `qwen-image-2.1-turbo` | text, images | 8, none | 3.08 | 40 s, 4 MP; from an image 34 s | 8.6 s | 23495 MiB | 16.7 GiB |
+| `ernie-image-turbo` | text | 8, none | 3.04 | 11 s, 1 MP | 9.6 s | 23519 MiB | 23.1 GiB |
+| `flux-3-image-klein` | text, images | 16, none | — | from an image 45 s | 9.7 s | 22745 MiB | 19.6 GiB |
+
+FLUX.3 Image Klein has no note from a prompt beside the others': a first pass of 11 cases, noted
+apart, gave it 2.36, twelfth of 17. The four models whose publisher rewrites a prompt (§2) were
+noted with that rewrite.
 
 The video models, ranked by the user on four 5 s clips at 832×480, 24 fps, seen blind on
 2026-12-07, 1 the best of 4:
@@ -76,34 +74,22 @@ The video models, ranked by the user on four 5 s clips at 832×480, 24 fps, seen
 
 Each model answered through ai-ctl's gateway on 2026-12-07, on the `sd-server` ai-ctl built of
 `master-1203-da1c031`, every model unloaded first, so that each time carries the model's load:
-phase 1's second prompt at 1024×1024, seed 42; for the models that take an image, the edit on a
+one prompt at 1024×1024, seed 42; for the models that take an image, the edit on a
 fox at 2048×2048 of [first-three-models.md §2](first-three-models.md#2-measures); a 5 s clip at
-832×480. The images of Fibo 2.0 Dev, Qwen-Image 2.1 and HiDream-O1-Image Dev were taken again
-that evening, and those of Qwen-Image 2.1 Turbo, Ideogram 4 and ERNIE-Image Turbo, on its new
-encoder, on 2026-12-09, the same way: the
-first ones, made one after the other at 15:14 to 15:22 UTC on 2026-12-07, took twice phase 1's
-time. MiniMax-H3-Image's time, marked *, is phase 1's load and sampling on the same build, its
-own not taken again: as shipped, the model holds 32 GiB of RAM, more than the machine left beside
-the desktop on 2026-12-09.
+832×480. The images of Qwen-Image 2.1 Turbo, Ideogram 4 and ERNIE-Image Turbo, on its new
+encoder, were taken again on 2026-12-09, the same way: the first ones took twice the time of the
+measures above.
 
 | Model | An image, its load included | VRAM peak | RAM | An edit at 2048×2048 |
 |---|---|---|---|---|
 | `flux-3-image-klein` | 26.3 s | 10541 MiB | 19.3 GiB | 79.8 s, 14695 MiB |
-| `qwen-image-2.1` | 37.2 s | 8751 MiB | 17.8 GiB | 317.5 s, 23273 MiB |
-| `fibo-2.0-dev` | 124.6 s | 17615 MiB | 21.3 GiB | at 2016×2016 and 4 steps, 184.3 s, 23475 MiB |
-| `minimax-h3-image` | 22.1 s * | 16743 MiB | 32.1 GiB | 101.4 s, 22821 MiB |
 | `qwen-image-2.1-turbo` | 15.0 s | 8707 MiB | 17.8 GiB | 85.3 s, 23235 MiB |
 | `krea-2-turbo` | 19.4 s | 14813 MiB | 21.7 GiB | — |
 | `ideogram-4` | 77.6 s | 19105 MiB | 26.1 GiB | — |
 | `z-image-turbo` | 11.3 s | 7381 MiB | 11.4 GiB | — |
 | `ernie-image-turbo` | 23.3 s | 16909 MiB | 22.7 GiB | — |
-| `hidream-o1-image-dev` | 10.3 s | 9261 MiB | 2.5 GiB | — |
-| `p-h3-image` | 19.3 s | 21431 MiB | 30.7 GiB | 72.1 s, 23565 MiB |
 | `moss-image-sft` | 92.4 s | 10859 MiB | 15.3 GiB | — |
-| `iris-3b-turbo` | 6.2 s | 11477 MiB | 1.8 GiB | — |
 | `sensenova-u1.5` | 29.8 s | 18169 MiB | 2.5 GiB | — |
-| `z-image-l2p` | 52.3 s | 17881 MiB | 2.5 GiB | — |
-| `anima-turbo` | 7.2 s | 4773 MiB | 6.8 GiB | — |
 
 | Model | A 5 s clip, its load included | VRAM peak | RAM |
 |---|---|---|---|
@@ -118,39 +104,30 @@ Every request answered 200 and every image was clean. Each edit added the scarf 
 From each publisher's code or card read on 2026-12-07, against which each entry's sampling was
 checked, at the commits of the table that ends the section:
 
-- **Sizes.** The largest size each model makes on this machine, by phase 1's ladder: 4096×4096,
-  sd-server's limit, for thirteen image models; 3072×3072 for Iris-3B Turbo, 2048×2048 for
-  Krea 2 Turbo and Z-Image L2P, a larger size ending their server; 1280×736 for HyperFlow H3
-  Flash and LTX-2.5 and 1280×720 for LingBot-Video, 1920×1088 ending HyperFlow's and
-  LingBot-Video's. Four publishers state sizes above the 1024×1024 the tables measure: MiniMax-H3-Image
-  4 to 20 MP, best near 16; P-H3-Image 8 MP (2912×2912) by default, its card warning that "At
-  1 MP the face is smooth and waxy"; HiDream-O1-Image Dev about 4 MP; SenseNova U1.5 from 512² to
-  4096². Iris-3B Turbo was trained at seven sizes of about 1 MP and cuts a prompt at 300 tokens.
-  Qwen-Image 2.1 Turbo's presets are of the 2048 class. HyperFlow H3 Flash was trained at
+- **Sizes.** The largest size each model makes on this machine: 4096×4096, sd-server's limit, for
+  seven image models; 2048×2048 for Krea 2 Turbo, a larger size ending its server; 1280×736 for
+  HyperFlow H3 Flash and LTX-2.5 and 1280×720 for LingBot-Video, 1920×1088 ending HyperFlow's and
+  LingBot-Video's. Three run at about 4 MP by their publishers: Qwen-Image 2.1 Turbo, whose presets
+  are of the 2048 class, Krea 2 Turbo, and SenseNova U1.5, from 512² to 4096². HyperFlow H3 Flash was trained at
   1344×768 and takes 124 to 362 frames, `17n + 5`; LTX-2.5 takes `8n + 1` frames, LingBot-Video
   `4n + 1`.
-- **Prompts.** Plain prose for every image model but two: Ideogram 4 takes its structured JSON
-  caption, and Fibo 2.0 Dev a plain prompt or its JSON caption, its entry's negative prompt being
-  Bria's for text-to-image, which an edit replaces by an empty one. LingBot-Video takes its JSON
+- **Prompts.** Plain prose for every image model but Ideogram 4, which takes its structured JSON
+  caption. LingBot-Video takes its JSON
   caption; HyperFlow H3 Flash two or three plain sentences on subject, action, camera and sound,
   or MiniMax's three-field caption, which of the two it favours not being known. Text to render
   goes in double quotes.
 - **Parentheses.** sd.cpp reads `( )` and `[ ]` in a prompt as attention weights for every family
   but MiniMax-H3's: a client escapes literal ones, `\(`.
-- **Rewriters.** FLUX.3 Image Klein, P-H3-Image, ERNIE-Image Turbo, Fibo 2.0 Dev and Qwen-Image
-  2.1 Turbo each have a prompt rewriter their publisher runs before the model, which sd.cpp does
-  not: a client that wants it runs it first. FLUX.3 Image Klein's card forbids a prompt not
-  rewritten by it.
-- **Images.** The six that take an image edit through `POST /v1/images/edits`. MiniMax-H3-Image
-  takes up to 16 references and P-H3-Image up to 8, each named `<Picture N>` in the prompt; Fibo
-  2.0 Dev's single reference is scaled to the output's size, and at `master-1203-da1c031` sd.cpp
-  refuses it from 2048×2048 on, "Reference images exceed the 4096-token context": its edits stay
-  at 2016×2016 or below. A video model takes a first frame as its job's `init_image`
-  ([stable-diffusion-cpp.md §2](stable-diffusion-cpp.md#2-serving)), and
-  LingBot-Video its still in `prompt_images`. HiDream-O1-Image Dev is declared without image
-  input: at `master-1203-da1c031` its edit ignored the reference, with the entry's sampler as
-  with Euler and an initial noise of 8, its publisher's for editing, whose image the user found
-  beautiful but too sharp to look natural (2026-12-07).
+- **Rewriters.** FLUX.3 Image Klein, ERNIE-Image Turbo and Qwen-Image 2.1 Turbo each have a prompt
+  rewriter their publisher runs before the model, and Ideogram 4 the instructions that write its
+  caption; sd.cpp runs none of them: a client that wants what the bench judged (§1) runs it first,
+  by a language model of the gateway on the publisher's open instructions. FLUX.3 Image Klein's
+  card forbids a prompt not rewritten.
+- **Images.** Qwen-Image 2.1 Turbo and FLUX.3 Image Klein edit through `POST /v1/images/edits`; a
+  rewritten prompt names Qwen-Image's references `<image1>`, `<image2>`. A transparent ground asked
+  of Qwen-Image 2.1 Turbo comes as a real alpha channel. A video model takes a first frame as its
+  job's `init_image` ([stable-diffusion-cpp.md §2](stable-diffusion-cpp.md#2-serving)), and
+  LingBot-Video its still in `prompt_images`: an image model's output serves as either.
 - **What the entries leave as sd.cpp runs it.** FLUX.3 Image Klein's flow shift stays at 6.93, the
   weights' config, diffusers', ComfyUI's and sd.cpp's, where BFL's own code moved to 16.0 on
   2026-10-17. LTX-2.5 runs one stage of Euler, where Lightricks samples with
@@ -160,21 +137,13 @@ checked, at the commits of the table that ends the section:
 | Model | Card, on Hugging Face | Code |
 |---|---|---|
 | FLUX.3 Image Klein | `black-forest-labs/flux-3-image-klein` `33733762` | BFL's reference code, GitHub `black-forest-labs/flux-3-image-klein` `bfc8889a` |
-| Qwen-Image 2.1 | `Qwen/Qwen-Image-2.1` `d26bb612` | GitHub `QwenLM/Qwen-Image-2.1` `ab96caa9`; diffusers `adfa56f2` |
-| Fibo 2.0 Dev | `briaai/Fibo-2.0-dev` `72415bd0` | diffusers `adfa56f2`; GitHub `Bria-AI/vgl` `v0.10.0` |
-| MiniMax-H3-Image | `MiniMaxAI/MiniMax-H3-Image` `8ced6006` | GitHub `MiniMax-AI/MiniMax-H3-Image` `40850901` |
 | Qwen-Image 2.1 Turbo | `Qwen/Qwen-Image-2.1-Turbo` `fc13ba19` | GitHub `QwenLM/Qwen-Image-2.1` `ab96caa9`; diffusers `adfa56f2` |
 | Krea 2 Turbo | `krea/Krea-2-Turbo` `98e0fe11` | GitHub `krea-ai/krea-2` `db3984fb`; diffusers `adfa56f2` |
 | Ideogram 4 | `ideogram-ai/ideogram-4-fp8` `ee79a723` | — |
 | Z-Image Turbo | `Tongyi-MAI/Z-Image-Turbo` `f332072a` | GitHub `Tongyi-MAI/Z-Image` `26f23eda`; diffusers `adfa56f2` |
 | ERNIE-Image Turbo | `baidu/ERNIE-Image-Turbo` `bc68c81e` | GitHub `baidu/ERNIE-Image` `1f30f5bb` |
-| HiDream-O1-Image Dev | `HiDream-ai/HiDream-O1-Image-Dev` `c0bada0e` | GitHub `HiDream-ai/HiDream-O1-Image` `2c2d29ff` |
-| P-H3-Image | `PrunaAI/P-Image-OSS-Comfy` `177745a6`, `PrunaAI/P-Image-OSS` `e6030847` | diffusers `adfa56f2` |
 | MOSS-Image SFT | `OpenMOSS-Team/MOSS-Image-SFT` `f972bd4b` | GitHub `OpenMOSS/MOSS-Image` `a8b4ca1e` |
-| Iris-3B Turbo | `speridlabs/iris-3b` `adc05b90` | GitHub `speridlabs/iris-3b` `13fcf6a4` |
 | SenseNova U1.5 | `sensenova/SenseNova-U1.5-8B-MoT` `4bc5fb9b` | GitHub `OpenSenseNova/SenseNova-U1` `79389c58` |
-| Z-Image L2P | `zhen-nan/L2P` `df146488` | GitHub `TencentYoutuResearch/T2I-L2P` `fea0d8f9` |
-| Anima Turbo | `circlestone-labs/Anima` `1bb9a04f` | ComfyUI, its runtime, GitHub `comfyanonymous/ComfyUI` `237920dc` |
 | HyperFlow H3 Flash FL2VA | `VideoRebirthAI/hyperflow-h3-flash` `6834923e` | GitHub `Video-Rebirth/hyperflow-h3-flash` `dc67ea77` |
 | LTX-2.5 distilled | `Lightricks/LTX-2.5` `69ecadd4` | GitHub `Lightricks/LTX-2` `c3a7efb1`; diffusers `adfa56f2` |
 | LingBot-Video Dense | `robbyant/lingbot-video-dense-1.3b` `f9789a7d` | GitHub `Robbyant/lingbot-video` `dd5c231` |
@@ -183,25 +152,38 @@ diffusers is `huggingface/diffusers` on GitHub, read at its head of 2026-12-07.
 
 ## 3. Downloads
 
-The 16 models added to the gateway's three, at the commits read on
+Each model's files, at the commits read on
 2026-12-05, ERNIE-Image Turbo's text encoder at the one read on 2026-12-09, then the hard links
-and the six conversions. `SDCLI` is the `sd-cli` of
+and the four conversions. `SDCLI` is the `sd-cli` of
 stable-diffusion.cpp `master-1203-da1c031`, built from its sources: ai-ctl installs
-`sd-server` alone. LTX-2.5's repository is gated, as FLUX.3 Image Klein's is.
+`sd-server` alone. LTX-2.5's repository is gated, as FLUX.3 Image Klein's is: the user accepts the
+licence on its Hugging Face page and downloads with a read token (`hf auth login`).
 
 ```bash
-hf download unsloth/MiniMax-H3-Image-GGUF \
-  minimax_h3_image_pruned-Q4_K_M.gguf \
-  --revision 0d25c7349e007529691bbc0f4426b579fce7de01 \
-  --local-dir "$MODELS_DIR/image/minimax-h3-image"
-hf download MiniMaxAI/MiniMax-H3-Image \
+hf download black-forest-labs/flux-3-image-klein \
+  model.safetensors \
+  ae.safetensors \
   vae/config.json \
   vae/diffusion_pytorch_model.safetensors \
-  --revision 8ced60068623def5b74b4d10558117cb61d6482d \
-  --local-dir "$MODELS_DIR/image/minimax-h3-image"
+  --revision 337337621b8526e120f2275d250242f4a6bedd75 \
+  --local-dir "$MODELS_DIR/image/flux-3-image-klein"
+hf download Qwen/Qwen3-VL-4B-Instruct-GGUF \
+  Qwen3VL-4B-Instruct-F16.gguf \
+  --revision 1cd86afb9a95c410a6038ab3b40d8b578c892266 \
+  --local-dir "$MODELS_DIR/image/flux-3-image-klein"
 hf download unsloth/Qwen-Image-2.1-Turbo-GGUF \
   qwen-image-2.1-turbo-Q8_0.gguf \
   --revision bd53e520a64472adaff780da0b2f2d7eb1605e30 \
+  --local-dir "$MODELS_DIR/image/qwen-image-2.1-turbo"
+hf download Qwen/Qwen-Image-2.1 \
+  vae/config.json \
+  vae/diffusion_pytorch_model.safetensors \
+  --revision d26bb61231c349cf6b7896fa83353113880e1ba3 \
+  --local-dir "$MODELS_DIR/image/qwen-image-2.1-turbo"
+hf download Qwen/Qwen3-VL-8B-Instruct-GGUF \
+  Qwen3VL-8B-Instruct-Q8_0.gguf \
+  mmproj-Qwen3VL-8B-Instruct-F16.gguf \
+  --revision f982a07559d4a2f6c8744d840bf6fccab30eea96 \
   --local-dir "$MODELS_DIR/image/qwen-image-2.1-turbo"
 hf download krea/Krea-2-Turbo \
   turbo.safetensors \
@@ -244,31 +226,6 @@ hf download Aratako/Ministral-3-3B-Base-2512-TextOnly \
   model.safetensors.index.json \
   --revision 1b0907cf4deabde0ca752883d900a2bd4903db8c \
   --local-dir "$MODELS_DIR/image/ernie-image-turbo/Ministral-3-3B-Base-2512"
-hf download HiDream-ai/HiDream-O1-Image-Dev \
-  chat_template.json \
-  config.json \
-  generation_config.json \
-  merges.txt \
-  model-00001-of-00008.safetensors \
-  model-00002-of-00008.safetensors \
-  model-00003-of-00008.safetensors \
-  model-00004-of-00008.safetensors \
-  model-00005-of-00008.safetensors \
-  model-00006-of-00008.safetensors \
-  model-00007-of-00008.safetensors \
-  model-00008-of-00008.safetensors \
-  model.safetensors.index.json \
-  tokenizer.json \
-  tokenizer_config.json \
-  vocab.json \
-  --revision c0bada0e15c54a9f96a6d1ecc35575b32bc21544 \
-  --local-dir "$MODELS_DIR/image/hidream-o1-image-dev"
-hf download PrunaAI/P-Image-OSS-Comfy \
-  diffusion_models/p-h3-image_int8_convrot.safetensors \
-  text_encoders/p-h3-image_text_encoder_int8_convrot.safetensors \
-  vae/p-h3-image_vae_bf16.safetensors \
-  --revision 177745a635feb2f0adf3db3693297cb63fea3dda \
-  --local-dir "$MODELS_DIR/image/p-h3-image"
 hf download OpenMOSS-Team/MOSS-Image-SFT \
   tokenizer/chat_template.jinja \
   tokenizer/tokenizer.json \
@@ -286,12 +243,6 @@ hf download unsloth/Qwen3.5-9B-GGUF \
   Qwen3.5-9B-Q4_K_M.gguf \
   --revision 3885219b6810b007914f3a7950a8d1b469d598a5 \
   --local-dir "$MODELS_DIR/image/moss-image-sft"
-hf download speridlabs/iris-3b \
-  turbo/config.yaml \
-  turbo/distill.yaml \
-  turbo/model.safetensors \
-  --revision adc05b909fb05d4276d26aae5a52b36406b2ef26 \
-  --local-dir "$MODELS_DIR/image/iris-3b"
 hf download sensenova/SenseNova-U1.5-8B-MoT \
   added_tokens.json \
   config.json \
@@ -310,16 +261,6 @@ hf download sensenova/SenseNova-U1.5-8B-MoT \
   vocab.json \
   --revision 4bc5fb9bcaebd7d47985c65c1312fd83f674966f \
   --local-dir "$MODELS_DIR/image/sensenova-u1.5"
-hf download zhen-nan/L2P \
-  model-1k-merge.safetensors \
-  --revision df14648875b75b880a639ba715e9b3ea2aaf2b4f \
-  --local-dir "$MODELS_DIR/image/z-image-l2p"
-hf download circlestone-labs/Anima \
-  split_files/diffusion_models/anima-turbo-v1.2b.safetensors \
-  split_files/text_encoders/qwen_3_06b_base.safetensors \
-  split_files/vae/qwen_image_vae.safetensors \
-  --revision 1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101 \
-  --local-dir "$MODELS_DIR/image/anima"
 hf download unsloth/MiniMax-H3-GGUF \
   qwen3vl_32b_minimax_h3-Q4_K_M.gguf \
   --revision babc040eff0084465460ead58fdb8ec44296f8dd \
@@ -346,47 +287,40 @@ hf download robbyant/lingbot-video-dense-1.3b \
   vae/diffusion_pytorch_model.safetensors \
   --revision f9789a7d9b4772a47aba62d4eb5282ddefd1da21 \
   --local-dir "$MODELS_DIR/video/lingbot-video-dense"
-# One file on disk for each encoder, VAE or projector two models share.
+hf download Qwen/Qwen3-VL-4B-Instruct-GGUF \
+  Qwen3VL-4B-Instruct-Q8_0.gguf \
+  mmproj-Qwen3VL-4B-Instruct-F16.gguf \
+  --revision 1cd86afb9a95c410a6038ab3b40d8b578c892266 \
+  --local-dir "$MODELS_DIR/video/lingbot-video-dense"
+# One file on disk for each encoder or VAE two models share.
 I="$MODELS_DIR/image" V="$MODELS_DIR/video"
 ln "$I/flux-3-image-klein/Qwen3VL-4B-Instruct-F16.gguf" "$I/krea-2-turbo/"
-for d in "$I/iris-3b" "$V/lingbot-video-dense"; do
-  ln "$I/fibo-2.0-dev/Qwen3VL-4B-Instruct-Q8_0.gguf" "$d/"
-done
-ln "$I/fibo-2.0-dev/mmproj-Qwen3VL-4B-Instruct-F16.gguf" "$V/lingbot-video-dense/"
-for d in "$I/qwen-image-2.1-turbo" "$I/ideogram-4"; do
-  ln "$I/qwen-image-2.1/Qwen3VL-8B-Instruct-Q8_0.gguf" "$d/"
-done
-ln "$I/qwen-image-2.1/mmproj-Qwen3VL-8B-Instruct-F16.gguf" "$I/qwen-image-2.1-turbo/"
-mkdir -p "$I/qwen-image-2.1-turbo/vae" "$I/ideogram-4/vae" "$I/ernie-image-turbo/vae"
-ln "$I/qwen-image-2.1/vae/diffusion_pytorch_model.safetensors" "$I/qwen-image-2.1-turbo/vae/"
+ln "$I/qwen-image-2.1-turbo/Qwen3VL-8B-Instruct-Q8_0.gguf" "$I/ideogram-4/"
 for d in "$I/ideogram-4" "$I/ernie-image-turbo"; do
-  ln "$I/fibo-2.0-dev/vae/diffusion_pytorch_model.safetensors" "$d/vae/"
+  mkdir -p "$d/vae"
+  ln "$I/flux-3-image-klein/vae/diffusion_pytorch_model.safetensors" "$d/vae/"
 done
-ln "$V/hyperflow-h3-flash/qwen3vl_32b_minimax_h3-Q4_K_M.gguf" "$I/minimax-h3-image/"
-ln "$I/z-image-turbo/Qwen3-4B-Q8_0.gguf" "$I/z-image-l2p/"
-# The six conversions, by sd-cli of the same release (ai-ctl installs sd-server alone). A folder
+# The four conversions, by sd-cli of the same release (ai-ctl installs sd-server alone). A folder
 # converted is written beside it, then moved in: sd-cli refuses a source folder that changes.
 "$SDCLI" -M convert --diffusion-model "$I/krea-2-turbo/turbo.safetensors" \
   -o "$I/krea-2-turbo/krea-2-turbo-Q8_0.gguf" --type q8_0
 "$SDCLI" -M convert \
   --diffusion-model "$I/z-image-turbo/transformer/diffusion_pytorch_model.safetensors.index.json" \
   -o "$I/z-image-turbo/z-image-turbo-Q8_0.gguf" --type q8_0
-"$SDCLI" -M convert --diffusion-model "$I/z-image-l2p/model-1k-merge.safetensors" \
-  -o "$I/z-image-l2p/z-image-l2p-BF16.gguf" --type bf16
 "$SDCLI" -M convert -m "$V/ltx-2.5/text_encoders/gemma4-12b-with-proj-ltx-2.5-bf16.safetensors" \
   -o "$V/ltx-2.5/text_encoders/gemma4-12b-with-proj-ltx-2.5-Q8_0.gguf" --type q8_0
-for m in hidream-o1-image-dev sensenova-u1.5; do
-  "$SDCLI" -M convert -m "$I/$m" -o "$I/$m-Q8_0.gguf" --type q8_0 && mv "$I/$m-Q8_0.gguf" "$I/$m/"
-done
+"$SDCLI" -M convert -m "$I/sensenova-u1.5" -o "$I/sensenova-u1.5-Q8_0.gguf" --type q8_0 &&
+  mv "$I/sensenova-u1.5-Q8_0.gguf" "$I/sensenova-u1.5/"
 ```
 
-Every file was checked as [stack.md §5](../stack.md#where-models-come-from) says, on 2026-12-06:
-each LFS file's SHA-256 equal to the Hub's at the commit above, each small file's git blob SHA-1
-to its `oid`, 86 files and 369.8 GB with MiniMax-H3 FL2VA's, which is not served; `Qwen3-4B-Q8_0.gguf`
-the same way on 2026-12-07, with `ernie-image-turbo-BF16.gguf` and `Qwen3VL-4B-Instruct-F16.gguf`,
-and ERNIE-Image Turbo's three files of its text encoder on 2026-12-09.
+Every file was checked as [stack.md §5](../stack.md#where-models-come-from) says, before its first
+use: each LFS file's SHA-256 equal to the Hub's at the commit above, each small file's git blob
+SHA-1 to its `oid`, from 2026-10-20, the first models', to 2026-12-09, ERNIE-Image Turbo's text
+encoder. FLUX.2's VAE, which Ideogram 4 and ERNIE-Image Turbo load, came from Fibo 2.0 Dev's
+repository until 2026-12-21; FLUX.3 Image Klein's holds the same file, by the SHA-256 the Hub gives
+for each that day.
 No chat template to compare: sd.cpp reads none from a text
-encoder's GGUF. The six conversions took 12 to 33 s each.
+encoder's GGUF. The four conversions took 12 to 33 s each.
 
 Two files are a third party's, as [stack.md §5](../stack.md#where-models-come-from) admits them.
 HyperFlow H3 Flash's VAE is Comfy-Org's. ERNIE-Image Turbo's text encoder is
@@ -400,32 +334,37 @@ equal to Baidu's, by its type, its shape and the SHA-256 of its bytes, against
 
 ## 4. The First Three
 
-Qwen-Image 2.1, FLUX.3 Image Klein and Fibo 2.0 Dev, served since 2026-10-30: their files, their
-download and the measures that set their sampling, sizes and budgets are in
+FLUX.3 Image Klein, served since 2026-10-30, with Qwen-Image 2.1 and Fibo 2.0 Dev, served until
+2026-12-21: the measures that set their sampling, sizes and budgets are in
 [first-three-models.md](first-three-models.md).
 
 ## Decisions
 
-### 2026-12-10 — Every model phase 1 kept is served; a bench chooses the image models to keep, use the video models
+### 2026-12-21 — Eight image models are kept by a bench, to compete on one prompt; use chooses the video models
 
-Decided by the user in the roadmap `image-video-models`: on 2026-12-07, that the 16 image and three
-video models phase 1 kept are each served, one more entry on the same backend, loaded alone when a
-request names it (§1); on 2026-12-10, that the image models to keep, three to five, each for the
-uses it serves best, are chosen by a bench in the roadmap's phase 3, the user judging them blind on
-a suite of four families of use — an image from a prompt, an edit by an instruction, a generation
-from references, an image's treatment —, while the video models stay chosen by their real use. It
-will shape §1 and §3: the image models not kept then leave the inventory.
+Decided by the user in the roadmap `image-video-models`, on 2026-12-07 for the video models, each
+served, their real use choosing among them, and on 2026-12-21 for the image models: eight of the 16
+served since 0.4.0 are kept, each for the uses it serves best (§1), and several are asked the same
+prompt at use, a model's own images looking alike. It shapes §1 and §3. One too many costs its disk
+alone, each loaded only when a request names it, and use shows it; one too few is missed without
+being seen.
 
-- Set aside: the choice among the image models by their real use, decided on 2026-12-07, a model
-  served costing its disk alone while no request names it: making images is too rare a task for
-  use to rank 16 models, each use judging one context, and their files hold 536 GiB. The studio's
-  blind grading of the models on its own briefs, then a decision of the models to keep before
-  their adoption, set aside on 2026-12-07, the calendar being tight. One model good at every use:
-  the aim is to know which model serves which use.
-- Facts: phase 1's short pass, 16 image models on five prompts and four video models on four
-  briefs, ranked blind by the user on 2026-12-06 and 2026-12-07 (§1); the image models' files
-  measured on 2026-12-10, 536 GiB.
-- Revisit: when a video model is never asked for, or a newer model of a family replaces one.
+- Set aside: the three to five models the bench aimed at, MOSS-Image SFT, Krea 2 Turbo,
+  ERNIE-Image Turbo, Z-Image Turbo and Qwen-Image 2.1 Turbo, or Ideogram 4 in Z-Image Turbo's
+  place. The choice among the image models by use alone, too rare to rank 16 models. The best mean
+  over every case: the aim is to know which model serves which use. Qwen-Image 2.1, 3.42 from a
+  prompt, for its Turbo, 4.43 against 4.17 from an image in a quarter of the time. Fibo 2.0 Dev,
+  two minutes an image and 14 an edit. MiniMax-H3-Image and P-H3-Image, 31 to 34 GiB of RAM.
+  Anima Turbo, 2.38, last of the twelve noted last, and HiDream-O1-Image Dev, Iris-3B Turbo and
+  Z-Image L2P, set aside by the first pass. Ideogram 4.6 dev, tried beside them, never served: it
+  asks for a stable-diffusion.cpp of `master-1218` or later, on which no other model is measured.
+- Facts: the user's blind notes of 2026-12-19 and 2026-12-20, 1 to 5 with a top 3 a case, twelve
+  models on 26 prompts, four on 23 cases from an image. With one image asked of each model of a
+  set, the set held the case's first in 14 of the 26 prompts for the five, 20 with SenseNova U1.5 and
+  Ideogram 4; on the cases from an image, 16 of 23 had a 5 with Qwen-Image 2.1 Turbo alone, 20 with
+  FLUX.3 Image Klein beside it. No file of the eight is a video model's.
+- Revisit: when the requests llama-swap records and the user's opinions show a model never asked
+  for or never chosen, or a newer model of a family replaces one.
 
 ### 2026-12-09 — ERNIE-Image Turbo is served on Baidu's text encoder, as Aratako repackages it
 
@@ -457,12 +396,12 @@ ERNIE-Image Turbo, in BF16, FLUX.3 Image Klein and Krea 2 Turbo, on the F16 text
 run a higher precision than phase 1 measured (§1, §3). The budgets phase 1 took at 4096×4096
 stay, as ceilings.
 
-- Set aside: Qwen-Image 2.1 and Qwen-Image 2.1 Turbo in F16 on the F16 encoder, the Turbo holding
+- Set aside: Qwen-Image 2.1 Turbo in F16 on the F16 encoder, holding
   30.4 GiB of RAM at 1024×1024, which left the machine 7 GiB beside the desktop: it froze during
   that model's request at 4096×4096. Ideogram 4 on the F16 encoder, some 33 GiB by its files.
-  MOSS-Image SFT, Fibo 2.0 Dev and LingBot-Video on an encoder of higher precision, not
-  measured. MiniMax-H3-Image in Q8_0, P-H3-Image and HyperFlow H3 Flash in bf16, 40 to 51 GiB of
-  files, which fit only with part of their weights kept in VRAM, not tried.
+  MOSS-Image SFT and LingBot-Video on an encoder of higher precision, not
+  measured. HyperFlow H3 Flash in bf16, whose files fit only with part of their weights kept in
+  VRAM, not tried.
 - Facts: the three entries kept answered their requests on 2026-12-07 with 20 to 22 GiB of RAM
   (§1); ERNIE-Image Turbo in BF16 made a 4096×4096 image in 211.3 s at 23345 MiB, FLUX.3 Image
   Klein on the F16 encoder in 142.5 s at 21851 MiB. The user's eye on the renders the same day:
@@ -478,15 +417,15 @@ included (§1), since a request too large for a model takes the GPU before it fa
 is what keeps another model from running beside it.
 
 - Set aside: the peak of the largest request served, which would let a speech model run beside
-  Krea 2 Turbo, Iris-3B Turbo, Z-Image L2P or LingBot-Video while a larger request fills the GPU.
-- Facts: every budget so taken already exceeded what any other model leaves, but Anima Turbo's,
-  HiDream-O1-Image Dev's and Z-Image Turbo's, whose highest peaks leave room for a speech model.
+  Krea 2 Turbo or LingBot-Video while a larger request fills the GPU.
+- Facts: every budget so taken already exceeded what any other model leaves, but Z-Image Turbo's,
+  whose highest peak leaves room for a whisper model.
 - Revisit: when sd-server bounds a request's size or its memory itself.
 
 ## Sources
 
-- Phases 1 and 2 of the `image-video-models` roadmap, whose reports record each download,
-  conversion, run and reading.
+- Phases 1 to 3 of the `image-video-models` roadmap, whose reports record each download,
+  conversion, run, reading and note.
 - Each model's repository at the commit §3 pins, through the Hugging Face API
   (`/api/models/<repo>` and `paths-info`), read on 2026-10-20, 2026-10-29 and 2026-12-05 to
   2026-12-06; its publisher's code and card, read on 2026-12-07 at the commits §2 gives.
