@@ -279,12 +279,17 @@ read in v284's `internal/server/server.go`:
 - **What an image is worth** is in no line: a client that asks its user keeps the answer itself.
 - **It grows without limit**, a few hundred bytes a request: ai-ctl never empties it, and llama-swap
   prunes a store held in memory alone. Each load of the Activity page sums every line and reads
-  each one's speeds, on the store's one connection, which a request's line waits on before its
-  answer ends: half a second at a million lines on C's SQLite, read on v280's
+  each one's speeds: half a second at a million lines on C's SQLite, read on v280's
   `internal/store/sqlite/activity.go` and measured by the review of 2026-12-21, llama-swap's Go
-  SQLite being slower. A store of v284 opens under v280. A damaged one keeps llama-swap from
+  SQLite being slower. Since v283 (#1486) those reads take connections of their own, and a
+  request's line no longer waits on them. A store of v285 opens under v280 (probed on
+  2026-12-21). A damaged one keeps llama-swap from
   starting, `failed to create store` in the gateway's log: move the file away, and `ai-ctl up`
   starts a new one, empty, as it does for a store moved away to start afresh.
+- **The pause too**, since v285: `POST /api/models/pause` is kept in the store, and a gateway
+  paused comes back paused after `ai-ctl down` and `ai-ctl up`, every inference refused with 503
+  "all inference is paused" until `POST /api/models/resume` or the UI's resume (probed on
+  2026-12-21).
 
 ---
 

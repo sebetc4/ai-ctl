@@ -31,11 +31,13 @@ the user, which can read everything ai-ctl reads.
   answers 401 without the key, its web UI and everything under `/api/` included, except
   `/health` and `/wol-health`, the same handler, which tell only whether a gateway runs,
   `/favicon.ico`, the web UI's manifest and two icons, the redirects of `GET /` and `/ui` to
-  `/ui/` and of `GET /upstream` to the UI's list of models, and the CORS preflight, an `OPTIONS`
-  on any route answered 204 before the key is asked: each tells only that a gateway runs, as
-  `/health` does. Those three redirects and the preflight read in v271's route registrations and
+  `/ui/` and of `GET /upstream` to the UI's list of models, the CORS preflight, an `OPTIONS`
+  on any route answered 204 before the key is asked, and since v281 the UI's pages under `/ui/`,
+  its sign-in form among them, which hold no data, all the UI shows coming from `/api/` and the
+  model routes: each tells only that a gateway runs, as `/health` does. Probed on v285 on
+  2026-12-21: `/ui/` and `/ui/login` 200, `/v1/models`, `/running` and `/api/events` 401. Those three redirects and the preflight read in v271's route registrations and
   probed on v271 on 2026-11-12: `GET /` 302, `GET /ui` 308, `GET /upstream` 302,
-  `OPTIONS /v1/chat/completions` 204, `/ui/` itself 401. Probed again on v270 on 2026-11-07,
+  `OPTIONS /v1/chat/completions` 204, `/ui/` itself 401 up to v280. Probed again on v270 on 2026-11-07,
   the routes v264 to v270 added among them: `/audiocpp/`, `/v1/realtime`, `/api/mcp`,
   `/api/events`, `/api/models/pause` and `/api/models/resume` answer 401 without the key;
   `/wol-health` answers 200, on v263 as well. On v271, probed on 2026-11-08, `/v1/realtime` also
@@ -151,7 +153,8 @@ log stream and use the GPU (finding 1 of the review of 2026-10-15).
   defence there.
 - **A browser that stored the key from llama-swap's login prompt, on a request the browser does
   not mark as another site's.** llama-swap also takes the key as HTTP Basic credentials, and asks
-  for them with `WWW-Authenticate: Basic` on every 401. A browser that keeps them attaches them to
+  for them with `WWW-Authenticate: Basic` on every 401 of a route outside the UI's pages, which
+  since v281 sign in by a form. A browser that keeps them attaches them to
   the requests a page sends to the gateway. Since v277 (GHSA-g4gp-qf3f-4x4w), llama-swap answers
   403 to a request carrying Basic credentials whose `Sec-Fetch-Site` is `cross-site` or
   `same-site`, but for a navigation to `/ui/`; a browser that sends no `Sec-Fetch-Site` is
@@ -161,8 +164,17 @@ log stream and use the GPU (finding 1 of the review of 2026-10-15).
   2026-11-28: a form posted to `/api/models/unload` with `Origin: http://other.example` and the
   key as Basic credentials answered 403 on v277 and 200 on v273, and a `GET /running` marked
   `cross-site` 403 on v277; Bearer credentials, which a page cannot attach without the key,
-  answer as before. **Never type the key into that prompt in a browser used for browsing.**
-  ai-ctl and the clients of §6 never need it.
+  answer as before; on v285 on 2026-12-21, the key as Basic credentials served `GET /running`, and
+  answered 403 marked `cross-site`. The UI's sign-in, `POST /api/ui/session`, takes the key only
+  as a Bearer token from a page of the gateway's own origin, and keeps it in a cookie, `HttpOnly`
+  and `SameSite=Strict`, sealed by a key llama-swap draws at each start, so that each `up` signs
+  the browser out; llama-swap honours that cookie only on a request of the gateway's own origin,
+  by `Sec-Fetch-Site` or, without it, by `Origin` or `Referer` (v285's
+  `internal/server/ui_auth.go`). Probed on v285 on 2026-12-21: the cookie served `GET /running`
+  marked `same-origin` or with the gateway's `Origin`, and answered 401 marked `same-site`, as a
+  page on another port of `127.0.0.1` is, marked `cross-site`, with another `Origin` or with
+  none. **Never type the key into the Basic prompt in a browser used for browsing.** ai-ctl and
+  the clients of §6 never need it.
 - **The gateway's port while the gateway is down.** Between `ai-ctl down` and `ai-ctl up`,
   `127.0.0.1:8080` is free, and any account can bind it, the port being above 1024. The clients
   keep sending the key there: OpenCode reads the file and sends it as a bearer token, and
@@ -182,8 +194,9 @@ log stream and use the GPU (finding 1 of the review of 2026-10-15).
   plain HTTP: ai-ctl configures no TLS. Whoever can watch the traffic takes the key.
 - **What a key holder does.** There is one key and no roles: every client that holds it can load
   and evict models and read the log stream. It can pause the gateway, `POST /api/models/pause`
-  (v268): every model unloaded and every inference request refused with 503 until a resume or
-  the gateway's restart. It can read the running configuration through `/api/mcp`, each model's
+  (v268): every model unloaded and every inference request refused with 503 until a resume, which
+  since v285 the gateway's activity store keeps across `ai-ctl down` and `ai-ctl up` (probed on
+  2026-12-21: paused, stopped and started again, a chat answered 503 "all inference is paused"). It can read the running configuration through `/api/mcp`, each model's
   command and paths, with the variables named like a key redacted. It can also empty an `sd-server` of its model through
   `/upstream/<model>/sdcpp/v1/models/unload`, and the model fails until llama-swap stops it
   ([stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)). It can have the
@@ -322,7 +335,7 @@ script before running it. `ai-ctl init` never overwrites the installed one.
 
 ### llama-swap Releases
 
-`ai-ctl gateway install` installs the release ai-ctl pins, v280, and no other: llama-swap is
+`ai-ctl gateway install` installs the release ai-ctl pins, v285, and no other: llama-swap is
 updated only through ai-ctl's pin. It downloads the release's archive from llama-swap's GitHub
 releases, over HTTPS only, redirects included, and checks its SHA-256 against the digest ai-ctl
 carries for that release, the only source of trust. That digest was read in the release's

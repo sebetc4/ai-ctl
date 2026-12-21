@@ -221,7 +221,7 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
     `/upstream/<model>/…` reaches any path.
   - **A video is asked by `POST /upstream/<model>/sdcpp/v1/vid_gen?wait=true`.** llama-swap has
     no video route that reads the model from the body: `POST /sdcpp/v1/vid_gen`, `/v1/videos`
-    and `/v1/videos/generations` get its 404, and its releases up to v280 add none. By
+    and `/v1/videos/generations` get its 404, and its releases up to v285 add none. By
     `/upstream/<model>/…` the submission answers 202 in 0.04 s once the server runs, its
     `poll_url` lacking the `/upstream/<model>` a client must put back.
   - **llama-swap does not see a job run**: it counts the requests in flight, and a job has none

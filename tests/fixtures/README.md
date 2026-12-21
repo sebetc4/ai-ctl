@@ -97,23 +97,26 @@ sorted by name. Read by `src/infrastructure/git.rs`. Report: roadmap
 | `stable-diffusion.cpp-git-ls-remote.txt` | `https://github.com/leejet/stable-diffusion.cpp.git`, `master-[0-9]*`: 733 tags, 603 releases `master-<N>-<hash>` beside the older `master-<hash>` |
 | `audio.cpp-git-ls-remote.txt` | `https://github.com/0xShug0/audio.cpp.git`, `v[0-9]*`: 18 tags, 13 releases `vX.Y.Z` beside suffixed ones |
 
-## llama-swap v280
+## llama-swap v285
 
-Captured on 2026-12-09 from llama-swap v280, its archive downloaded over HTTPS and found to have
-the SHA-256 the release's checksums file gives it, that file the same as the release's on GitHub.
-Report: roadmap `image-video-models`: `phase-2-release-report.md`. Read by
-`src/domain/gateway.rs`, the checksums file to tie the pinned digest to the release's.
+Captured on 2026-12-21 from llama-swap v285, its archive downloaded over HTTPS and found to have
+the SHA-256 the release's checksums file gives it, that file the same as the release's on GitHub,
+whose SHA-256 the release's API gives. Report: roadmap `image-video-models`:
+`phase-4-records-report.md`. Read by `src/domain/gateway.rs`, the checksums file to tie the
+pinned digest to the release's.
 
 | Fixture | Captured from |
 |---|---|
-| `llama-swap-280-version.txt` | `llama-swap -version` |
-| `llama-swap-280-checksums.txt` | `llama-swap_280_checksums.txt` of the v280 GitHub release |
+| `llama-swap-285-version.txt` | `llama-swap -version` |
+| `llama-swap-285-checksums.txt` | `llama-swap_285_checksums.txt` of the v285 GitHub release |
 
 v271, v273, v277 and v280 changed none of the routes below, their handlers the same as v270's
 (`git diff v270 v271`, `git diff v271 v273`, `git diff v273 v277`, `git diff v277 v280`) but for
 `GET /props`, which ai-ctl does not call, and v277's refusal of a cross-site request carrying
-Basic credentials, which ai-ctl, sending its key as a Bearer token, never makes, so their captures
-stay v270's.
+Basic credentials, which ai-ctl, sending its key as a Bearer token, never makes; v285 answered
+the same requests on 2026-12-21, behind a fake upstream of the same kind, with the same statuses,
+headers and bodies but for the values of its own configuration in `/running`. Their captures stay
+v270's.
 
 ## llama-swap v270
 
