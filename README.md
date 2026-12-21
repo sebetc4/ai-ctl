@@ -64,7 +64,7 @@ problem. `doctor` never installs anything and never runs `sudo`; it prints the c
 | Containers | Podman, the NVIDIA Container Toolkit, and a CDI specification listing `nvidia.com/gpu=all` that mounts the loaded driver's libraries; warnings only, since only image backends need them |
 | Power | The AC adapter, and the `performance` power profile, read over D-Bus (`power-profiles-daemon` or `tuned-ppd`) |
 | RAM | The RAM available, with a warning within the inventory's `ram_reserve_mib`; what the guard checks a start with, with a warning when the inventory sets no reserve or a model declares no `ram_mib`; the user's systemd, which makes each server's scope (fails when it does not answer, since no model can start); `earlyoom`, which stops a program when another than a model fills the RAM, with a warning and its commands when it is missing, stopped or waits for the swap to fill ([docs/gpu/ram.md](docs/gpu/ram.md)) |
-| Builds | Each project's current build holds each patch its recipe applies now, each CMake option it sets, at its value, and its Python, and passes its recipe's smoke test (`--version` for llama.cpp), which also catches CUDA libraries removed with a toolkit; a project a model of the inventory runs on without a build fails, one no model runs on is skipped, and so is each when the inventory cannot be read |
+| Builds | Each project's current build holds each patch its recipe applies now, each CMake option it sets, at its value, and its Python, and passes its recipe's smoke test (`--version` for llama.cpp), which also catches CUDA libraries removed with a toolkit; a project a model of the inventory runs on without a current build fails, one no model runs on is skipped, and so is each when the inventory cannot be read |
 | Inventory | The inventory is installed and valid, and every model file it names exists, an `audiocpp_server` model's directory, holding more than `hf download`'s `.cache`, when it names no file, each shard an `sd-server` model's safetensors index names (a `.json` file but its `tokenizer`), within the model's directory, and a model's voices' directory, with the `hf download` command that fetches the missing ones at a pinned commit, to check before use |
 | Gateway | llama-swap is installed (fails without it), at the release ai-ctl pins (warns on one behind it, with `ai-ctl gateway install`, and on one ahead of it, which this ai-ctl was not tested with; fails on one older than v267, which cannot read the configuration, on the pinned release when its directory records no check against the pinned digest, and on another release when its directory records no check by the ai-ctl that pins it, as an older ai-ctl's `--version` installed them); the inventory gives a configuration `up` can write (fails on each value llama-swap cannot read, such as `${` in a flag, or a path a container cannot mount, and on a margin that leaves the models none of the GPU's memory, all listed in one check); the gateway runs or is stopped, with a warning when it runs on an outdated configuration, when a model it takes for ready holds no model (with `ai-ctl logs <model>`), when whether it does cannot be told (with the reason), or when its record outlived it; the inventory's address is free for `up`; no process an earlier gateway left holds GPU memory (fails otherwise, since `up` refuses to start); a "Gateway inspection" warning names what could not be read, such as ai-ctl's containers when podman fails |
 
@@ -155,7 +155,7 @@ left, which `doctor` reports.
 ### Install the gateway
 
 ```bash
-ai-ctl gateway install                    # the llama-swap release this ai-ctl pins, v284
+ai-ctl gateway install                    # the llama-swap release this ai-ctl pins, v285
 ```
 
 llama-swap is the gateway every client talks to, and the only process that starts or stops a
@@ -165,13 +165,13 @@ other, whatever release is current. It downloads the release's Linux x86_64 arch
 `curl` (HTTPS only), checks its SHA-256 against the digest ai-ctl carries for it, unpacks the
 `llama-swap` binary, runs it (`-version` must name the release), installs it and points the
 `current` link at it. Nothing is installed when a step fails. The pinned release installed already
-becomes current again without a download, its digest not checked again, and one installation runs
-at a time.
+becomes current again without a download when its directory records the pinned digest, and is
+downloaded and checked again otherwise; one installation runs at a time.
 
 ```text
 ~/.local/share/ai-ctl/
-  llama-swap/v284/llama-swap
-  llama-swap/current -> v284
+  llama-swap/v285/llama-swap
+  llama-swap/current -> v285
 ```
 
 ### See the gateway's configuration
@@ -190,7 +190,10 @@ inventory is missing, a backend in use has no current build or one made without 
 recipe now applies, one of its CMake options at its value or its Python, a path or value contains `${`, which llama-swap would read as a macro, the
 inventory's `vram_margin_mib` leaves the models none of the GPU's memory, or the GPU cannot be
 read, since the models are sized to its memory. Each model takes its VRAM budget from one pool,
-which llama-swap's `capacity` router shares among the models it runs together.
+which llama-swap's `capacity` router shares among the models it runs together. llama-swap's
+`-validate` also checks that its activity store's directory, the gateway's, exists and can be
+written: on a machine where no `ai-ctl up` has made it yet, it refuses this configuration
+([docs/commands.md](docs/commands.md#gateway-config)).
 
 ### Run the gateway
 

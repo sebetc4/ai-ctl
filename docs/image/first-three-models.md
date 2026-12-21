@@ -1,10 +1,10 @@
 # The First Three Image Models
 
-Qwen-Image 2.1, FLUX.3 Image Klein and Fibo 2.0 Dev, the image models the gateway has served since
-2026-10-30: each one's files and their download, and the measures that set their sampling, their
-sizes and their budgets, from 2026-10-20 to 2026-12-07. The models served beside them, their costs
-and what a request asks of each are in [models.md](models.md); how `sd-server` builds, runs and
-answers, in [stable-diffusion-cpp.md](stable-diffusion-cpp.md).
+FLUX.3 Image Klein, which the gateway serves since 2026-10-30, and Qwen-Image 2.1 and Fibo 2.0 Dev,
+which it served until 2026-12-21: each one's files, and the measures that set their sampling, their
+sizes and their budgets, from 2026-10-20 to 2026-12-07. The models served, their costs
+and what a request asks of each are in [models.md](models.md), with why two of these three left it;
+how `sd-server` builds, runs and answers, in [stable-diffusion-cpp.md](stable-diffusion-cpp.md).
 
 ## 1. Files and Settings
 
@@ -31,8 +31,7 @@ answers, in [stable-diffusion-cpp.md](stable-diffusion-cpp.md).
   - `black-forest-labs/flux-3-image-klein` `33733762` provides `model.safetensors` (11.10 GB,
     359 bf16 tensors) and `ae.safetensors` (0.34 GB). It also holds diffusers folders and `fp8r`
     and `nvfp4` variants.
-  - The repository is gated: the user accepts the licence on its Hugging Face page and downloads
-    with a read token (`hf auth login`).
+  - Its download is with the other models served, in [models.md §3](models.md#3-downloads).
   - sd.cpp's `docs/flux3.md` names FLUX.2-dev's VAE, and adds that "the `ae.safetensors` included
     with FLUX.3 can also be used"; the image is clean with it.
   - The text encoder comes from `Qwen/Qwen3-VL-4B-Instruct-GGUF` `1cd86afb`,
@@ -50,8 +49,7 @@ answers, in [stable-diffusion-cpp.md](stable-diffusion-cpp.md).
     site, Discord, intended use) and downloads with a read token.
   - The text encoder is Qwen3-VL-4B-Instruct, as Bria's model card says:
     `Qwen3VL-4B-Instruct-Q8_0.gguf` (4.28 GB) of the repository FLUX.3 Image Klein's comes from,
-    hard-linked into Iris-3B Turbo's and LingBot-Video's directories, so that each directory
-    holds its model whole with one file on disk. Its vision projector, `mmproj-Qwen3VL-4B-Instruct-F16.gguf`
+    which LingBot-Video loads too. Its vision projector, `mmproj-Qwen3VL-4B-Instruct-F16.gguf`
     (0.84 GB) from the same repository, passed with `--llm_vision`, reads the reference images
     of an edit (`docs/fibo2.md`); FLUX.3 Image Klein edits without it.
   - What sd.cpp leaves out of Bria's pipeline (`docs/fibo2.md`): it takes a plain prompt or a
@@ -59,7 +57,7 @@ answers, in [stable-diffusion-cpp.md](stable-diffusion-cpp.md).
     model was trained on, which Bria's `bria-vgl` does with Gemini; it does not draw the text to
     render as glyph images (pull request #2216, open on 2026-10-29); and masked editing is not
     wired (#2215, open).
-  - Settings, as the shipped inventory gives them: from Bria's model card,
+  - Settings, as the inventory gave them: from Bria's model card,
     `--cfg-scale 5.0 --sampling-method euler --steps 50`, and the card's negative prompt for
     text-to-image, a JSON caption (`NEGATIVE_T2I`), inline in `--negative-prompt`; and
     `--offload-to-cpu`, the text encoder on the GPU, as for the other two models (below).
@@ -75,12 +73,6 @@ hf download Qwen/Qwen3-VL-8B-Instruct-GGUF \
   Qwen3VL-8B-Instruct-Q8_0.gguf mmproj-Qwen3VL-8B-Instruct-F16.gguf \
   --revision f982a07559d4a2f6c8744d840bf6fccab30eea96 \
   --local-dir "$MODELS_DIR/image/qwen-image-2.1"
-hf download black-forest-labs/flux-3-image-klein model.safetensors ae.safetensors \
-  --revision 337337621b8526e120f2275d250242f4a6bedd75 \
-  --local-dir "$MODELS_DIR/image/flux-3-image-klein"
-hf download Qwen/Qwen3-VL-4B-Instruct-GGUF Qwen3VL-4B-Instruct-F16.gguf \
-  --revision 1cd86afb9a95c410a6038ab3b40d8b578c892266 \
-  --local-dir "$MODELS_DIR/image/flux-3-image-klein"
 hf download briaai/Fibo-2.0-dev \
   transformer/config.json transformer/diffusion_pytorch_model.safetensors.index.json \
   transformer/diffusion_pytorch_model-00001-of-00002.safetensors \

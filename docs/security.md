@@ -16,7 +16,7 @@ the user, which can read everything ai-ctl reads.
 
 | Who | Reaches | What stops them |
 |---|---|---|
-| Another user of the machine | The gateway's port and every backend's port, on loopback | The API key, in a file and in process environments only the user can read; not on a backend's port taken before the backend binds it (§2), nor on the gateway's port taken while the gateway is down (§3) |
+| Another user of the machine | The gateway's port and every backend's port, on loopback | The API key, in a file and in process environments only the user can read; not on a backend's port taken before the backend binds it (§2), nor on the gateway's port taken while the gateway is down (§3), nor on a port of the host the web UI was opened at, to which the browser sends the UI's session (§3) |
 | A web page open in the user's browser | The same ports, through the requests the browser sends for it | The API key. CORS does not (§5) |
 | A container | The host's loopback, when its network leads there | The API key |
 | The network: the LAN, and over IPv6 whoever routes to the machine's global address | Nothing while `listen` is a loopback address. With `expose = true`, the gateway on `listen`'s addresses, every IPv4 and IPv6 address of the machine for `0.0.0.0` (§4) | Loopback. With `expose = true`, the key alone, sent in clear, once the firewall lets the port in (§4) |
@@ -31,11 +31,16 @@ the user, which can read everything ai-ctl reads.
   answers 401 without the key, its web UI and everything under `/api/` included, except
   `/health` and `/wol-health`, the same handler, which tell only whether a gateway runs,
   `/favicon.ico`, the web UI's manifest and two icons, the redirects of `GET /` and `/ui` to
-  `/ui/` and of `GET /upstream` to the UI's list of models, and the CORS preflight, an `OPTIONS`
-  on any route answered 204 before the key is asked: each tells only that a gateway runs, as
-  `/health` does. Those three redirects and the preflight read in v271's route registrations and
+  `/ui/` and of `GET /upstream` to the UI's list of models, the CORS preflight, an `OPTIONS`
+  on any route answered 204 before the key is asked, since v281 the UI's pages under `/ui/`,
+  its sign-in form among them, which hold no data, all the UI shows coming from `/api/` and the
+  model routes, and the session route `/api/ui/session`: its sign-out, `DELETE`, answered 204 to
+  the gateway's own origin and 403 otherwise, and its sign-in, `POST`, answered 403 before the
+  key is asked when the request is not of the gateway's origin or carries no Bearer key, 429
+  once its attempts run over their limit: each tells only that a gateway runs, as `/health` does. Probed on v285 on
+  2026-12-21: `/ui/` and `/ui/login` 200, `/v1/models`, `/running` and `/api/events` 401. Those three redirects and the preflight read in v271's route registrations and
   probed on v271 on 2026-11-12: `GET /` 302, `GET /ui` 308, `GET /upstream` 302,
-  `OPTIONS /v1/chat/completions` 204, `/ui/` itself 401. Probed again on v270 on 2026-11-07,
+  `OPTIONS /v1/chat/completions` 204, `/ui/` itself 401 up to v280. Probed again on v270 on 2026-11-07,
   the routes v264 to v270 added among them: `/audiocpp/`, `/v1/realtime`, `/api/mcp`,
   `/api/events`, `/api/models/pause` and `/api/models/resume` answer 401 without the key;
   `/wol-health` answers 200, on v263 as well. On v271, probed on 2026-11-08, `/v1/realtime` also
@@ -110,10 +115,10 @@ or `/` for `sd-server`, for the backend
 would not help: a configured port is as easy to find as the default, by reading the configuration
 or by scanning loopback. The audio and image servers are exposed the same way. Each exits 1 with
 a message on a taken port: `whisper-server` and `sd-server` by ai-ctl's patches (§7),
-`audiocpp_server` by its own code. `whisper-server` and `audiocpp_server` bind only once their
-model is loaded, which gives a squatter the whole load; `sd-server` binds at once and reads its
-weights at its first request. Basalt is exposed the same way, its `/health` the entry's check; what
-its server does on a taken port was not probed. What protects the backends is who else can run a process on the
+`audiocpp_server` by its own code. `whisper-server`, `audiocpp_server` and `sd-server`, under the
+`--eager-load` ai-ctl gives it, bind only once their model is loaded, which gives a squatter the
+whole load. Basalt is exposed the same way, its `/health` the entry's check; what its server does
+on a taken port was not probed. What protects the backends is who else can run a process on the
 machine: this one has one login account.
 
 ---
@@ -128,10 +133,10 @@ whole or not at all. Later runs keep it. `up` passes it to llama-swap in the var
 `AI_CTL_API_KEY`. The configuration reads it as `apiKeys: ["${env.AI_CTL_API_KEY}"]` and gives it
 to each backend as `LLAMA_API_KEY`, with `--env LLAMA_API_KEY` for a container; `sd-server` and
 Basalt, which read no key from their environment, get the file's path by their own
-`--api-key-file`. A key
-written by hand in its place is one line of printable ASCII without a comma, the spaces and tabs
-around it and the line's end left out, as `sd-server` reads it; a file holding anything else, a
-second key included, stops `up` before the gateway starts. Therefore:
+`--api-key-file`. A key written by hand in its place is one line of printable ASCII without a comma
+or `${`, which llama-swap would read as a macro, the spaces and tabs around it and the line's end
+left out, as `sd-server` reads it; a file holding anything else, a second key included, stops `up`
+before the gateway starts. Therefore:
 
 - no configuration, command line or log holds the key: `gateway config` prints the configuration
   as `up` writes it, and `ps` shows no key;
@@ -181,26 +186,46 @@ log stream and use the GPU (finding 1 of the review of 2026-10-15).
   OpenWebUI's volume, and needs none of them to stop the gateway or kill a backend. An agent's
   shell tool, a build script and a package's install hook all run as the user. ai-ctl has no
   defence there.
-- **A browser signed in to llama-swap's UI, on a request of the gateway's own origin.** Since
-  v281 the UI asks for the key in a form, sent as a Bearer token to `POST /api/ui/session` from a
-  page of the gateway's origin, and refused with 403 otherwise. llama-swap answers with a cookie,
-  `llama-swap-ui-session`, `HttpOnly` and `SameSite=Strict`, that holds the key encrypted under a
-  key of the running process, and takes the key from it on a request whose `Sec-Fetch-Site` is
-  `same-origin` or `none`, a URL the user typed, or, from a browser without that header, whose
-  `Origin` or `Referer` names the gateway's host. Until llama-swap restarts, every page of the
-  gateway's origin then runs on the key in that browser. llama-swap also still takes the key as
-  HTTP Basic credentials: since v277 (GHSA-g4gp-qf3f-4x4w) it answers 403 to Basic credentials
-  whose `Sec-Fetch-Site` is `cross-site` or `same-site`, but for a navigation to `/ui/`, and to a
-  request other than `GET` and `HEAD` whose `Origin` is not the gateway's host from a browser that
-  sends no `Sec-Fetch-Site`; since v281 it asks for them, `WWW-Authenticate: Basic`, only of a
-  request without `Sec-Fetch-Mode`, which every current browser sends, so that a browser no longer
-  shows the login prompt. Probed on v284 on 2026-12-19: the session's cookie opened `GET /running`
-  as `same-origin`, `none` or with the gateway's `Origin`, and answered 401 as `cross-site` or
-  `same-site` and to a `POST /api/models/unload` with `Origin: http://other.example`; Basic
-  credentials answered 403 as `cross-site`; a 401 asked a request with `Sec-Fetch-Mode: navigate`
-  for a Bearer token, one without for Basic credentials. **Never sign in to the UI, nor type the
-  key into a Basic prompt, in a browser used for browsing.** ai-ctl and the clients of §6 never
-  need it.
+- **A browser that stored the key from llama-swap's login prompt, on a request the browser does
+  not mark as another site's.** llama-swap also takes the key as HTTP Basic credentials, and asks
+  for them with `WWW-Authenticate: Basic` on a 401 to a request that carries no `Sec-Fetch-Mode`,
+  as a browser without Fetch Metadata sends; a browser that sends one, and the UI's own requests,
+  are answered `Bearer`, which opens no prompt, the UI's pages signing in by a form since v281
+  (v285's `internal/server/auth.go`). A browser that keeps them attaches them to
+  the requests a page sends to the gateway. Since v277 (GHSA-g4gp-qf3f-4x4w), llama-swap answers
+  403 to a request carrying Basic credentials whose `Sec-Fetch-Site` is `cross-site` or
+  `same-site`, but for a navigation to `/ui/`; a browser that sends no `Sec-Fetch-Site` is
+  refused only on a request other than `GET` and `HEAD` whose `Origin` is not the gateway's host.
+  A `GET` from such a browser still runs on those credentials, and so does every request from a
+  page the gateway itself serves. Probed on
+  2026-11-28: a form posted to `/api/models/unload` with `Origin: http://other.example` and the
+  key as Basic credentials answered 403 on v277 and 200 on v273, and a `GET /running` marked
+  `cross-site` 403 on v277; Bearer credentials, which a page cannot attach without the key,
+  answer as before; on v285 on 2026-12-21, the key as Basic credentials served `GET /running`, and
+  answered 403 marked `cross-site`. The UI's sign-in, `POST /api/ui/session`, takes the key only
+  as a Bearer token from a page of the gateway's own origin, and keeps it in a cookie, `HttpOnly`
+  and `SameSite=Strict`, sealed by a key llama-swap draws at each start, so that each `up` signs
+  the browser out; llama-swap honours that cookie only on a request a browser marks by
+  `Sec-Fetch-Site` as the gateway's own origin, `same-origin`, or as started by the user, `none`,
+  an address typed or a bookmark, or that carries no `Sec-Fetch-Site` and the gateway's `Origin`
+  or `Referer`, which any client but a browser sets at will (v285's `internal/server/ui_auth.go`).
+  Probed on v285 on 2026-12-21: the cookie served `GET /running` marked `same-origin` or `none`
+  or with the gateway's `Origin`, and answered 401 marked `same-site`, as a page on another port of `127.0.0.1` is,
+  marked `cross-site`, with another `Origin` or with none.
+- **A program on a port of the host the web UI was opened at, while the browser holds the UI's
+  session.** A cookie is bound to a host, not to a port: the browser sends the session to every
+  port of that host, on a navigation and on a resource any page of the host asks, such as an
+  image (probed with Firefox on 2026-12-21). Another account that binds such a port, OpenWebUI's
+  `127.0.0.1:18000` while its container is stopped for one, takes the session and replays it
+  with the gateway's `Origin`: it gets the key's power without the key, the five requests
+  llama-swap captures in memory included, prompts and answers. The generated configuration ends
+  a session after 30 minutes unused (`ui.session.ttl`, llama-swap's default being 7 days) and
+  8 hours after its sign-in (`ui.session.maxLifetime`, 30 days by default). The first limit does
+  not bind whoever took the cookie, who renews it, and signing out drops the browser's copy
+  alone: a copy taken before stays valid (probed on v285 on 2026-12-21). `ai-ctl down`, then
+  `ai-ctl up`, ends every session. Open the UI at `http://localhost:8080/ui/`, a host name the
+  browser opens nothing else at, and sign out after use. **Never type the key into the Basic
+  prompt in a browser used for browsing.** ai-ctl and the clients of §6 never need it.
 - **The gateway's port while the gateway is down.** Between `ai-ctl down` and `ai-ctl up`,
   `127.0.0.1:8080` is free, and any account can bind it, the port being above 1024. The clients
   keep sending the key there: OpenCode reads the file and sends it as a bearer token, and
@@ -220,8 +245,9 @@ log stream and use the GPU (finding 1 of the review of 2026-10-15).
   plain HTTP: ai-ctl configures no TLS. Whoever can watch the traffic takes the key.
 - **What a key holder does.** There is one key and no roles: every client that holds it can load
   and evict models and read the log stream. It can pause the gateway, `POST /api/models/pause`
-  (v268): every model unloaded and every inference request refused with 503 until a resume or
-  the gateway's restart. It can read the running configuration through `/api/mcp`, each model's
+  (v268): every model unloaded and every inference request refused with 503 until a resume, which
+  since v285 the gateway's activity store keeps across `ai-ctl down` and `ai-ctl up` (probed on
+  2026-12-21: paused, stopped and started again, a chat answered 503 "all inference is paused"). It can read the running configuration through `/api/mcp`, each model's
   command and paths, with the variables named like a key redacted. It can also empty an `sd-server` of its model through
   `/upstream/<model>/sdcpp/v1/models/unload`, and the model fails until llama-swap stops it
   ([stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)). It can have the
@@ -234,9 +260,12 @@ log stream and use the GPU (finding 1 of the review of 2026-10-15).
   `POST /upstream/<model>/sdcpp/v1/dgl/jobs`, reads the images, sounds, videos, `.npy` tensors
   and media metadata the user can read, the sounds and videos through `ffmpeg` (§7), and writes
   under `output` in the gateway's directory alone; `POST /upstream/<model>/sdcpp/v1/dgl/script`
-  writes a script of any text under `dgl/` in the gateway's directory, one file named `<name>.dgl`
-  of one component, none replaced, with no bound on their number and none removed, and `GET`
-  reads it back ([stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)).
+  writes a script of any text under `dgl/` in the gateway's directory, named `<name>.dgl` in
+  folders it creates there, and replaces one whose text the request gives as `previous_source`,
+  and `GET` reads it back; `POST /upstream/<model>/sdcpp/v1/media/upload` saves an image, a video
+  or a sound of up to 256 MiB, its content matching its extension, under `input/web-uploads/` in
+  the gateway's directory; neither bounds the files' number, and ai-ctl removes none
+  ([stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)).
   OpenWebUI's container holds the key (§6): what runs in it can send these requests.
 
 ---
@@ -351,7 +380,8 @@ shell-like split, inside a YAML literal block, and refuses a value that contains
 - U+2028 or U+2029, which llama-swap's YAML parser reads as line ends. Such a character in a flag
   value, invisible or written as a TOML `\u2028` escape, ended the `cmd` block and added a model
   of the value's own, whose command llama-swap ran on the host (finding 3 of the review,
-  reproduced end to end).
+  reproduced end to end);
+- U+FFFE or U+FFFF, which llama-swap's YAML parser refuses anywhere in a file.
 
 With these refused, a value cannot leave its word. The same holds for every text an
 `audiocpp_server` model's configuration carries, which the YAML holds too. What the inventory
@@ -361,7 +391,7 @@ script before running it. `ai-ctl init` never overwrites the installed one.
 
 ### llama-swap Releases
 
-`ai-ctl gateway install` installs the release ai-ctl pins, v284, and no other: llama-swap is
+`ai-ctl gateway install` installs the release ai-ctl pins, v285, and no other: llama-swap is
 updated only through ai-ctl's pin. It downloads the release's archive from llama-swap's GitHub
 releases, over HTTPS only, redirects included, and checks its SHA-256 against the digest ai-ctl
 carries for that release, the only source of trust. That digest was read in the release's
@@ -416,7 +446,7 @@ a model runs on it, each with `ai-ctl build <project> --ref <id> --force`, the b
 commit in place of an `<id>` named after its commit, or `ai-ctl build <project>` at the newest
 release when the project withdrew the release `<id>` or the recipe's patches, rebased since onto a
 newer release, no longer apply to it, as for a build of stable-diffusion.cpp made before
-`master-1203`. The options ai-ctl
+`master-1213`. The options ai-ctl
 sets for every project, such as the compilers' paths, are not compared, nor an option a recipe
 no longer sets, nor those it sets for a release alone, llama.cpp's `LLAMA_BUILD_IS_DEV=OFF`,
 which change what the server says of itself, not what it does. A patch is matched by its name: one rebased onto a newer release keeps its name
@@ -477,14 +507,18 @@ a user needs it.
 - stable-diffusion.cpp needs no patch for the key: since `master-1131`, `sd-server` requires it
   by its own `--api-key-file`, and since `master-1133` answers 403 to a foreign origin; it leaves
   `GET /` and the `OPTIONS` preflight open, the preflight answered 204 before the key is asked
-  ([stable-diffusion-cpp.md §3](image/stable-diffusion-cpp.md#3-the-key)). Its
-  `listen-failure.patch` makes a port it cannot bind end the server with 1 and a message, where
-  it exited 0 without a word, so that llama-swap sees the failure. Its `wait-for-job.patch`
+  ([stable-diffusion-cpp.md §3](image/stable-diffusion-cpp.md#3-the-key)), and since
+  `master-1213` ends with 1 and a message when it cannot bind its port, so that llama-swap sees
+  the failure. Its `wait-for-job.patch`
   lets a submission answer once its job has ended, `?wait=true` on a route the key already
   guards, so that the gateway sees the model busy for the whole of a video; the held request
   takes one of the server's threads, and its client's leaving cancels the job. Its
   `z-image-parts.patch` loads Z-Image's attention weights as their publisher splits them, in
-  three parts where the loader read the first alone.
+  three parts where the loader read the first alone. Its recipe builds it with `SD_OPENSSL` off:
+  since #2632, in `master-1257`, a request holding the key can make `sd-server` download over
+  HTTPS the model files a DGL script names, and without OpenSSL it answers 501, "this server was
+  built without HTTPS download support" (`examples/server/routes_dgl.cpp`), so that ai-ctl's
+  gateway fetches no model, as it neither downloads nor verifies one (below).
 - audio.cpp's `api-key.patch` does the same for `audiocpp_server`
   ([audio-cpp.md §4](audio/audio-cpp.md#4-the-key)), at the top of the dispatch both its runtimes
   share, `GET /health` exempt. The server ran a `text/plain` `POST`, which a page sends without a
@@ -571,8 +605,9 @@ runs no code of the repository, only `gh` on the build's artifact, its sum check
 | `~/.local/state/ai-ctl/gateway/.lock` | 0644 | The lock `up`, `down`, `status`, `build prune` and `build --force` take, and what its last holder did, no secret |
 | `~/.local/state/ai-ctl/gateway/starts.json`, `starts.lock` | 0644 | The models the guard let start, each with its PID, its start time and its `ram_mib`, and the lock a start holds, no secret |
 | `~/.local/state/ai-ctl/gateway/llama-swap.yaml` | 0644 | The configuration `up` wrote, no secret |
-| `~/.local/state/ai-ctl/gateway/output/`, `gateway/dgl/` | 0755, in a 0700 directory | What a DGL job of `sd-server` writes and the scripts a key holder saves, each folder created by the server at its first write, never emptied by ai-ctl |
+| `~/.local/state/ai-ctl/gateway/output/`, `gateway/dgl/`, `gateway/input/web-uploads/` | 0755, in a 0700 directory | What a DGL job of `sd-server` writes, and the scripts and media files a key holder saves, each folder created by the server at its first write, never emptied by ai-ctl |
 | `~/.local/state/ai-ctl/gateway/audiocpp/<model>.json` | 0644, in a 0700 directory | The configuration an `audiocpp_server` model's server reads, written by `up`: its family, task, mode, path, session options and voices, no secret |
+| `~/.local/state/ai-ctl/gateway/activity.sqlite`, its `-wal` and `-shm` | 0644, in a 0700 directory | llama-swap's line a request: when, which model, the client's address, its duration and tokens, and of a failed request the first 500 bytes of its backend's error, which may quote the prompt; no answer nor key ([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)); never emptied by ai-ctl |
 | `~/.local/state/ai-ctl/logs/gateway.log`, `gateway.log.1` | 0644 | The output of llama-swap and its backends, for this start and the previous one |
 | `~/.local/state/ai-ctl/logs/build-<project>.log` | 0644 | The last build's output |
 | `~/.config/ai-ctl/inventory.toml` | 0644 | The inventory |

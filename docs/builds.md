@@ -36,7 +36,7 @@ Each project's recipe:
 |---|---|---|---|---|---|---|
 | `llama.cpp` | `ggml-org/llama.cpp` | `vX.Y.Z`; its nightly `b<N>` are none | `llama-server` | `--version` prints `version: ` | `--list-devices` | — |
 | `whisper.cpp` | `ggml-org/whisper.cpp` | `vX.Y.Z` | `whisper-server` | `--help` names `--inference-path` | — | `api-key.patch`, `reuse-address.patch` |
-| `stable-diffusion.cpp` | `leejet/stable-diffusion.cpp`, with `ggml` and CUTLASS, `thirdparty/cutlass` | `master-<N>-<hash>` | `sd-server` | `--version` prints `stable-diffusion.cpp version` | `--list-devices` | `listen-failure.patch`, `reuse-address.patch`, `wait-for-job.patch`, `z-image-parts.patch` |
+| `stable-diffusion.cpp` | `leejet/stable-diffusion.cpp`, with `ggml` and CUTLASS, `thirdparty/cutlass` | `master-<N>-<hash>` | `sd-server` | `--version` prints `stable-diffusion.cpp version` | `--list-devices` | `reuse-address.patch`, `wait-for-job.patch`, `z-image-parts.patch` |
 | `audio.cpp` | `0xShug0/audio.cpp` | `vX.Y.Z` | `audiocpp_server` | `--version` prints `audio.cpp ` | `--list-devices` | `api-key.patch` |
 | `basalt` | `jesdga95/basalt` | `vX.Y.Z`; its test builds `vX.Y.Z-test.…` are none | `basalt`, for the architectures `qwen4exp` and `qwen35` | `doctor` prints `with the packages uv.lock pins` | — | — |
 
@@ -94,7 +94,7 @@ llama.cpp             v0.9.0               newest v1.0.0               behind
 whisper.cpp           v1.9.5               newest v1.9.5               current
 stable-diffusion.cpp  master-1024-77b72a2  newest master-1068-fc350be  behind
 audio.cpp             v0.9.3               newest v0.9.4               behind
-llama-swap            v284                 pinned v284                 current
+llama-swap            v285                 pinned v285                 current
 ```
 
 | Argument | Default | Meaning |
@@ -142,7 +142,7 @@ replaces, already current, or failed with its cause, then what is left to do.
 ```text
 llama.cpp             built v1.0.0 (was v0.9.0)
 whisper.cpp           already current
-stable-diffusion.cpp  failed: stable-diffusion.cpp master-1068-fc350be cannot be built: its patch listen-failure.patch does not apply; `--ref` builds a release it applies to: …
+stable-diffusion.cpp  failed: stable-diffusion.cpp master-1068-fc350be cannot be built: its patch reuse-address.patch does not apply; `--ref` builds a release it applies to: …
 audio.cpp             built v0.9.4 (was v0.9.3)
 The builds replaced stay installed: `ai-ctl build use <project> <id>` goes back to one.
 The running gateway keeps its builds until `ai-ctl down` then `ai-ctl up`.

@@ -44,10 +44,12 @@ impl KeyFile {
                     .trim_start_matches([' ', '\t'])
             })
             .filter(|line| !line.is_empty());
-        // A header carries it, and llama-server splits a list of keys at
-        // commas.
+        // A header carries it, llama-server splits a list of keys at
+        // commas, and llama-swap reads `${` as a macro.
         match (keys.next(), keys.next()) {
-            (Some(key), None) if key.chars().all(|c| c.is_ascii_graphic() && c != ',') => {
+            (Some(key), None)
+                if key.chars().all(|c| c.is_ascii_graphic() && c != ',') && !key.contains("${") =>
+            {
                 Ok(Some(key.to_owned()))
             }
             _ => Err(anyhow!(
@@ -205,6 +207,19 @@ mod tests {
             fs::write(&path, text).unwrap();
             let read = key_file(&dir).read();
             assert!(read.is_err(), "{text:?} read as {read:?}");
+        }
+    }
+
+    #[test]
+    fn a_key_llama_swap_would_read_as_a_macro_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        for key in ["sk-${x}", "${env.PATH}"] {
+            let read = KeyFile::written(dir.path(), key).read();
+            assert!(read.is_err(), "{key:?} read as {read:?}");
+        }
+        for key in ["sk-$x{y}", "sk-$", "sk-{x}$"] {
+            let kept = KeyFile::written(dir.path(), key).read();
+            assert_eq!(kept.unwrap().as_deref(), Some(key));
         }
     }
 

@@ -138,7 +138,7 @@ better accuracy at the same size), then on 2026-11-11, UD3.1, the file the inven
   2026-12-05), and `Aratako/Ministral-3-3B-Base-2512-TextOnly`, ERNIE-Image Turbo's text
   encoder, its tensors checked equal to Baidu's ([image/models.md §3](image/models.md#3-downloads)). A file converted here by the engine's own converter from the publisher's file,
   such as stable-diffusion.cpp's `sd-cli -M convert`, counts as the publisher's (user's word,
-  2026-12-05); six image and video files are so converted
+  2026-12-05); four image and video files are so converted
   ([image/models.md §3](image/models.md#3-downloads)). An LLM used as an image
   model's text encoder comes as a GGUF from its publisher or from Unsloth (user's decision,
   2026-10-20).
@@ -403,14 +403,15 @@ CORS is left as llama-swap and llama-server set it. llama-swap's own guide says 
 `allowedOrigins` is not access control. A request from an origin it does not list still runs; the
 browser only hides the answer from the page. The key is what refuses a page's request.
 
-**Never sign in to llama-swap's web UI with the key**, in a browser used for browsing. Since v281
-the UI asks for the key in a form and keeps it in a session cookie, on which every page of the
-gateway's origin then runs until llama-swap restarts; llama-swap also still takes the key as HTTP
-Basic credentials, which it asks for only of a request without `Sec-Fetch-Mode`, so that a current
-browser no longer shows a login prompt. llama-swap refuses the cookie and Basic credentials on a
-request the browser marks as from another origin; a browser without Fetch Metadata marks none
-([security.md §3](security.md#what-it-does-not-guard)). ai-ctl and the clients below never need
-the UI's sign-in.
+**Never type the key into a login prompt a browser shows for the gateway**, in a browser used for
+browsing; the web UI signs in by a form of its own. llama-swap also takes the key as HTTP Basic
+credentials, and asks for them with `WWW-Authenticate: Basic` on a 401 to a request that carries no
+`Sec-Fetch-Mode`, as a browser without Fetch Metadata sends. A browser that keeps them can attach
+them to a request a page sends to the gateway, such as a form posted to `/api/models/unload`. Since
+v277, llama-swap refuses such a request when the browser marks it as another site's; a browser
+without Fetch Metadata marks none, and its `GET` still runs
+([security.md §3](security.md#what-it-does-not-guard)). ai-ctl, the web UI and the clients below
+never need that prompt.
 
 [security.md](security.md) says what follows from these facts: who can reach the gateway and the
 backends, what the key guards and what it does not, and the clients that hold it.

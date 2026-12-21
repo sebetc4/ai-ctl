@@ -150,7 +150,7 @@ fn a_line_separator_in_a_flag_cannot_add_a_model() {
             .unwrap_err()
             .to_string();
     assert!(
-        message.ends_with("contains a control character or a line separator"),
+        message.ends_with("contains a control character, a line separator, U+FFFE or U+FFFF"),
         "{message}"
     );
 }

@@ -240,6 +240,12 @@ fn scenario() -> Result<Option<String>> {
     };
     // Stops the gateway should the scenario fail before `down`.
     let mut guard = Guard(Some(pid));
+    // llama-swap opens its store before it listens, and ignores a key it
+    // does not know: a release that drops `store.path` leaves no file.
+    ensure!(
+        root.path().join("gateway/activity.sqlite").is_file(),
+        "llama-swap opened no activity store in the gateway's directory"
+    );
     ensure!(
         matches!(events.borrow().as_slice(), [Event::Starting { listen: at, .. }] if *at == listen),
         "`up` reported {:?}",

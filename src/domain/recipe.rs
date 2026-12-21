@@ -299,9 +299,9 @@ pub const WHISPER_CPP: Recipe = Recipe {
 /// Of its submodules, only its fork of ggml is needed, with the CUTLASS its
 /// CUDA kernels are built with, in `thirdparty/`. WebP and
 /// WebM are off, and the web frontend, which `pnpm install` would fetch at
-/// build time, is not built. Its patches end a failed `listen` with an error,
-/// where it exits 0 without a word; bind as llama-server does, refusing a
-/// port another server listens on; let a request wait for its job's result,
+/// build time, is not built. OpenSSL is off, so that the server refuses to
+/// download the files a DGL script names (#2632). Its patches bind as llama-server does, refusing
+/// a port another server listens on; let a request wait for its job's result,
 /// which the gateway would otherwise stop for another model's; and load
 /// Z-Image's weights as their publisher splits them. The server takes the
 /// gateway's key by an option of its own.
@@ -311,10 +311,6 @@ pub const STABLE_DIFFUSION_CPP: Recipe = Recipe {
     tags: TagPattern::NumberedWithCommit { prefix: "master-" },
     submodules: &["ggml", "thirdparty/cutlass"],
     patches: &[
-        Patch {
-            name: "listen-failure.patch",
-            diff: include_str!("patches/stable-diffusion.cpp/listen-failure.patch"),
-        },
         Patch {
             name: "reuse-address.patch",
             diff: include_str!("patches/stable-diffusion.cpp/reuse-address.patch"),
@@ -334,6 +330,7 @@ pub const STABLE_DIFFUSION_CPP: Recipe = Recipe {
         ("SD_SERVER_BUILD_FRONTEND", "OFF"),
         ("SD_WEBP", "OFF"),
         ("SD_WEBM", "OFF"),
+        ("SD_OPENSSL", "OFF"),
     ],
     release_flags: &[],
     target: "sd-server",
@@ -512,11 +509,12 @@ mod tests {
             Some(&["--list-devices"][..])
         );
         assert_eq!(cuda_devices(listing).len(), 1);
+        // No patch for a failed `listen`: since `master-1213` (#2540) the
+        // server binds before it listens and ends with 1 when it cannot.
         let patches: Vec<&str> = recipe.patches.iter().map(|patch| patch.name).collect();
         assert_eq!(
             patches,
             [
-                "listen-failure.patch",
                 "reuse-address.patch",
                 "wait-for-job.patch",
                 "z-image-parts.patch"
@@ -631,7 +629,8 @@ mod tests {
             sd.repository,
             "https://github.com/leejet/stable-diffusion.cpp.git"
         );
-        // Without the frontend off, the build runs `pnpm install`.
+        // Without the frontend off, the build runs `pnpm install`; without
+        // OpenSSL off, the server downloads what a DGL script names (#2632).
         assert_eq!(
             sd.cmake_flags,
             [
@@ -640,6 +639,7 @@ mod tests {
                 ("SD_SERVER_BUILD_FRONTEND", "OFF"),
                 ("SD_WEBP", "OFF"),
                 ("SD_WEBM", "OFF"),
+                ("SD_OPENSSL", "OFF"),
             ]
         );
         let audio = recipe("audio.cpp").unwrap();

@@ -9,11 +9,12 @@ use std::collections::BTreeSet;
 
 use anyhow::Result;
 
+use crate::domain::build::{Build, BuildId};
 use crate::domain::diagnostics::{Check, Report, Section, Status};
 use crate::domain::earlyoom::Earlyoom;
 use crate::domain::gateway::{OLDEST, PINNED, SwapStanding, swap_standing};
-use crate::domain::gateway_config::{GPU_DEVICE, InvalidConfig};
-use crate::domain::inventory::{Inventory, Model, UnsupportedVersion, built_projects};
+use crate::domain::gateway_config::{ConfigError, GPU_DEVICE, InvalidConfig, own_path_remedy};
+use crate::domain::inventory::{Inventory, Model, built_projects};
 use crate::domain::machine::{CdiSpec, Gpu, GpuProcess, Probed, Tool};
 use crate::domain::recipe::{RECIPES, Recipe, recipe};
 use crate::domain::safetensors;
@@ -22,7 +23,7 @@ use super::build::{
     self, Current, rebuild_reference, rebuild_remedy, smoke_test_failure, unlike_recipe,
     unreadable_remedy, use_first,
 };
-use super::gateway_config::Configurator;
+use super::gateway_config::{Configurator, INIT_REMEDY, version_remedy};
 use super::lifecycle::{
     self, Configuration, Event, Inspection, Inspector, Serving, kill_command, models_list, named,
 };
@@ -64,7 +65,6 @@ const EARLYOOM_INSTALL: &str = "sudo dnf install earlyoom";
 pub(crate) const EARLYOOM_OPTIONS: &str = r#"sudo sed -i -E "/^EARLYOOM_ARGS=/{s/(^EARLYOOM_ARGS=\"|[[:space:]])-[mMsS][[:space:]]*[0-9.,]+/\1/g; s/^EARLYOOM_ARGS=\"/&-M 6553600,4194304 -s 100,100 --ignore '^(qemu-.*|code.*)\$' /}" /etc/default/earlyoom   # acts at 6400 MiB available at the most, whatever the swap; never on VS Code nor the virtual machines"#;
 const EARLYOOM_START: &str = "sudo systemctl enable --now earlyoom";
 const EARLYOOM_RESTART: &str = "sudo systemctl restart earlyoom";
-const INIT_REMEDY: &str = "ai-ctl init --models-dir <dir>";
 const SWAP_REMEDY: &str = "ai-ctl gateway install";
 
 /// The doctor use case, with the probes it reads.
@@ -280,12 +280,22 @@ impl Doctor<'_> {
                     prepared.listen
                 ),
             ),
-            Err(err) if err.downcast_ref::<InvalidConfig>().is_some() => Check::fail(
-                NAME,
-                format!("{err:#}"),
-                fix(format!("fix {}", self.inventory.location().display())),
-            ),
-            Err(_) => Check::skip(NAME, "needs the inventory, its builds and the GPU"),
+            Err(err) => match err.downcast_ref::<InvalidConfig>() {
+                Some(InvalidConfig(errors)) => {
+                    let mut remedies: Vec<String> = Vec::new();
+                    for error in errors {
+                        let remedy = match error {
+                            ConfigError::OwnPath { variable, .. } => own_path_remedy(variable),
+                            _ => format!("fix {}", self.inventory.location().display()),
+                        };
+                        if !remedies.contains(&remedy) {
+                            remedies.push(remedy);
+                        }
+                    }
+                    Check::fail(NAME, format!("{err:#}"), fix(remedies.join("; ")))
+                }
+                None => Check::skip(NAME, "needs the inventory, its builds and the GPU"),
+            },
         }
     }
 
@@ -565,57 +575,76 @@ impl Doctor<'_> {
                 _ => Check::warn(project, detail, remedy),
             }
         };
-        let build_remedy = format!("ai-ctl build {project}");
+        let passes_its_smoke_test = |build: &Build| {
+            let binary = self
+                .builds
+                .binary(project, &build.id, recipe.installed_path());
+            self.programs
+                .run(&binary, recipe.smoke_test.args)
+                .is_ok_and(|output| smoke_test_failure(recipe, &output).is_none())
+        };
+        let use_first = |current: Option<&BuildId>, remedy: String| {
+            use_first(self.builds, recipe, current, &passes_its_smoke_test, remedy)
+        };
+        let build_remedy = format!("`ai-ctl build {project}`");
         let build = match build::current(self.builds, project) {
             Ok(Current::Installed(build)) => build,
             Ok(Current::Missing(current)) => {
                 return problem(
                     format!("the current build, {current}, is not installed"),
-                    format!("ai-ctl build use {project} <id>   # or: {build_remedy}"),
+                    use_first(Some(&current), build_remedy),
                 );
             }
             Ok(Current::Unreadable { id, reason }) => {
                 return problem(
                     format!("the current build, {id}, cannot be read: {reason}"),
-                    use_first(self.builds, recipe, &id, unreadable_remedy(project, &id)),
+                    use_first(Some(&id), unreadable_remedy(project, &id)),
                 );
             }
             Ok(Current::None) if used == Some(true) => {
                 return problem(
-                    "no build, and the inventory runs one".to_owned(),
-                    build_remedy,
+                    "no current build, and the inventory runs one".to_owned(),
+                    use_first(None, build_remedy),
                 );
             }
             Ok(Current::None) if used == Some(false) => {
-                return Check::skip(project, "no build; the inventory does not run one");
+                return Check::skip(project, "no current build; the inventory does not run one");
             }
             Ok(Current::None) => {
-                return Check::skip(project, "no build; the inventory could not be read");
+                return Check::skip(project, "no current build; the inventory could not be read");
             }
             Err(err) => return problem(format!("{err:#}"), build_remedy),
         };
         let current = &build.id;
-        let rebuild = rebuild_remedy(project, current, rebuild_reference(&build));
+        let rebuild = || {
+            use_first(
+                Some(current),
+                rebuild_remedy(project, current, rebuild_reference(&build)),
+            )
+        };
         if let Some(unlike) = unlike_recipe(recipe, &build) {
-            return problem(unlike, use_first(self.builds, recipe, current, rebuild));
+            return problem(unlike, rebuild());
         }
         let binary = self
             .builds
             .binary(project, current, recipe.installed_path());
-        match self.programs.run(&binary, recipe.smoke_test.args) {
+        let failure = match self.programs.run(&binary, recipe.smoke_test.args) {
             Ok(output) => match smoke_test_failure(recipe, &output) {
-                None => Check::ok(
-                    project,
-                    format!(
-                        "{current}, built {} with CUDA {}",
-                        build.built_at.minutes(),
-                        build.toolkit
-                    ),
-                ),
-                Some(failure) => problem(format!("{current} {failure}"), rebuild),
+                None => {
+                    return Check::ok(
+                        project,
+                        format!(
+                            "{current}, built {} with CUDA {}",
+                            build.built_at.minutes(),
+                            build.toolkit
+                        ),
+                    );
+                }
+                Some(failure) => format!("{current} {failure}"),
             },
-            Err(err) => problem(format!("{current}: {err:#}"), rebuild),
-        }
+            Err(err) => format!("{current}: {err:#}"),
+        };
+        problem(failure, rebuild())
     }
 
     fn inventory_checks(&self, inventory: Result<Option<Inventory>>) -> Vec<Check> {
@@ -642,36 +671,12 @@ impl Doctor<'_> {
                 format!("{location} not found"),
                 fix(INIT_REMEDY),
             )],
-            Err(err)
-                if err
-                    .downcast_ref::<UnsupportedVersion>()
-                    .is_some_and(|version| version.found > version.reads) =>
-            {
-                vec![Check::fail(
-                    NAME,
-                    format!("{err:#}"),
-                    fix(format!(
-                        "{location} is written for a newer ai-ctl: install that one, or move \
-                         the file away and run `{INIT_REMEDY}`"
-                    )),
-                )]
+            Err(err) => {
+                let remedy = version_remedy(&err, self.inventory.location()).unwrap_or_else(|| {
+                    format!("fix {location}, or move it away and run `{INIT_REMEDY}`")
+                });
+                vec![Check::fail(NAME, format!("{err:#}"), fix(remedy))]
             }
-            Err(err) if let Some(reads) = older_version(&err) => vec![Check::fail(
-                NAME,
-                format!("{err:#}"),
-                fix(format!(
-                    "{location} is written for an older ai-ctl: bring it to version {reads} by \
-                     the commands the notes of the release that moved to it give, or move the \
-                     file away and run `{INIT_REMEDY}`"
-                )),
-            )],
-            Err(err) => vec![Check::fail(
-                NAME,
-                format!("{err:#}"),
-                fix(format!(
-                    "fix {location}, or move it away and run `{INIT_REMEDY}`"
-                )),
-            )],
         }
     }
 
@@ -826,14 +831,6 @@ impl Doctor<'_> {
 /// The command that puts `model`'s files `names` into `dir`, or the whole
 /// repository when `names` is empty. The download is pinned and checked as
 /// docs/stack.md says; ai-ctl itself neither downloads nor verifies a model.
-/// The version this ai-ctl reads, when it refused an inventory written by
-/// an older one; none for the floor, 0, which no ai-ctl writes.
-fn older_version(err: &anyhow::Error) -> Option<u32> {
-    err.downcast_ref::<UnsupportedVersion>()
-        .filter(|version| (1..version.reads).contains(&version.found))
-        .map(|version| version.reads)
-}
-
 fn download(model: &Model, dir: &Path, names: &[String]) -> String {
     match &model.repo {
         Some(repo) => {
@@ -1181,6 +1178,7 @@ mod tests {
     use crate::domain::diagnostics::Status;
     use crate::domain::inventory::{
         AudiocppFields, Backend, BackendKind, BackendSource, FlagValue, Gateway, InventoryParts,
+        UnsupportedVersion,
     };
     use crate::domain::machine::Version;
 
@@ -1239,7 +1237,7 @@ mod tests {
             inventory: &store,
             builds,
             programs,
-            releases: &FakeReleases::current("v284"),
+            releases: &FakeReleases::current("v285"),
             gateway: &FakeGateway::default(),
             processes: &FakeProcesses::default(),
             ports: &FakePorts::default(),
@@ -1249,11 +1247,12 @@ mod tests {
         .run()
     }
 
-    /// The gateway's side of the machine: llama-swap v284 installed, and no
+    /// The gateway's side of the machine: llama-swap v285 installed, and no
     /// gateway recorded until a test records one.
     struct GatewaySide {
         gpu: Probed<Gpu>,
         inventory: FakeStore,
+        builds: FakeBuilds,
         releases: FakeReleases,
         gateway: FakeGateway,
         processes: FakeProcesses,
@@ -1267,7 +1266,8 @@ mod tests {
             Self {
                 gpu: Probed::Found(gpu()),
                 inventory: installed(),
-                releases: FakeReleases::current("v284"),
+                builds: FakeBuilds::current_b11538(),
+                releases: FakeReleases::current("v285"),
                 gateway: FakeGateway::default(),
                 processes: FakeProcesses::default(),
                 ports: FakePorts::default(),
@@ -1311,7 +1311,7 @@ mod tests {
                 memory: &host.memory,
                 protection: &host.protection,
                 inventory: &self.inventory,
-                builds: &FakeBuilds::current_b11538(),
+                builds: &self.builds,
                 programs: &FakePrograms::default(),
                 releases: &self.releases,
                 gateway: &self.gateway,
@@ -1379,6 +1379,18 @@ mod tests {
             check.detail,
             "v1.0.0 is not the server its recipe builds: `llama-server --version` printed no \
              `version: `: usage: llama-server [options]"
+        );
+        // The current build is no candidate for its own `build use`: its
+        // smoke test runs once.
+        let current = Path::new("/data/builds/llama.cpp/v1.0.0/llama-server");
+        assert_eq!(
+            programs
+                .ran
+                .borrow()
+                .iter()
+                .filter(|ran| *ran == current)
+                .count(),
+            1
         );
         assert_eq!(
             check.remedy.as_deref(),
@@ -1723,7 +1735,7 @@ mod tests {
         let none = FakeBuilds::default();
         let check = builds_check(&none, &FakePrograms::default(), installed());
         assert_eq!(check.status, Status::Fail);
-        assert_eq!(check.remedy.as_deref(), Some("ai-ctl build llama.cpp"));
+        assert_eq!(check.remedy.as_deref(), Some("`ai-ctl build llama.cpp`"));
         let check = builds_check(&none, &FakePrograms::default(), FakeStore(Ok(None)));
         assert_eq!(check.status, Status::Skip);
     }
@@ -1737,7 +1749,7 @@ mod tests {
             outcome(check(&report, "stable-diffusion.cpp")),
             (
                 Status::Skip,
-                "no build; the inventory does not run one",
+                "no current build; the inventory does not run one",
                 None
             )
         );
@@ -1755,7 +1767,7 @@ mod tests {
                 outcome(&check),
                 (
                     Status::Skip,
-                    "no build; the inventory could not be read",
+                    "no current build; the inventory could not be read",
                     None
                 )
             );
@@ -1771,6 +1783,101 @@ mod tests {
         let check = builds_check(&dangling, &FakePrograms::default(), installed());
         assert_eq!(check.status, Status::Fail);
         assert_eq!(check.detail, "the current build, b9, is not installed");
+    }
+
+    #[test]
+    fn a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first() {
+        let v1_1_0 = || Build {
+            id: BuildId::parse("v1.1.0").unwrap(),
+            ..v1_0_0()
+        };
+        let builds = |builds: Vec<Build>, current: Option<&str>| FakeBuilds {
+            builds,
+            current: current.map(|id| BuildId::parse(id).unwrap()),
+            ..FakeBuilds::default()
+        };
+        let using = |remedy: &str| {
+            format!(
+                "`ai-ctl build use llama.cpp v1.1.0`, installed and built on its recipe, or {remedy}"
+            )
+        };
+        let build = "`ai-ctl build llama.cpp`";
+        let rebuild = "`ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` \
+                       at the newest release if the project withdrew v1.0.0 or its \
+                       recipe's patches no longer apply to it";
+        let cannot_run = "v1.0.0: cannot run /data/builds/llama.cpp/v1.0.0/llama-server: \
+                          Permission denied (os error 13)";
+        let cases = [
+            (
+                builds(vec![v1_1_0()], None),
+                FakePrograms::default(),
+                "no current build, and the inventory runs one",
+                using(build),
+            ),
+            (
+                builds(vec![v1_1_0()], Some("v1.0.0")),
+                FakePrograms::default(),
+                "the current build, v1.0.0, is not installed",
+                using(build),
+            ),
+            // The newest release on the recipe fails its smoke test: the
+            // next one that passes is named.
+            (
+                builds(
+                    vec![
+                        v1_1_0(),
+                        Build {
+                            id: BuildId::parse("v1.2.0").unwrap(),
+                            ..v1_0_0()
+                        },
+                    ],
+                    Some("v1.0.0"),
+                ),
+                FakePrograms {
+                    fails_on: Some("/data/builds/llama.cpp/v1.2.0/llama-server".into()),
+                    ..FakePrograms::default()
+                },
+                "the current build, v1.0.0, is not installed",
+                using(build),
+            ),
+            (
+                builds(vec![v1_0_0(), v1_1_0()], Some("v1.0.0")),
+                FakePrograms {
+                    fails_on: Some("/data/builds/llama.cpp/v1.0.0/llama-server".into()),
+                    ..FakePrograms::default()
+                },
+                cannot_run,
+                using(rebuild),
+            ),
+            // v1.1.0 fails its smoke test as v1.0.0 does, as every build of
+            // a toolkit since removed would.
+            (
+                builds(vec![v1_0_0(), v1_1_0()], Some("v1.0.0")),
+                FakePrograms {
+                    version: printed(true, "", "usage: llama-server [options]\n"),
+                    ..FakePrograms::default()
+                },
+                "v1.0.0 is not the server its recipe builds: `llama-server --version` printed no \
+                 `version: `: usage: llama-server [options]",
+                rebuild.to_owned(),
+            ),
+            (
+                builds(vec![v1_0_0(), v1_1_0()], Some("v1.0.0")),
+                FakePrograms {
+                    run_fails: true,
+                    ..FakePrograms::default()
+                },
+                cannot_run,
+                rebuild.to_owned(),
+            ),
+        ];
+        for (builds, programs, detail, remedy) in cases {
+            let check = builds_check(&builds, &programs, installed());
+            assert_eq!(
+                outcome(&check),
+                (Status::Fail, detail, Some(remedy.as_str()))
+            );
+        }
     }
 
     #[test]
@@ -1855,7 +1962,7 @@ mod tests {
 
     #[test]
     fn failing_build_stores_fail_the_build_check_with_a_remedy() {
-        let build = "ai-ctl build llama.cpp";
+        let build = "`ai-ctl build llama.cpp`";
         let rebuild = "`ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` \
                        at the newest release if the project withdrew v1.0.0 or its \
                        recipe's patches no longer apply to it";
@@ -3341,7 +3448,7 @@ mod tests {
                 (
                     "llama-swap",
                     Status::Ok,
-                    "v284, the release this ai-ctl pins"
+                    "v285, the release this ai-ctl pins"
                 ),
                 (
                     "Gateway configuration",
@@ -3368,20 +3475,20 @@ mod tests {
                 Some("ai-ctl gateway install")
             )
         );
-        for release in ["v267", "v283"] {
+        for release in ["v267", "v284"] {
             side.releases = FakeReleases::current(release);
             let swap = side.check("llama-swap");
             assert_eq!(
                 (swap.status, swap.detail.as_str(), swap.remedy.as_deref()),
                 (
                     Status::Warn,
-                    format!("{release} is current, behind v284, the release this ai-ctl pins")
+                    format!("{release} is current, behind v285, the release this ai-ctl pins")
                         .as_str(),
                     Some("ai-ctl gateway install")
                 )
             );
         }
-        for release in ["v285", "v300"] {
+        for release in ["v286", "v300"] {
             side.releases = FakeReleases::current(release);
             let swap = side.check("llama-swap");
             assert_eq!(
@@ -3389,13 +3496,13 @@ mod tests {
                 (
                     Status::Warn,
                     format!(
-                        "{release} is current, ahead of v284, the release this ai-ctl pins \
+                        "{release} is current, ahead of v285, the release this ai-ctl pins \
                          and was tested with"
                     )
                     .as_str(),
                     Some(
                         format!(
-                            "ai-ctl gateway install   # back to v284; or run an ai-ctl that \
+                            "ai-ctl gateway install   # back to v285; or run an ai-ctl that \
                              pins {release}"
                         )
                         .as_str()
@@ -3426,7 +3533,7 @@ mod tests {
     #[test]
     fn a_llama_swap_off_the_pin_that_no_ai_ctl_checked_fails() {
         let mut side = GatewaySide::new();
-        for release in ["v267", "v283", "v285", "v300"] {
+        for release in ["v267", "v284", "v286", "v300"] {
             side.releases = FakeReleases::current(release);
             side.releases.record = None;
             let swap = side.check("llama-swap");
@@ -3448,7 +3555,7 @@ mod tests {
     #[test]
     fn a_llama_swap_whose_record_cannot_be_read_fails() {
         let mut side = GatewaySide::new();
-        for release in ["v283", "v284", "v285"] {
+        for release in ["v284", "v285", "v286"] {
             side.releases = FakeReleases::current(release);
             side.releases.digest_fails = true;
             let swap = side.check("llama-swap");
@@ -3479,7 +3586,7 @@ mod tests {
                 (swap.status, swap.detail.as_str(), swap.remedy.as_deref()),
                 (
                     Status::Fail,
-                    "v284 is current, but was never checked against the digest this ai-ctl \
+                    "v285 is current, but was never checked against the digest this ai-ctl \
                      pins for it",
                     Some("ai-ctl gateway install")
                 ),
@@ -3671,6 +3778,65 @@ mod tests {
     }
 
     #[test]
+    fn an_activity_store_the_state_directory_gives_is_not_sent_to_the_inventory() {
+        let mut side = GatewaySide::new();
+        side.gateway.dir = Some("/state/a?b/gateway");
+        let report = side.report();
+        let (status, _, remedy) = outcome(check(&report, "Gateway configuration"));
+        assert_eq!(status, Status::Fail);
+        assert_eq!(
+            remedy,
+            Some(
+                "move the `ai-ctl` directory under XDG_STATE_HOME, or under its default in the \
+                 home directory when it is unset, into a directory whose absolute path is UTF-8, \
+                 with no `${`, `?`, control character, line separator, U+FFFE or U+FFFF, and set \
+                 XDG_STATE_HOME to that directory"
+            )
+        );
+    }
+
+    #[test]
+    fn a_state_directory_an_audiocpp_model_reads_from_is_not_sent_to_the_inventory() {
+        let v0_9_5 = crate::domain::build::BuildId::parse("v0.9.5").unwrap();
+        let mut side = GatewaySide::new();
+        side.gateway.dir = Some("/state/${x}/gateway");
+        side.builds.builds.push(Build {
+            project: "audio.cpp".into(),
+            cmake_flags: crate::application::fakes::recipe_flags(&crate::domain::recipe::AUDIO_CPP),
+            id: v0_9_5.clone(),
+            patches: vec!["api-key.patch".into()],
+            ..b11538()
+        });
+        side.builds
+            .other_currents
+            .insert("audio.cpp".into(), v0_9_5);
+        let state = "move the `ai-ctl` directory under XDG_STATE_HOME, or under its default in \
+                     the home directory when it is unset, into a directory whose absolute path is \
+                     UTF-8, with no `${`, `?`, control character, line separator, U+FFFE or \
+                     U+FFFF, and set XDG_STATE_HOME to that directory";
+        let mut parts = with_an_audiocpp_model(&[]);
+        side.inventory = stored(parts.clone());
+        let refused = side.check("Gateway configuration");
+        assert_eq!(
+            (refused.status, refused.remedy.as_deref()),
+            (Status::Fail, Some(state))
+        );
+
+        // A value of the inventory's own beside it needs the inventory too.
+        parts.models[0].flags.insert(
+            "chat-template-file".into(),
+            FlagValue::Text("${HOME}/t.jinja".into()),
+        );
+        side.inventory = stored(parts);
+        assert_eq!(
+            side.check("Gateway configuration").remedy,
+            Some(format!(
+                "fix /home/user/.config/ai-ctl/inventory.toml; {state}"
+            ))
+        );
+    }
+
+    #[test]
     fn what_the_gateway_inspection_could_not_read_is_reported() {
         let mut side = GatewaySide::serving();
         side.containers.pids_fails = true;
@@ -3753,7 +3919,7 @@ mod tests {
             outcome(&side.check("llama-swap")),
             (
                 Status::Fail,
-                "cannot read /data/llama-swap/v284: Permission denied (os error 13)",
+                "cannot read /data/llama-swap/v285: Permission denied (os error 13)",
                 install
             )
         );

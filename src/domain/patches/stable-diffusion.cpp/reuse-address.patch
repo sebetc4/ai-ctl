@@ -1,8 +1,8 @@
 diff --git a/examples/server/main.cpp b/examples/server/main.cpp
-index eefa34a..d9f6a6c 100644
+index e8f1949..4104937 100644
 --- a/examples/server/main.cpp
 +++ b/examples/server/main.cpp
-@@ -159,6 +159,13 @@ int main(int argc, const char** argv) {
+@@ -370,6 +370,13 @@ int main(int argc, const char** argv) {
      register_dgl_endpoints(svr, runtime);
      register_model_endpoints(svr, runtime);
  
@@ -13,6 +13,6 @@ index eefa34a..d9f6a6c 100644
 +        setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
 +    });
 +
-     LOG_INFO("listening on: http://%s:%d\n", svr_params.listen_ip.c_str(), svr_params.listen_port);
-     // ai-ctl: a port it cannot bind ends the server with 1, not 0.
-     const bool listened = svr.listen(svr_params.listen_ip, svr_params.listen_port);
+     const bool unix_socket      = is_unix_socket_path(svr_params.listen_ip);
+     const std::string bind_host = unix_socket ? unix_socket_bind_path(svr_params.listen_ip) : svr_params.listen_ip;
+     if (unix_socket) {

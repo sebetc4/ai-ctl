@@ -114,8 +114,8 @@
       "id": "M15",
       "kind": "a check removed",
       "file": "src/domain/gateway_config.rs",
-      "text": "        vec![\"--config\".to_owned(), text.path(&path)],",
-      "replacement": "        vec![\"--config\".to_owned(), path.to_string_lossy().into_owned()],",
+      "text": "[store_path.as_path(), server_files.api_key]",
+      "replacement": "[server_files.api_key]",
       "test": "domain::gateway_config::tests::an_audiocpp_path_the_yaml_cannot_hold_is_refused",
       "review": "2026-11-04-audio-image-backends",
       "finding": 33
@@ -314,7 +314,7 @@
       "id": "M35",
       "kind": "a match arm removed",
       "file": "src/application/doctor.rs",
-      "text": "            Ok(Current::None) if used == Some(false) => {\n                return Check::skip(project, \"no build; the inventory does not run one\");\n            }\n",
+      "text": "            Ok(Current::None) if used == Some(false) => {\n                return Check::skip(project, \"no current build; the inventory does not run one\");\n            }\n",
       "replacement": "",
       "test": "application::doctor::tests::a_backend_no_model_uses_needs_no_build",
       "review": "2026-11-04-audio-image-backends",
@@ -554,8 +554,8 @@
       "id": "M62",
       "kind": "a digest changed by one digit",
       "file": "src/domain/gateway.rs",
-      "text": "    sha256: \"206d5f22da8846188317d9ab05c387fb46c0ff9aa1e009d425f164de2bb4a4ea\",",
-      "replacement": "    sha256: \"206d5f22da8846188317d9ab05c387fb46c0ff9aa1e009d425f164de2bb4a4eb\",",
+      "text": "    sha256: \"2706b7be93cc235a2e78a166cef401bc019b1f8fd41d231e41fbd013acf2a38f\",",
+      "replacement": "    sha256: \"2706b7be93cc235a2e78a166cef401bc019b1f8fd41d231e41fbd013acf2a38e\",",
       "test": "domain::gateway::tests::the_pinned_digest_is_the_one_its_release_publishes",
       "review": "2026-11-08-capabilities-status-and-updates-phase-1-after-review",
       "finding": 4
@@ -1014,8 +1014,8 @@
       "id": "M113",
       "kind": "a second key accepted",
       "file": "src/infrastructure/api_key.rs",
-      "text": "(Some(key), None) if",
-      "replacement": "(Some(key), _) if",
+      "text": "(Some(key), None)\n",
+      "replacement": "(Some(key), _)\n",
       "test": "infrastructure::api_key::tests::a_key_sd_server_would_read_otherwise_is_refused",
       "review": "2026-12-07-image-video-models-phase-2",
       "finding": 14
@@ -1063,9 +1063,9 @@
     {
       "id": "M118",
       "kind": "the floor taken for an older version",
-      "file": "src/application/doctor.rs",
-      "text": "        .filter(|version| (1..version.reads).contains(&version.found))",
-      "replacement": "        .filter(|version| (0..version.reads).contains(&version.found))",
+      "file": "src/application/gateway_config.rs",
+      "text": "        (0, _) => None,\n",
+      "replacement": "",
       "test": "application::doctor::tests::an_inventory_of_a_newer_version_asks_for_a_newer_ai_ctl",
       "review": "2026-12-07-image-video-models-phase-2",
       "finding": 16
@@ -1074,8 +1074,8 @@
       "id": "M119",
       "kind": "a match arm removed",
       "file": "src/application/build.rs",
-      "text": "                    Some(recipe) => use_first(store, recipe, &id, remedy),",
-      "replacement": "                    Some(_) => remedy,",
+      "text": "Some(recipe) => use_first(store, recipe, current, &|_| true, remedy),",
+      "replacement": "Some(_) => remedy,",
       "test": "application::build::tests::a_current_build_that_cannot_be_read_names_a_build_installed_on_its_recipe_first",
       "review": "2026-12-10-release-0-4-1",
       "finding": 2
@@ -1084,8 +1084,8 @@
       "id": "M120",
       "kind": "a sibling path left unguarded",
       "file": "src/application/doctor.rs",
-      "text": "                    use_first(self.builds, recipe, &id, unreadable_remedy(project, &id)),",
-      "replacement": "                    unreadable_remedy(project, &id),",
+      "text": "use_first(Some(&id), unreadable_remedy(project, &id)),",
+      "replacement": "unreadable_remedy(project, &id),",
       "test": "application::doctor::tests::a_current_build_that_cannot_be_read_names_a_newer_release_installed_on_its_recipe_first",
       "review": "2026-12-10-release-0-4-1",
       "finding": 2
@@ -1102,6 +1102,246 @@
     },
     {
       "id": "M122",
+      "kind": "a guard forced to pass",
+      "file": "src/domain/gateway_config.rs",
+      "text": "activity_store.contains('?')",
+      "replacement": "false",
+      "test": "domain::gateway_config::tests::a_gateway_directory_the_yaml_cannot_hold_is_refused_for_the_activity_store",
+      "review": "2026-12-21-image-video-models-phase-3",
+      "finding": 5
+    },
+    {
+      "id": "M123",
+      "kind": "a quoting removed",
+      "file": "src/domain/gateway_config.rs",
+      "text": "quoted(&self.activity_store)",
+      "replacement": "format!(\"\\\"{}\\\"\", self.activity_store)",
+      "test": "domain::gateway_config::tests::the_activity_store_of_a_gateway_directory_holding_quotes_is_escaped",
+      "review": "2026-12-21-image-video-models-phase-3",
+      "finding": 11
+    },
+    {
+      "id": "M124",
+      "kind": "a guard loosened",
+      "file": "src/domain/gateway_config.rs",
+      "text": "!text.chars().any(is_control_or_separator)",
+      "replacement": "!text.chars().any(|c| matches!(c, '\\u{2028}' | '\\u{2029}'))",
+      "test": "domain::gateway_config::tests::a_gateway_directory_the_yaml_cannot_hold_is_refused_for_the_activity_store",
+      "review": "2026-12-21-image-video-models-phase-3",
+      "finding": 12
+    },
+    {
+      "id": "M125",
+      "kind": "an if guard forced false",
+      "file": "src/application/doctor.rs",
+      "text": "ConfigError::OwnPath { variable, .. } => own_path_remedy(variable),",
+      "replacement": "ConfigError::OwnPath { variable, .. } if false => own_path_remedy(variable),",
+      "test": "application::doctor::tests::an_activity_store_the_state_directory_gives_is_not_sent_to_the_inventory",
+      "review": "2026-12-21-release-0-4-2",
+      "finding": 19
+    },
+    {
+      "id": "M126",
+      "kind": "a match arm removed",
+      "file": "src/domain/text.rs",
+      "text": "'\\u{2028}' | '\\u{2029}' | '\\u{fffe}' | '\\u{ffff}'",
+      "replacement": "'\\u{2028}' | '\\u{2029}'",
+      "test": "domain::gateway_config::tests::a_gateway_directory_the_yaml_cannot_hold_is_refused_for_the_activity_store",
+      "review": "2026-12-21-release-0-4-2",
+      "finding": 7
+    },
+    {
+      "id": "M127",
+      "kind": "a guard loosened",
+      "file": "src/domain/gateway_config.rs",
+      "text": "!text.contains(\"${\")",
+      "replacement": "!text.contains('$')",
+      "test": "domain::gateway_config::tests::a_gateway_directory_holding_a_dollar_braces_a_hash_or_a_percent_is_kept_for_the_activity_store",
+      "review": "2026-12-21-release-0-4-2",
+      "finding": 8
+    },
+    {
+      "id": "M128",
+      "kind": "a value changed",
+      "file": "deploy/opencode.json",
+      "text": "\"small_model\": \"llamacpp/qwen3.8-27b-basalt\"",
+      "replacement": "\"small_model\": \"llamacpp/qwen3.6-35b-a3b\"",
+      "test": "opencode_names_only_shipped_models_within_their_context",
+      "review": "2026-12-21-release-0-4-2",
+      "finding": 9
+    },
+    {
+      "id": "M129",
+      "kind": "a call removed",
+      "file": "src/domain/gateway_config.rs",
+      "text": "let _ = writeln!(\n            out,\n            \"ui:\\n  session:\\n    ttl: {UI_SESSION_TTL}\\n    maxLifetime: {UI_SESSION_MAX_LIFETIME}\\n\"\n        );",
+      "replacement": "",
+      "test": "domain::gateway_config::tests::the_yaml_writes_each_option_on_its_own_line",
+      "review": "2026-12-21-release-0-4-2",
+      "finding": 3
+    },
+    {
+      "id": "M130",
+      "kind": "an option removed",
+      "file": "src/domain/recipe.rs",
+      "text": "        (\"SD_OPENSSL\", \"OFF\"),\n    ],\n    release_flags: &[],\n    target: \"sd-server\",",
+      "replacement": "    ],\n    release_flags: &[],\n    target: \"sd-server\",",
+      "test": "domain::recipe::tests::each_new_recipe_keeps_the_repository_and_options_it_is_built_with",
+      "review": "2026-12-21-release-0-4-2",
+      "finding": 14
+    },
+    {
+      "id": "M131",
+      "kind": "a check removed",
+      "file": "src/domain/gateway_config.rs",
+      "text": "[store_path.as_path(), server_files.api_key]",
+      "replacement": "[store_path.as_path()]",
+      "test": "domain::gateway_config::tests::a_key_file_path_the_yaml_cannot_hold_is_refused",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 1
+    },
+    {
+      "id": "M132",
+      "kind": "a check removed",
+      "file": "src/infrastructure/api_key.rs",
+      "text": " && !key.contains(\"${\")",
+      "replacement": "",
+      "test": "infrastructure::api_key::tests::a_key_llama_swap_would_read_as_a_macro_is_refused",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 2
+    },
+    {
+      "id": "M133",
+      "kind": "a guard removed",
+      "file": "src/application/build.rs",
+      "text": "Some(&build.id) != current && ",
+      "replacement": "",
+      "test": "application::doctor::tests::a_current_build_that_prints_not_what_its_recipe_expects_fails",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 5
+    },
+    {
+      "id": "M134",
+      "kind": "a check removed",
+      "file": "src/application/doctor.rs",
+      "text": "use_first(Some(&current), build_remedy)",
+      "replacement": "build_remedy",
+      "test": "application::doctor::tests::a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 5
+    },
+    {
+      "id": "M135",
+      "kind": "a check removed",
+      "file": "src/application/doctor.rs",
+      "text": "use_first(None, build_remedy)",
+      "replacement": "build_remedy",
+      "test": "application::doctor::tests::a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 22
+    },
+    {
+      "id": "M136",
+      "kind": "a check removed",
+      "file": "src/application/doctor.rs",
+      "text": "problem(failure, rebuild())",
+      "replacement": "problem(failure, rebuild_remedy(project, current, rebuild_reference(&build)))",
+      "test": "application::doctor::tests::a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 5
+    },
+    {
+      "id": "M138",
+      "kind": "a check removed",
+      "file": "src/application/build.rs",
+      "text": "use_first(None, build)",
+      "replacement": "build",
+      "test": "application::build::tests::a_current_build_unset_or_not_installed_names_a_build_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 22
+    },
+    {
+      "id": "M139",
+      "kind": "a check removed",
+      "file": "src/application/build.rs",
+      "text": "use_first(Some(&id), build)",
+      "replacement": "build",
+      "test": "application::build::tests::a_current_build_unset_or_not_installed_names_a_build_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 5
+    },
+    {
+      "id": "M140",
+      "kind": "an if guard forced false",
+      "file": "src/application/gateway_config.rs",
+      "text": "(_, Ordering::Greater) =>",
+      "replacement": "(_, Ordering::Greater) if false =>",
+      "test": "application::gateway_config::tests::an_inventory_of_another_version_names_how_to_replace_it",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 11
+    },
+    {
+      "id": "M141",
+      "kind": "a match arm removed",
+      "file": "src/application/gateway_config.rs",
+      "text": "Some(remedy) => anyhow!(\"{err:#}; {remedy}\"),",
+      "replacement": "Some(_) => err,",
+      "test": "application::gateway_config::tests::an_inventory_of_another_version_names_how_to_replace_it",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 11
+    },
+    {
+      "id": "M142",
+      "kind": "a value removed",
+      "file": "src/domain/gateway_config.rs",
+      "text": "    maxLifetime: {UI_SESSION_MAX_LIFETIME}\\n",
+      "replacement": "",
+      "test": "domain::gateway_config::tests::the_yaml_writes_each_option_on_its_own_line",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 20
+    },
+    {
+      "id": "M143",
+      "kind": "an order reversed",
+      "file": "src/application/build.rs",
+      "text": "candidates.sort_by(|(a, _), (b, _)| b.cmp(a));",
+      "replacement": "candidates.sort_by(|(a, _), (b, _)| a.cmp(b));",
+      "test": "application::doctor::tests::a_current_build_off_its_recipe_names_a_newer_release_installed_on_it_first",
+      "review": "2026-12-21-image-video-models-roadmap-fixes",
+      "finding": 1
+    },
+    {
+      "id": "M144",
+      "kind": "a search cut short",
+      "file": "src/application/build.rs",
+      "text": ".find(|(_, build)| serves(build))",
+      "replacement": ".take(1).find(|(_, build)| serves(build))",
+      "test": "application::doctor::tests::a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap-fixes",
+      "finding": 1
+    },
+    {
+      "id": "M145",
+      "kind": "a check removed",
+      "file": "src/application/doctor.rs",
+      "text": ".is_ok_and(|output| smoke_test_failure(recipe, &output).is_none())",
+      "replacement": ".is_ok()",
+      "test": "application::doctor::tests::a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap-fixes",
+      "finding": 1
+    },
+    {
+      "id": "M146",
+      "kind": "a check removed",
+      "file": "src/application/doctor.rs",
+      "text": "&passes_its_smoke_test",
+      "replacement": "&|_| true",
+      "test": "application::doctor::tests::a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap-fixes",
+      "finding": 1
+    },
+    {
+      "id": "M147",
       "kind": "a path looked up under another name",
       "file": "src/application/build.rs",
       "text": "                .binary(recipe.project, &id, recipe.installed_path());\n            (format!",
@@ -1111,7 +1351,7 @@
       "finding": 8
     },
     {
-      "id": "M123",
+      "id": "M148",
       "kind": "an option dropped",
       "file": "src/infrastructure/git.rs",
       "text": "run(git(Some(&dir), [\"clean\", \"-ffdxq\"]))",
@@ -1121,7 +1361,7 @@
       "finding": 9
     },
     {
-      "id": "M124",
+      "id": "M149",
       "kind": "an option dropped",
       "file": "src/infrastructure/git.rs",
       "text": "run(git(Some(&submodule), [\"clean\", \"-ffdxq\"]))",
@@ -1131,7 +1371,7 @@
       "finding": 9
     },
     {
-      "id": "M125",
+      "id": "M150",
       "kind": "an option dropped",
       "file": "src/infrastructure/uv.rs",
       "text": ".args([\"--locked\", \"--no-build\"])",
@@ -1141,7 +1381,7 @@
       "finding": 1
     },
     {
-      "id": "M126",
+      "id": "M151",
       "kind": "an environment variable let through",
       "file": "src/infrastructure/uv.rs",
       "text": "            command.env_remove(name);",
@@ -1151,7 +1391,7 @@
       "finding": 4
     },
     {
-      "id": "M127",
+      "id": "M152",
       "kind": "another remedy",
       "file": "src/application/toolchain.rs",
       "text": "            fix(tool.upgrade()),",
@@ -1161,7 +1401,7 @@
       "finding": 6
     },
     {
-      "id": "M128",
+      "id": "M153",
       "kind": "an environment variable let through",
       "file": "src/domain/recipe.rs",
       "text": "    (\"PYTHONNOUSERSITE\", \"1\"),\n",
@@ -1171,7 +1411,7 @@
       "finding": 2
     },
     {
-      "id": "M129",
+      "id": "M154",
       "kind": "an environment variable let through",
       "file": "src/domain/recipe.rs",
       "text": "    (\"PYTHONPATH\", \"\"),\n",
@@ -1181,7 +1421,7 @@
       "finding": 2
     },
     {
-      "id": "M130",
+      "id": "M155",
       "kind": "a filter removed",
       "file": "src/application/build.rs",
       "text": "        lines.retain(|line| line.contains(\"error:\"));",
@@ -1191,7 +1431,7 @@
       "finding": 3
     },
     {
-      "id": "M131",
+      "id": "M156",
       "kind": "two steps in the other order",
       "file": "src/application/build.rs",
       "text": "        if let Some(Runtime { python, .. }) = recipe.runtime {\n            events(Event::Environment { python });\n            self.python.install(&staged.dir, python).with_context(|| {\n                format!(\n                    \"cannot install Python {python} and the packages {} runs on\",\n                    recipe.binary()\n                )\n            })?;\n        }\n        let compiled = self\n            .compiler\n            .compile(job, &mut |progress| events(Event::Compile(progress)))?;\n        self.store.add_compiled(staged, &compiled)?;\n",
@@ -1201,7 +1441,7 @@
       "finding": 22
     },
     {
-      "id": "M132",
+      "id": "M157",
       "kind": "a `?` swallowing its error",
       "file": "src/application/build.rs",
       "text": "        self.store.add_compiled(staged, &compiled)?;",
@@ -1211,7 +1451,7 @@
       "finding": 22
     },
     {
-      "id": "M133",
+      "id": "M158",
       "kind": "an option dropped",
       "file": "src/infrastructure/cmake.rs",
       "text": "            \"-DCMAKE_CUDA_COMPILER_LAUNCHER=ccache\",\n        ]\n    } else {",
@@ -1221,7 +1461,7 @@
       "finding": 21
     },
     {
-      "id": "M134",
+      "id": "M159",
       "kind": "an if guard forced true",
       "file": "src/infrastructure/command.rs",
       "text": "        if value.is_empty() {\n            command.env_remove(name);",
@@ -1231,7 +1471,7 @@
       "finding": 1
     },
     {
-      "id": "M135",
+      "id": "M160",
       "kind": "an if guard forced false",
       "file": "src/infrastructure/command.rs",
       "text": "        if value.is_empty() {\n            command.env_remove(name);",
@@ -1241,7 +1481,7 @@
       "finding": 1
     },
     {
-      "id": "M136",
+      "id": "M161",
       "kind": "an overlay read in the wrong order",
       "file": "src/domain/inventory.rs",
       "text": "        self.flags(BackendKind::Basalt, model)\n            .get(\"vision\")\n            .and_then(basalt_vision)",
@@ -1251,7 +1491,7 @@
       "finding": 10
     },
     {
-      "id": "M137",
+      "id": "M162",
       "kind": "an absent value read as false",
       "file": "src/infrastructure/gateway_api.rs",
       "text": "            .and_then(|health| health.loaded))",
@@ -1261,7 +1501,7 @@
       "finding": 11
     },
     {
-      "id": "M138",
+      "id": "M163",
       "kind": "a match arm removed",
       "file": "src/domain/inventory.rs",
       "text": "            \"off\" => Some(false),\n",
@@ -1271,7 +1511,7 @@
       "finding": 2
     },
     {
-      "id": "M139",
+      "id": "M164",
       "kind": "a match arm removed",
       "file": "src/domain/inventory.rs",
       "text": "        FlagValue::Bool(false) => Some(false),\n",
@@ -1281,7 +1521,7 @@
       "finding": 2
     },
     {
-      "id": "M140",
+      "id": "M165",
       "kind": "a normalisation removed",
       "file": "src/domain/inventory.rs",
       "text": "mode.trim().to_lowercase()",
@@ -1291,7 +1531,7 @@
       "finding": 2
     },
     {
-      "id": "M141",
+      "id": "M166",
       "kind": "a normalisation removed",
       "file": "src/domain/inventory.rs",
       "text": "mode.trim().to_lowercase().as_str()",
@@ -1301,7 +1541,7 @@
       "finding": 2
     },
     {
-      "id": "M142",
+      "id": "M167",
       "kind": "an if guard forced false",
       "file": "src/domain/inventory.rs",
       "text": "        if kind == BackendKind::Basalt && flag == \"vision\" && basalt_vision(value).is_none() {",
@@ -1311,7 +1551,7 @@
       "finding": 2
     },
     {
-      "id": "M143",
+      "id": "M168",
       "kind": "a default flipped",
       "file": "src/domain/inventory.rs",
       "text": "            .and_then(basalt_vision)\n            .unwrap_or(false)",
@@ -1321,7 +1561,7 @@
       "finding": 2
     },
     {
-      "id": "M144",
+      "id": "M169",
       "kind": "a predicate negated",
       "file": "src/application/doctor.rs",
       "text": ".find(|model| model.loaded == Some(false))",
@@ -1331,7 +1571,7 @@
       "finding": 3
     },
     {
-      "id": "M145",
+      "id": "M170",
       "kind": "a predicate forced false",
       "file": "src/application/doctor.rs",
       "text": ".find(|model| model.loaded == Some(false))",
@@ -1341,7 +1581,7 @@
       "finding": 3
     },
     {
-      "id": "M146",
+      "id": "M171",
       "kind": "an if guard forced false",
       "file": "src/infrastructure/gateway_process.rs",
       "text": "            if name.as_encoded_bytes().starts_with(b\"LLAMA_ARG_\") {",
@@ -1351,7 +1591,7 @@
       "finding": 8
     },
     {
-      "id": "M147",
+      "id": "M172",
       "kind": "an if guard forced true",
       "file": "src/infrastructure/gateway_process.rs",
       "text": "            if name.as_encoded_bytes().starts_with(b\"LLAMA_ARG_\") {",
@@ -1361,7 +1601,7 @@
       "finding": 8
     },
     {
-      "id": "M148",
+      "id": "M173",
       "kind": "a wrong argument passed",
       "file": "src/application/guard.rs",
       "text": "self.memory.held_mib(start.pid, &scope)",
@@ -1371,7 +1611,7 @@
       "finding": 21
     },
     {
-      "id": "M149",
+      "id": "M174",
       "kind": "a path changed",
       "file": "src/infrastructure/memory.rs",
       "text": "groups: \"/sys/fs/cgroup\".into(),",
@@ -1381,7 +1621,7 @@
       "finding": 21
     },
     {
-      "id": "M150",
+      "id": "M175",
       "kind": "a value replaced by a constant",
       "file": "src/main.rs",
       "text": "std::env::current_exe().context(\"cannot tell where ai-ctl's program is\")?",
@@ -1391,7 +1631,7 @@
       "finding": 22
     },
     {
-      "id": "M151",
+      "id": "M176",
       "kind": "an argument replaced by None",
       "file": "src/presentation/lifecycle.rs",
       "text": "        inventory.as_ref(),\n",
@@ -1401,7 +1641,7 @@
       "finding": 23
     },
     {
-      "id": "M152",
+      "id": "M177",
       "kind": "a statement removed",
       "file": "src/presentation/lifecycle.rs",
       "text": "        document[\"ram\"] = ram_json(ram.as_ref());\n",
@@ -1411,7 +1651,7 @@
       "finding": 23
     },
     {
-      "id": "M153",
+      "id": "M178",
       "kind": "a term removed",
       "file": "src/presentation/lifecycle.rs",
       "text": "render_status(&status) + &ram.as_ref().map(render_ram).unwrap_or_default()",
@@ -1421,7 +1661,7 @@
       "finding": 23
     },
     {
-      "id": "M154",
+      "id": "M179",
       "kind": "a write removed",
       "file": "src/presentation/lifecycle.rs",
       "text": "let _ = writeln!(stderr, \"warning: {warning}\");",
@@ -1431,7 +1671,7 @@
       "finding": 23
     },
     {
-      "id": "M155",
+      "id": "M180",
       "kind": "a match arm's error replaced",
       "file": "src/infrastructure/launcher.rs",
       "text": "_ => Error::new(err).context(format!(\"cannot run {program}\")),",
@@ -1441,7 +1681,7 @@
       "finding": 25
     },
     {
-      "id": "M156",
+      "id": "M181",
       "kind": "a truncation removed",
       "file": "src/domain/earlyoom.rs",
       "text": "(kib / 1024.0).floor()",
@@ -1451,7 +1691,7 @@
       "finding": 13
     },
     {
-      "id": "M157",
+      "id": "M182",
       "kind": "a boundary moved",
       "file": "src/domain/earlyoom.rs",
       "text": "percent >= 100.0",
@@ -1461,7 +1701,7 @@
       "finding": 13
     },
     {
-      "id": "M158",
+      "id": "M183",
       "kind": "a flag removed",
       "file": "src/application/doctor.rs",
       "text": "[0-9.,]+/\\1/g;",
@@ -1471,7 +1711,7 @@
       "finding": 10
     },
     {
-      "id": "M159",
+      "id": "M184",
       "kind": "a pattern narrowed",
       "file": "src/application/doctor.rs",
       "text": "-[mMsS][[:space:]]*[0-9.,]+",
@@ -1481,7 +1721,7 @@
       "finding": 10
     },
     {
-      "id": "M160",
+      "id": "M185",
       "kind": "a pattern narrowed",
       "file": "src/application/doctor.rs",
       "text": "-[mMsS][[:space:]]*[0-9.,]+",
@@ -1491,7 +1731,7 @@
       "finding": 10
     },
     {
-      "id": "M161",
+      "id": "M186",
       "kind": "a pattern narrowed",
       "file": "src/application/doctor.rs",
       "text": "-[mMsS][[:space:]]*[0-9.,]+",
@@ -1501,7 +1741,7 @@
       "finding": 24
     },
     {
-      "id": "M162",
+      "id": "M187",
       "kind": "an if guard forced true",
       "file": "src/domain/earlyoom.rs",
       "text": "if trigger.waits_for_swap {",
@@ -1511,7 +1751,7 @@
       "finding": 14
     },
     {
-      "id": "M163",
+      "id": "M188",
       "kind": "an if guard forced false",
       "file": "src/domain/earlyoom.rs",
       "text": "if trigger.waits_for_swap {",
@@ -1521,7 +1761,7 @@
       "finding": 14
     },
     {
-      "id": "M164",
+      "id": "M189",
       "kind": "a truncation added",
       "file": "src/infrastructure/files.rs",
       "text": "        .truncate(false)",
@@ -1531,7 +1771,7 @@
       "finding": 16
     },
     {
-      "id": "M165",
+      "id": "M190",
       "kind": "an iterator's any made all",
       "file": "src/application/lifecycle.rs",
       "text": ".any(ModelEntry::runs_in_a_scope)",
@@ -1541,7 +1781,7 @@
       "finding": 12
     },
     {
-      "id": "M166",
+      "id": "M191",
       "kind": "a ? swallowing its error",
       "file": "src/application/lifecycle.rs",
       "text": "            self.user_systemd()?;",
@@ -1551,7 +1791,7 @@
       "finding": 12
     },
     {
-      "id": "M167",
+      "id": "M192",
       "kind": "a predicate negated",
       "file": "src/domain/gateway_config.rs",
       "text": "!self.guard.iter().any(|word| word == IN_A_CONTAINER)",
@@ -1561,7 +1801,7 @@
       "finding": 12
     },
     {
-      "id": "M168",
+      "id": "M193",
       "kind": "a match arm's return removed",
       "file": "src/application/lifecycle.rs",
       "text": "Probed::Found(()) => return Ok(()),",
@@ -1571,7 +1811,7 @@
       "finding": 12
     },
     {
-      "id": "M169",
+      "id": "M194",
       "kind": "a counter read from another count",
       "file": "src/domain/bench.rs",
       "text": "let accepted: u64 = self.accepted_at.iter().sum();",
@@ -1581,7 +1821,7 @@
       "finding": 2
     },
     {
-      "id": "M170",
+      "id": "M195",
       "kind": "a default removed",
       "file": "src/infrastructure/server_api.rs",
       "text": "Steps::OfferedAt(_) => Some(0),",
@@ -1591,7 +1831,7 @@
       "finding": 10
     },
     {
-      "id": "M171",
+      "id": "M196",
       "kind": "a match arm giving another engine's value",
       "file": "src/application/bench.rs",
       "text": "BackendKind::Basalt => BASALT_FREE,",
@@ -1601,7 +1841,7 @@
       "finding": 3
     },
     {
-      "id": "M172",
+      "id": "M197",
       "kind": "a guard kept for one engine alone",
       "file": "src/application/bench.rs",
       "text": ".filter(|&cached| step.fresh() && cached > 0)",
@@ -1611,7 +1851,7 @@
       "finding": 7
     },
     {
-      "id": "M173",
+      "id": "M198",
       "kind": "a guard kept for one step alone",
       "file": "src/application/bench.rs",
       "text": ".filter(|&cached| step.fresh() && cached > 0)",
@@ -1621,7 +1861,7 @@
       "finding": 7
     },
     {
-      "id": "M174",
+      "id": "M199",
       "kind": "a `?` swallowing its error",
       "file": "src/application/bench.rs",
       "text": "                .with_context(|| format!(\"before {step}\"))?;",
@@ -1631,7 +1871,7 @@
       "finding": 8
     },
     {
-      "id": "M175",
+      "id": "M200",
       "kind": "a field read only beside another",
       "file": "src/infrastructure/chat_api.rs",
       "text": "if let Some(timings) = chunk.timings {",
@@ -1641,7 +1881,7 @@
       "finding": 9
     },
     {
-      "id": "M176",
+      "id": "M201",
       "kind": "a client's limit past the context served",
       "file": "deploy/opencode.json",
       "text": "\"limit\": { \"context\": 122880, \"output\": 24576 }",

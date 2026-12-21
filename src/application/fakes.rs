@@ -322,13 +322,15 @@ impl PythonEnvironment for FakePython {
 
 /// A llama-server build answering `--version` and `--list-devices` as
 /// b11538 does on this machine, `--help` as whisper-server v1.9.5 does, and
-/// `doctor` as Basalt v0.8.0 does; with `run_fails`, it cannot be run.
+/// `doctor` as Basalt v0.8.0 does; with `run_fails`, it cannot be run, nor
+/// can the program `fails_on` names.
 pub struct FakePrograms {
     pub version: ProgramOutput,
     pub devices: ProgramOutput,
     pub help: ProgramOutput,
     pub doctor: ProgramOutput,
     pub run_fails: bool,
+    pub fails_on: Option<PathBuf>,
     /// The program of each run, in turn.
     pub ran: RefCell<Vec<PathBuf>>,
 }
@@ -357,6 +359,7 @@ impl Default for FakePrograms {
                 include_str!("../../tests/fixtures/basalt-0.8.0-doctor.txt"),
             ),
             run_fails: false,
+            fails_on: None,
             ran: RefCell::new(vec![]),
         }
     }
@@ -366,7 +369,7 @@ impl Programs for FakePrograms {
     fn run(&self, program: &Path, args: &[&str]) -> Result<ProgramOutput> {
         self.ran.borrow_mut().push(program.to_owned());
         ensure!(
-            !self.run_fails,
+            !self.run_fails && self.fails_on.as_deref() != Some(program),
             "cannot run {}: Permission denied (os error 13)",
             program.display()
         );
@@ -692,8 +695,8 @@ impl GatewayStore for FakeReleases {
 
 /// The address of the recorded gateway.
 pub const LISTEN: &str = "127.0.0.1:8080";
-/// The binary of [`FakeReleases::current`]`("284")`.
-pub const SWAP_BINARY: &str = "/data/llama-swap/v284/llama-swap";
+/// The binary of [`FakeReleases::current`]`("285")`.
+pub const SWAP_BINARY: &str = "/data/llama-swap/v285/llama-swap";
 
 pub fn listen() -> SocketAddr {
     LISTEN.parse().unwrap()
@@ -748,6 +751,8 @@ pub struct FakeGateway {
     pub log_tail_fails: bool,
     pub record_fails: bool,
     pub signal_fails: bool,
+    /// The gateway's directory, [`GATEWAY_DIR`] when unset.
+    pub dir: Option<&'static str>,
 }
 
 /// The fake gateway's directory.
@@ -851,7 +856,10 @@ impl GatewayProcess for FakeGateway {
         Ok(self.config.borrow().clone())
     }
     fn server_files(&self) -> ServerFiles<'_> {
-        server_files()
+        ServerFiles {
+            dir: Path::new(self.dir.unwrap_or(GATEWAY_DIR)),
+            ..server_files()
+        }
     }
 
     fn start(

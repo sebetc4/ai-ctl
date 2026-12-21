@@ -141,26 +141,6 @@
       "reason": "older and documents only, no code of the release: what the inventory decides of llama-server's reasoning kept and Qwen-VL's minimum image tokens is a choice for the inventory's next measurement, not the release's fix"
     },
     {
-      "fingerprint": "dependencies | docs/image/stable-diffusion-cpp.md + docs/security.md + src/domain/inventory.rs + src/domain/patches/stable-diffusion.cpp/api-key.patch + src/domain/recipe.rs | BackendKind::reserved_flags + STABLE_DIFFUSION_CPP + top level",
-      "axis": "dependencies",
-      "effect": "maintenance",
-      "title": "stable-diffusion.cpp now has a key check of its own, which ai-ctl's api-key.patch adds and its reserved flags ignore",
-      "state": "open",
-      "review": "2026-11-25-review-skill-v3-closing-pass",
-      "finding": 5,
-      "reason": "below the floor on older code: stable-diffusion.cpp's native key check (c33eebc, released as master-1131) bears on the next build of stable-diffusion.cpp, which reads it then, rebases or drops api-key.patch and reserves sd-server's new flags; its PROBE not run, on the user's word of 2026-11-26"
-    },
-    {
-      "fingerprint": "dependencies | docs/image/stable-diffusion-cpp.md + src/domain/recipe.rs | STABLE_DIFFUSION_CPP + top level",
-      "axis": "dependencies",
-      "effect": "maintenance",
-      "title": "the recipe leaves `SD_OPENSSL` to the build machine, so sd-server links OpenSSL and holds a model downloader here",
-      "state": "open",
-      "review": "2026-12-07-image-video-models-phase-2",
-      "finding": 5,
-      "reason": "the user's call between SD_OPENSSL on and off needs master-1203 built and proved again with either value, which the release's own build does not wait on: registered until after the release (the session's call, 2026-12-09)"
-    },
-    {
       "fingerprint": "refactoring | src/domain/patches/stable-diffusion.cpp/wait-for-job.patch | top level",
       "axis": "refactoring",
       "effect": "maintenance",
@@ -249,6 +229,86 @@
       "review": "2026-12-21-basalt-adoption-phase-4",
       "finding": 18,
       "reason": "its own fix is none: the branch reads a behaviour of llama.cpp that a build --ref of an older release still brings, not an earlier ai-ctl's"
+    },
+    {
+      "fingerprint": "refactoring | src/domain/gateway_config.rs | Text::checked + Text::path + generate",
+      "axis": "refactoring",
+      "effect": "none",
+      "title": "the activity store's path check restates the rule Text::checked and Text::path hold for a model's text",
+      "state": "kept",
+      "review": "2026-12-21-image-video-models-phase-3",
+      "finding": 1,
+      "reason": "effect none, its own fix none: the rule's one non-trivial part, is_control_or_separator, is shared already, and one error type for both would lose either a model's own errors or the store's gateway-level one"
+    },
+    {
+      "fingerprint": "security | docs/security.md | top level",
+      "axis": "security",
+      "effect": "misleading",
+      "title": "security.md §2 still says sd-server ends with 1 on a taken port through ai-ctl's patches",
+      "state": "rejected",
+      "review": "2026-12-21-image-video-models-phase-3",
+      "finding": 4,
+      "reason": "the verifier: sd-server's exit 1 on a taken port still rests on ai-ctl's reuse-address.patch, without which cpp-httplib binds with SO_REUSEPORT and nothing fails; §2 and §7 hold at b2ed19c"
+    },
+    {
+      "fingerprint": "the CLI's contract | README.md + docs/commands.md + src/domain/gateway_config.rs | ACTIVITY_STORE + top level",
+      "axis": "the CLI's contract",
+      "effect": "misleading",
+      "title": "README's list of the state directory leaves out the activity store",
+      "state": "rejected",
+      "review": "2026-12-21-image-video-models-phase-3",
+      "finding": 8,
+      "reason": "the verifier: README's tree of the state directory is a selection, leaving out gateway/.lock, output/ and dgl/ as well; docs/commands.md and docs/security.md §8 list the files whole, the store among them"
+    },
+    {
+      "fingerprint": "tests | src/application/build.rs + src/domain/patches/stable-diffusion.cpp/reuse-address.patch + src/domain/recipe.rs | STABLE_DIFFUSION_CPP + tests::a_refused_patch_stops_that_project_only + tests::stable_diffusion_cpp_is_built_as_phase_0_built_it_by_hand + top level",
+      "axis": "tests",
+      "effect": "wrong action",
+      "title": "no test applies the recipe's patches to a stable-diffusion.cpp release, so the defect 2896f40 fixes would pass again",
+      "state": "open",
+      "review": "2026-12-21-image-video-models-phase-3",
+      "finding": 10,
+      "reason": "the user, 2026-12-21, at the review's hard cases: the test would take some 110 KB of stable-diffusion.cpp's sources as fixtures, captured again at each rebase, and cannot see a new release's drift; phase 4's release builds stable-diffusion.cpp on the recipe, the proof that its patches apply"
+    },
+    {
+      "fingerprint": "architecture | docs/stack.md + src/domain/gateway_config.rs | KEEP_ALIVE_REASON + top level + write_model",
+      "axis": "architecture",
+      "effect": "maintenance",
+      "title": "the keep-alive workaround outlives llama.cpp's fix, which the current build holds",
+      "state": "open",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 9,
+      "reason": "below the floor on older code: dropping disableKeepAlives asks a probe of streamed requests back to back on the GPU at llama.cpp v1.2.0, and the inventory's two official images, b11541, lack the fix until their pins move"
+    },
+    {
+      "fingerprint": "the CLI's contract | docs/commands.md + src/domain/gateway_config.rs | GatewayConfig::to_yaml + top level",
+      "axis": "the CLI's contract",
+      "effect": "misleading",
+      "title": "the reference of gateway config leaves out the UI session's 30 minutes",
+      "state": "rejected",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 14,
+      "reason": "the verifier: commands.md's paragraph is a selection, leaving out logToStdout, the preload, the ttl and disableKeepAlives as well; security.md §3, the 0.4.2 changelog and the printed configuration say the session's end"
+    },
+    {
+      "fingerprint": "dependencies | deploy/inventory.toml + docs/audio/audio-cpp.md + src/domain/recipe.rs | AUDIO_CPP + top level",
+      "axis": "dependencies",
+      "effect": "wrong action",
+      "title": "audio.cpp is served at v0.9.5, whose Fish speech depends on earlier requests and whose server crashes when stopped mid-request, both named as fixed in v0.9.8",
+      "state": "open",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 19,
+      "reason": "low, on code older than the roadmap and outside it: audio.cpp v0.9.8 asks a rebuild, its key patch rebased and six budgets measured again on the GPU; its notes in dependencies.json name #1498, #1480 and #1547; that work decided for later on the user's word of 2026-12-21"
+    },
+    {
+      "fingerprint": "the CLI's contract | README.md + docs/commands.md | top level",
+      "axis": "the CLI's contract",
+      "effect": "misleading",
+      "title": "README's state listing leaves out the activity store, and commands.md's files table leaves out the error it keeps",
+      "state": "rejected",
+      "review": "2026-12-21-release-0-4-2",
+      "finding": 12,
+      "reason": "the verifier: README's tree is a selection, rejected already as the register's 2026-12-21-image-video-models-phase-3 finding 8; commands.md's row links to the store's one place, docs/gpu/llama-swap.md, which says what a line keeps"
     }
   ]
 }

@@ -33,8 +33,8 @@ const HOST: &str = "127.0.0.1";
 /// answer once it is loaded.
 const HEALTH: &str = "/health";
 /// sd-server's readiness endpoint, its index, the one route but the
-/// `OPTIONS` preflight it answers without the key. It answers before any weight is read: the first
-/// request loads them.
+/// `OPTIONS` preflight it answers without the key. Under `--eager-load` it
+/// listens only once every weight is read.
 const SD_INDEX: &str = "/";
 /// The route whisper-server transcribes on, OpenAI's, which the gateway
 /// forwards under its own path.
@@ -62,6 +62,28 @@ const LOG_TO_STDOUT: &str = "# The gateway's log keeps the models' output too: l
                              # memory only otherwise, and loses it when it stops.\n\
                              logToStdout: \"proxy,upstream\"\n\n";
 
+/// The file of the gateway's directory that llama-swap keeps its activity in.
+const ACTIVITY_STORE: &str = "activity.sqlite";
+/// What the activity store holds, written beside its path.
+const ACTIVITY_STORE_REASON: &[&str] = &[
+    "llama-swap keeps a line a request here, for the language models as for the",
+    "image and speech ones: its model, its duration and its tokens, and of a",
+    "failed request the first 500 bytes of its error, which may quote the prompt;",
+    "and a pause of the models, which a stop no longer ends. It holds the last",
+    "1000 requests in memory only otherwise, and loses them when it stops.",
+];
+
+/// How long the web UI's session lasts unused, then in all, and why: since
+/// v281 its cookie goes to every port of the host the UI was opened at, and
+/// whoever takes it renews it past the first limit, a sign-out or not.
+const UI_SESSION_TTL: &str = "30m";
+const UI_SESSION_MAX_LIFETIME: &str = "8h";
+const UI_SESSION_REASON: &[&str] = &[
+    "A browser signed in to the web UI keeps the key's power in a cookie it also",
+    "sends to the host's other ports: the session ends after 30 minutes unused,",
+    "and 8 hours after the sign-in however often the cookie's holder renews it.",
+];
+
 /// Why llama-swap answers only a client that holds ai-ctl's API key,
 /// written beside its `apiKeys`.
 const API_KEYS_REASON: &[&str] = &[
@@ -73,7 +95,7 @@ const API_KEYS_REASON: &[&str] = &[
 /// The paths under `/upstream/<model>` that start no stopped model:
 /// sd-server's jobs, then llama-swap's default, which the list replaces:
 /// `DefaultUpstreamIgnorePathsPattern` of its `internal/config/upstream.go`,
-/// read at v284, the pin's renewal reading it again.
+/// read at v285, the pin's renewal reading it again.
 const IGNORED_PATHS: &[&str] = &[
     "^/sdcpp/v1/jobs/",
     r".*\.(js|json|css|png|gif|jpg|jpeg|ico|txt)$",
@@ -196,7 +218,7 @@ impl ModelEntry {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ServerFiles<'a> {
     /// The gateway's directory, under which `up` writes those the
-    /// configuration holds.
+    /// configuration holds, and llama-swap its activity store.
     pub dir: &'a Path,
     /// The file that keeps ai-ctl's API key.
     pub api_key: &'a Path,
@@ -237,6 +259,8 @@ pub struct GatewayConfig {
     /// One entry per model, in the inventory's order.
     pub models: Vec<ModelEntry>,
     pub pool: Pool,
+    /// The database llama-swap keeps its activity in.
+    pub activity_store: String,
     /// The models loaded when the gateway starts.
     pub preload: Vec<String>,
     /// Whether a model's server runs jobs a client polls, as sd-server does.
@@ -252,7 +276,9 @@ pub enum ConfigError {
         "model `{model}`: `{text}` contains `${{`, which llama-swap reads as a macro and cannot escape"
     )]
     Macro { model: String, text: String },
-    #[error("model `{model}`: {text:?} contains a control character or a line separator")]
+    #[error(
+        "model `{model}`: {text:?} contains a control character, a line separator, U+FFFE or U+FFFF"
+    )]
     ControlCharacter { model: String, text: String },
     #[error("model `{model}`: path {path:?} is not valid UTF-8")]
     NonUtf8Path { model: String, path: PathBuf },
@@ -265,6 +291,28 @@ pub enum ConfigError {
          of the GPU's {gpu_mib} usable MiB"
     )]
     NoPool { margin_mib: u32, gpu_mib: u64 },
+    #[error(
+        "llama-swap's configuration cannot hold {path:?}: {}",
+        own_path_remedy(variable)
+    )]
+    OwnPath {
+        /// The environment variable that moves ai-ctl's directory holding
+        /// the path.
+        variable: &'static str,
+        path: PathBuf,
+    },
+}
+
+/// How to move ai-ctl's directory under `variable` to a path the
+/// configuration can hold, with the variable: the variable alone would leave
+/// ai-ctl's builds, releases and key behind it.
+pub fn own_path_remedy(variable: &str) -> String {
+    format!(
+        "move the `ai-ctl` directory under {variable}, or under its default in the home directory \
+         when it is unset, into a directory whose absolute path is UTF-8, with no `${{`, `?`, \
+         control character, line separator, U+FFFE or U+FFFF, and set {variable} to that \
+         directory"
+    )
 }
 
 /// Every reason the inventory cannot be written as a configuration, in the
@@ -301,6 +349,30 @@ pub fn generate(
             gpu_mib,
         });
     }
+    let refused_program = runtimes
+        .values()
+        .filter_map(|runtime| match runtime {
+            Runtime::Native { binary, .. } => Some(binary.as_path()),
+            Runtime::Image(_) => None,
+        })
+        .find(|path| !fits_the_configuration(path));
+    let store_path = server_files.dir.join(ACTIVITY_STORE);
+    let activity_store = lossy(&store_path);
+    // One path speaks for its directory, whose every path breaks the same
+    // rules; `?` ends the store's path alone, for llama-swap's SQLite driver.
+    let refused_in_state = [store_path.as_path(), server_files.api_key]
+        .into_iter()
+        .find(|path| !fits_the_configuration(path))
+        .or_else(|| activity_store.contains('?').then_some(&store_path));
+    for (variable, refused) in [
+        ("XDG_DATA_HOME", refused_program),
+        ("XDG_STATE_HOME", refused_in_state),
+    ] {
+        errors.extend(refused.map(|path| ConfigError::OwnPath {
+            variable,
+            path: path.to_owned(),
+        }));
+    }
     if !errors.is_empty() {
         return Err(InvalidConfig(errors));
     }
@@ -318,9 +390,23 @@ pub fn generate(
     Ok(GatewayConfig {
         models,
         pool,
+        activity_store,
         preload,
         runs_jobs,
     })
+}
+
+/// Whether the configuration can hold `path`, one of ai-ctl's own
+/// directories'.
+fn fits_the_configuration(path: &Path) -> bool {
+    path.to_str()
+        .is_some_and(|text| !text.contains("${") && !text.chars().any(is_control_or_separator))
+}
+
+/// One of ai-ctl's own paths as the configuration writes it, [`generate`]
+/// refusing one that is not UTF-8.
+fn lossy(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
 }
 
 /// The entry of `model`, taking its budget from `pool`, each error found
@@ -365,7 +451,7 @@ fn entry(
     let in_a_container = matches!(runtime, Runtime::Image(_));
     let guard = guard(inventory, model, text, server_files.guard, in_a_container);
     let (mut lines, cmd_stop) = match runtime {
-        Runtime::Native { binary, .. } => (vec![vec![text.path(binary)]], None),
+        Runtime::Native { binary, .. } => (vec![vec![lossy(binary)]], None),
         Runtime::Image(image) => {
             let name = format!("{CONTAINER_PREFIX}{}", model.id);
             let lines = container(inventory.models_dir(), image, &name, text);
@@ -507,8 +593,8 @@ fn whisper_server(inventory: &Inventory, model: &Model, text: Text) -> Vec<Vec<S
     lines
 }
 
-/// sd-server's arguments: loopback and `${PORT}`, its weights read whole at
-/// the first request rather than each on its first use, the key from the
+/// sd-server's arguments: loopback and `${PORT}`, its weights read whole
+/// before it listens, the key from the
 /// file `api_key`, without which the server does not start; then the
 /// model's files and the kind's default flags overlaid with its own.
 fn sd_server(inventory: &Inventory, model: &Model, text: Text, api_key: &Path) -> Vec<Vec<String>> {
@@ -516,7 +602,7 @@ fn sd_server(inventory: &Inventory, model: &Model, text: Text, api_key: &Path) -
         vec!["--listen-ip".to_owned(), HOST.to_owned()],
         vec!["--listen-port".to_owned(), PORT.to_owned()],
         vec!["--eager-load".to_owned()],
-        vec!["--api-key-file".to_owned(), text.path(api_key)],
+        vec!["--api-key-file".to_owned(), lossy(api_key)],
     ];
     lines.extend(files(inventory, BackendKind::SdServer, model, text));
     lines.extend(flags(inventory, BackendKind::SdServer, model, text));
@@ -538,7 +624,7 @@ fn basalt(inventory: &Inventory, model: &Model, text: Text, api_key: &Path) -> V
         vec!["--host".to_owned(), HOST.to_owned()],
         vec!["--port".to_owned(), PORT.to_owned()],
         vec!["--alias".to_owned(), model.id.clone()],
-        vec!["--api-key-file".to_owned(), text.path(api_key)],
+        vec!["--api-key-file".to_owned(), lossy(api_key)],
     ];
     lines.extend(files(inventory, BackendKind::Basalt, model, text));
     if let Some(ctx_size) = model.ctx_size {
@@ -564,7 +650,7 @@ fn audiocpp_server(
         .join(AUDIOCPP_DIR)
         .join(format!("{}.json", model.id));
     let mut lines = vec![
-        vec!["--config".to_owned(), text.path(&path)],
+        vec!["--config".to_owned(), lossy(&path)],
         vec!["--no-ui".to_owned()],
         vec!["--host".to_owned(), HOST.to_owned()],
         vec!["--port".to_owned(), PORT.to_owned()],
@@ -737,10 +823,15 @@ impl GatewayConfig {
              # `ai-ctl up` writes it again: change the inventory instead.\n\n",
         );
         out.push_str(LOG_TO_STDOUT);
-        for line in API_KEYS_REASON {
-            let _ = writeln!(out, "# {line}");
-        }
+        write_comment(&mut out, "", API_KEYS_REASON);
         let _ = writeln!(out, "apiKeys: [{}]\n", quoted(&key_macro()));
+        write_comment(&mut out, "", ACTIVITY_STORE_REASON);
+        let _ = writeln!(out, "store:\n  path: {}\n", quoted(&self.activity_store));
+        write_comment(&mut out, "", UI_SESSION_REASON);
+        let _ = writeln!(
+            out,
+            "ui:\n  session:\n    ttl: {UI_SESSION_TTL}\n    maxLifetime: {UI_SESSION_MAX_LIFETIME}\n"
+        );
         if self.models.is_empty() {
             out.push_str("models: {}\n");
         } else {
@@ -754,9 +845,7 @@ impl GatewayConfig {
         }
         if self.runs_jobs {
             out.push('\n');
-            for line in IGNORED_PATHS_REASON {
-                let _ = writeln!(out, "# {line}");
-            }
+            write_comment(&mut out, "", IGNORED_PATHS_REASON);
             out.push_str("upstream:\n  ignorePaths:\n");
             for path in IGNORED_PATHS {
                 let _ = writeln!(out, "    - {}", quoted(path));
@@ -816,9 +905,7 @@ fn write_model(out: &mut String, model: &ModelEntry) {
         let _ = writeln!(out, "    ttl: {ttl}");
     }
     if model.disable_keep_alives {
-        for line in KEEP_ALIVE_REASON {
-            let _ = writeln!(out, "    # {line}");
-        }
+        write_comment(out, "    ", KEEP_ALIVE_REASON);
         out.push_str("    disableKeepAlives: true\n");
     }
     if let Some(capabilities) = &model.capabilities {
@@ -879,6 +966,13 @@ fn write_routing(out: &mut String, pool: Pool) {
         out,
         "      capacity:\n        pools:\n          {VRAM_POOL}: {limit}"
     );
+}
+
+/// Writes `lines` as YAML comments, each after `indent`.
+fn write_comment(out: &mut String, indent: &str, lines: &[&str]) {
+    for line in lines {
+        let _ = writeln!(out, "{indent}# {line}");
+    }
 }
 
 /// A YAML double-quoted scalar. The text holds no control character and no
@@ -1295,6 +1389,18 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn the_refusal_of_a_character_the_yaml_parser_refuses_names_it() {
+        for (character, name) in [("\u{fffe}", "U+FFFE"), ("\u{ffff}", "U+FFFF")] {
+            let mut parts = parts();
+            parts.models[0]
+                .flags
+                .insert("zzz".into(), FlagValue::Text(character.into()));
+            let in_a_flag = InvalidConfig(generated(parts).unwrap_err()).to_string();
+            assert!(in_a_flag.contains(name), "{in_a_flag}");
+        }
+    }
+
     /// A model of `backend` in `dir`, with `files` and `flags` and no other
     /// field set.
     fn served(id: &str, backend: &str, dir: &str, files: &[(&str, &str)], flags: Flags) -> Model {
@@ -1423,15 +1529,17 @@ mod tests {
     }
 
     fn generated_with(
-        (parts, runtimes): (InventoryParts, BTreeMap<String, Runtime>),
+        inventory: (InventoryParts, BTreeMap<String, Runtime>),
     ) -> Result<GatewayConfig, Vec<ConfigError>> {
-        generate(
-            &Inventory::new(parts).unwrap(),
-            &runtimes,
-            GPU_MIB,
-            server_files(),
-        )
-        .map_err(|invalid| invalid.0)
+        generated_in(inventory, server_files())
+    }
+
+    fn generated_in(
+        (parts, runtimes): (InventoryParts, BTreeMap<String, Runtime>),
+        files: ServerFiles,
+    ) -> Result<GatewayConfig, Vec<ConfigError>> {
+        generate(&Inventory::new(parts).unwrap(), &runtimes, GPU_MIB, files)
+            .map_err(|invalid| invalid.0)
     }
 
     #[test]
@@ -1811,68 +1919,143 @@ mod tests {
             &generated_with((parts, runtimes)).unwrap_err()[..],
             [ConfigError::ControlCharacter { model, .. }] if model == "qwen3-tts-q8"
         ));
-        // And the gateway's directory through `--config`, for each model.
-        let (parts, runtimes) = audio_and_image();
-        let refused = generate(
-            &Inventory::new(parts).unwrap(),
-            &runtimes,
-            GPU_MIB,
+        // And the gateway's directory through `--config`, refused once for
+        // the models and the activity store.
+        let refused = generated_in(
+            audio_and_image(),
             ServerFiles {
                 dir: Path::new("/state/${x}"),
                 ..server_files()
             },
         )
-        .unwrap_err()
-        .0;
+        .unwrap_err();
         assert!(
             matches!(
                 &refused[..],
-                [ConfigError::Macro { .. }, ConfigError::Macro { .. }]
+                [ConfigError::OwnPath {
+                    variable: "XDG_STATE_HOME",
+                    ..
+                }]
             ),
             "{refused:?}"
         );
     }
 
     #[test]
+    fn a_gateway_directory_the_yaml_cannot_hold_is_refused_for_the_activity_store() {
+        use std::os::unix::ffi::OsStrExt;
+        let refusals = |dir: &Path| -> Vec<String> {
+            generated_in(
+                (parts(), runtimes()),
+                ServerFiles {
+                    dir,
+                    ..server_files()
+                },
+            )
+            .map_or_else(
+                |errors| errors.iter().map(ToString::to_string).collect(),
+                |_| Vec::new(),
+            )
+        };
+        for (dir, shown) in [
+            ("/state/${x}".as_ref(), "\"/state/${x}/activity.sqlite\""),
+            ("/state/a?b".as_ref(), "\"/state/a?b/activity.sqlite\""),
+            ("/state/a\nb".as_ref(), "\"/state/a\\nb/activity.sqlite\""),
+            (
+                "/state/a\u{2028}  evil:".as_ref(),
+                "\"/state/a\\u{2028}  evil:/activity.sqlite\"",
+            ),
+            (
+                "/state/a\u{fffe}b".as_ref(),
+                "\"/state/a\\u{fffe}b/activity.sqlite\"",
+            ),
+            (
+                "/state/a\u{ffff}b".as_ref(),
+                "\"/state/a\\u{ffff}b/activity.sqlite\"",
+            ),
+            (
+                Path::new(std::ffi::OsStr::from_bytes(b"/home/s\xe9b")),
+                "\"/home/s\\xE9b/activity.sqlite\"",
+            ),
+        ] {
+            assert_eq!(
+                refusals(dir),
+                [format!(
+                    "llama-swap's configuration cannot hold {shown}: move the `ai-ctl` directory \
+                     under XDG_STATE_HOME, or under its default in the home directory when it is \
+                     unset, into a directory whose absolute path is UTF-8, with no `${{`, `?`, \
+                     control character, line separator, U+FFFE or U+FFFF, and set XDG_STATE_HOME \
+                     to that directory"
+                )]
+            );
+        }
+        assert_eq!(refusals(Path::new("/home/me/AI \"state\"")), [""; 0]);
+    }
+
+    #[test]
+    fn a_gateway_directory_holding_a_dollar_braces_a_hash_or_a_percent_is_kept_for_the_activity_store()
+     {
+        let yaml = generated_in(
+            (parts(), runtimes()),
+            ServerFiles {
+                dir: Path::new("/home/a$b{c}#d%3F"),
+                ..server_files()
+            },
+        )
+        .unwrap()
+        .to_yaml();
+        assert!(
+            yaml.contains("store:\n  path: \"/home/a$b{c}#d%3F/activity.sqlite\"\n"),
+            "{yaml}"
+        );
+    }
+
+    #[test]
+    fn the_activity_store_of_a_gateway_directory_holding_quotes_is_escaped() {
+        let yaml = generated_in(
+            (parts(), runtimes()),
+            ServerFiles {
+                dir: Path::new(r#"/home/me/AI "state" \x"#),
+                ..server_files()
+            },
+        )
+        .unwrap()
+        .to_yaml();
+        assert!(
+            yaml.contains("store:\n  path: \"/home/me/AI \\\"state\\\" \\\\x/activity.sqlite\"\n"),
+            "{yaml}"
+        );
+    }
+
+    #[test]
     fn a_key_file_path_the_yaml_cannot_hold_is_refused() {
         use std::os::unix::ffi::OsStrExt;
-        // The key file reaches the configuration through `--api-key-file`,
-        // for the sd-server model alone.
+        // The key file reaches the configuration through `--api-key-file`.
         let generated = |api_key: &Path| {
-            let (parts, runtimes) = audio_and_image();
-            generate(
-                &Inventory::new(parts).unwrap(),
-                &runtimes,
-                GPU_MIB,
+            generated_in(
+                audio_and_image(),
                 ServerFiles {
                     api_key,
                     ..server_files()
                 },
             )
-            .map_err(|invalid| invalid.0)
+        };
+        let refused = |path: &Path| {
+            Err(vec![ConfigError::OwnPath {
+                variable: "XDG_STATE_HOME",
+                path: path.to_owned(),
+            }])
         };
         assert_eq!(
             generated(Path::new("/state/${x}/api-key")),
-            Err(vec![ConfigError::Macro {
-                model: "flux-3-image-klein".into(),
-                text: "/state/${x}/api-key".into(),
-            }])
+            refused("/state/${x}/api-key".as_ref())
         );
         assert_eq!(
             generated(Path::new("/state/a\u{2028}  evil:/api-key")),
-            Err(vec![ConfigError::ControlCharacter {
-                model: "flux-3-image-klein".into(),
-                text: "/state/a\u{2028}  evil:/api-key".into(),
-            }])
+            refused("/state/a\u{2028}  evil:/api-key".as_ref())
         );
         let odd = PathBuf::from(std::ffi::OsStr::from_bytes(b"/home/s\xe9b/state/api-key"));
-        assert_eq!(
-            generated(&odd),
-            Err(vec![ConfigError::NonUtf8Path {
-                model: "flux-3-image-klein".into(),
-                path: odd.clone(),
-            }])
-        );
+        assert_eq!(generated(&odd), refused(&odd));
         // A space is quoted for llama-swap's splitter, as a model's file is.
         let yaml = generated(Path::new("/home/me/AI state/api-key"))
             .unwrap()
@@ -1972,6 +2155,22 @@ logToStdout: "proxy,upstream"
 # llama-swap in its environment, and llama-swap to each backend in its own;
 # sd-server and Basalt read it from the file `up` keeps it in.
 apiKeys: ["${env.AI_CTL_API_KEY}"]
+
+# llama-swap keeps a line a request here, for the language models as for the
+# image and speech ones: its model, its duration and its tokens, and of a
+# failed request the first 500 bytes of its error, which may quote the prompt;
+# and a pause of the models, which a stop no longer ends. It holds the last
+# 1000 requests in memory only otherwise, and loses them when it stops.
+store:
+  path: "/state/gateway/files/activity.sqlite"
+
+# A browser signed in to the web UI keeps the key's power in a cookie it also
+# sends to the host's other ports: the session ends after 30 minutes unused,
+# and 8 hours after the sign-in however often the cookie's holder renews it.
+ui:
+  session:
+    ttl: 30m
+    maxLifetime: 8h
 
 models:
   "qwen":
@@ -2293,8 +2492,8 @@ routing:
                 GPU_MIB,
                 server_files()
             ),
-            Err(InvalidConfig(vec![ConfigError::NonUtf8Path {
-                model: "qwen".into(),
+            Err(InvalidConfig(vec![ConfigError::OwnPath {
+                variable: "XDG_DATA_HOME",
                 path: odd
             }]))
         );

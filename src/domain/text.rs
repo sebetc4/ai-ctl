@@ -4,10 +4,11 @@
 
 use std::fmt::Display;
 
-/// Whether `c` is a control character, which can drive a terminal, or
-/// U+2028 or U+2029, which YAML parsers read as line ends.
+/// Whether `c` is a control character, which can drive a terminal;
+/// U+2028 or U+2029, which YAML parsers read as line ends; or U+FFFE or
+/// U+FFFF, which llama-swap's YAML parser refuses anywhere in a file.
 pub fn is_control_or_separator(c: char) -> bool {
-    c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')
+    c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{fffe}' | '\u{ffff}')
 }
 
 /// `c` written as a `\uXXXX` escape.
@@ -63,11 +64,14 @@ mod tests {
     #[test]
     fn controls_and_line_separators_are_told_apart_from_text() {
         for c in [
-            '\u{1b}', '\n', '\0', '\u{7f}', '\u{9b}', '\u{2028}', '\u{2029}',
+            '\u{1b}', '\n', '\0', '\u{7f}', '\u{9b}', '\u{2028}', '\u{2029}', '\u{fffe}',
+            '\u{ffff}',
         ] {
             assert!(is_control_or_separator(c), "{c:?}");
         }
-        for c in ['a', ' ', 'é', '\u{2027}', '\u{202a}'] {
+        for c in [
+            'a', ' ', 'é', '\u{2027}', '\u{202a}', '\u{fffd}', '\u{feff}',
+        ] {
             assert!(!is_control_or_separator(c), "{c:?}");
         }
     }

@@ -50,7 +50,8 @@ What follows from it:
 - **A resident process exists**, holding no VRAM: llama-swap, between `ai-ctl up` and
   `ai-ctl down`.
 - **Most switches are swaps.** The chat models need 20876 to 23889 MiB, the image and video models
-  12093 to 23937 MiB ([below](#the-backends)): each chat model and most image and video models run
+  19031 to 23937 MiB ([below](#the-backends)): each chat model and every image and video model but
+  Z-Image Turbo run
   alone, and the speech models share the GPU with one another. A sentence read
   aloud or an image asked from a chat evicts the chat model, which loads again for the next message
   ([openwebui.md](../openwebui.md)). The agents' client batches work by domain.
@@ -68,7 +69,7 @@ backends, each with one model or more; each model's `vram_mib` is its peak measu
 | LLM | llama.cpp (`llama-server`), [llm/llama-cpp.md](../llm/llama-cpp.md) | GGUF inference, OpenAI and Anthropic APIs; `qwen3.8-27b-llama`, the 27B should Basalt fail | 20876 MiB for the 27B, measured on 2026-12-20 at v1.2.0: it runs alone |
 | Speech-to-text | whisper.cpp (`whisper-server`), [audio/whisper-cpp.md](../audio/whisper-cpp.md) | ggml; `/v1/audio/transcriptions` | 2213 and 3895 MiB for large-v3-turbo and large-v3 |
 | Speech, all tasks | audio.cpp (`audiocpp_server`), [audio/audio-cpp.md](../audio/audio-cpp.md) | ggml; TTS, voice cloning, ASR (110+ model families); `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/tasks/run` | 5550 MiB for Qwen3-ASR, 5530 to 12610 MiB for the five TTS models, measured on 2026-11-16 at v0.9.5 built with CUDA 13.5, the cloning ones with the voice library's longest reference, 38.56 s |
-| Image and video | stable-diffusion.cpp (`sd-server`), [image/stable-diffusion-cpp.md](../image/stable-diffusion-cpp.md) | ggml; `/v1/images/generations`, `/v1/images/edits`, and its own jobs for videos | 12093 to 23937 MiB for the 16 image and three video models, measured in 2026-12 at `master-1203-da1c031`, each the highest peak its requests reached, their weights in RAM (2 to 33 GiB): each runs alone but Anima Turbo, HiDream-O1-Image Dev and Z-Image Turbo, which leave room for a speech model |
+| Image and video | stable-diffusion.cpp (`sd-server`), [image/stable-diffusion-cpp.md](../image/stable-diffusion-cpp.md) | ggml; `/v1/images/generations`, `/v1/images/edits`, and its own jobs for videos | 19031 to 23937 MiB for the eight image and three video models, measured in 2026-12 at `master-1203-da1c031`, each the highest peak its requests reached, their weights in RAM (2 to 33 GiB): each runs alone but Z-Image Turbo, which leaves room for a whisper model |
 
 The clients are OpenCode, OpenWebUI, scripts, and Claude Code's agents through the agents'
 client. Several backends default to port 8080; behind llama-swap each gets its own (below).
@@ -77,7 +78,9 @@ client. Several backends default to port 8080; behind llama-swap each gets its o
 generation may each have several models, on one backend or several. Each is an entry of the
 inventory, and llama-swap serves them side by side, so that a client picks by the request's
 `model` the one suited to its need, and a new model or backend can be tried beside the others. A
-comparison drops only a model that fails. Set aside: one model per use, chosen once.
+comparison drops a model that fails, or whose every use others serve better, as the bench of the
+image models did ([image/models.md, Decisions](../image/models.md#decisions)). Set aside: one model per use, chosen
+once.
 
 ### To Come
 
@@ -267,6 +270,53 @@ The models' ports, read in v263's source (`internal/config/macros.go`) and probe
   with cpp-httplib's `SO_REUSEPORT`, exited 1 there, "couldn't bind to server socket".
 
 ---
+
+**The activity store.** llama-swap keeps one line a request in a SQLite file, `store.path`, which
+ai-ctl sets to `activity.sqlite` in the gateway's directory: one database for every backend, which
+its Activity page and `GET /api/metrics/activity` read. Without it the last 1000 requests stay in
+memory and go when it stops. Probed on 2026-12-21 on v280 and v284 with a fake upstream, and
+read in v284's `internal/server/server.go`:
+
+- **A line holds** the date, the model, the route, the status, the client's address, the duration, the
+  load of a stopped model included, and, when the backend tells them, the tokens read, cached and
+  written, with their speeds; since v283, the time of the prompt and of the answer apart; and of
+  a request that failed, the first 500 bytes of the error its backend answered, which may quote
+  the prompt: llama-server's error on a malformed message quotes that message (probed on v280 on
+  2026-12-21). No answer and no key: a request's content otherwise stays in the captures, in
+  memory alone.
+- **What is recorded** is every chat, embedding, speech, transcription, image and image edit asked
+  by its own route, or by the same path under `/upstream/<model>`. A clip is not: `/sdcpp/v1/vid_gen`
+  is not among the routes llama-swap meters.
+- **What an image is worth** is in no line: a client that asks its user keeps the answer itself.
+- **It grows without limit**, a few hundred bytes a request: ai-ctl never empties it, and llama-swap
+  prunes a store held in memory alone. Each load of the Activity page sums every line and reads
+  each one's speeds: half a second at a million lines on C's SQLite, read on v280's
+  `internal/store/sqlite/activity.go` and measured by the review of 2026-12-21, llama-swap's Go
+  SQLite being slower. Since v283 (#1486) those reads take connections of their own, and a
+  request's line no longer waits on them. A store of v285 opens under v280 (probed on
+  2026-12-21). A damaged one keeps llama-swap from
+  starting, `failed to create store` in the gateway's log: move the file away, and `ai-ctl up`
+  starts a new one, empty, as it does for a store moved away to start afresh.
+- **The pause too**, since v285: `POST /api/models/pause` is kept in the store, and a gateway
+  paused comes back paused after `ai-ctl down` and `ai-ctl up`, every inference refused with 503
+  "all inference is paused" until `POST /api/models/resume` or the UI's resume (probed on
+  2026-12-21).
+
+---
+
+## Decisions
+
+### 2026-12-21 — The figures of each request are kept by llama-swap's own store
+
+Decided by the user in the roadmap `image-video-models`: the figures of real use, for the language models
+and the image models alike, outlive the gateway's stops, so that a model never asked for shows and one can be
+judged by its use. llama-swap keeps them itself: ai-ctl gives it a place on the disk, always, with
+no setting of its own (What llama-swap Offers, the activity store).
+
+- Set aside: a database of ai-ctl's, which would write again what llama-swap keeps; the captures
+  kept too (`persistCaptures`), which hold the prompts and the answers.
+- Facts: the probes of 2026-12-21 above.
+- Revisit: when llama-swap meters the videos' route, or its store needs a limit.
 
 ## Sources
 

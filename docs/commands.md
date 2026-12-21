@@ -87,6 +87,7 @@ path.
 | `~/.local/state/ai-ctl/gateway/llama-swap.yaml` | `up` | The configuration the gateway runs |
 | `~/.local/state/ai-ctl/gateway/starts.json` | `guard` | The models the guard checked and started in a scope, each with its PID, its start time and its `ram_mib`; `starts.lock` beside it is the lock a check holds |
 | `~/.local/state/ai-ctl/gateway/audiocpp/<model>.json` | `up` | The configuration an `audiocpp_server` model's server reads |
+| `~/.local/state/ai-ctl/gateway/activity.sqlite` | llama-swap | A line a request, its model, duration and tokens, kept from one `up` to the next ([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)); beside it while the gateway runs, SQLite's `-wal` and `-shm` files |
 | `~/.local/state/ai-ctl/logs/gateway.log` | `up` | The gateway's output and its models'; the previous run's is `gateway.log.1` |
 | `~/.local/state/ai-ctl/logs/build-<project>.log` | `build` | The output of CMake and the compilers of the last build |
 
@@ -170,7 +171,7 @@ ai-ctl gateway <install|config>
 ai-ctl gateway install
 ```
 
-Installs the llama-swap release this ai-ctl pins, `v284`, and no other: llama-swap is updated only
+Installs the llama-swap release this ai-ctl pins, `v285`, and no other: llama-swap is updated only
 through ai-ctl's pin, whatever release is current, behind or ahead of it. Downloads the release's
 Linux x86_64 archive from GitHub with `curl`, HTTPS only, checks its SHA-256 against the digest
 ai-ctl carries for it, the only source of trust, unpacks the `llama-swap` binary, runs it
@@ -202,7 +203,7 @@ defaults and its flags. ai-ctl adds to each kind's command:
 |---|---|
 | `llama-server` | `--alias <model>`, `--metrics`, and the model's `--ctx-size` |
 | `whisper-server` | `--inference-path /v1/audio/transcriptions`, the route llama-swap forwards; `--language auto`, unless a table sets `language` |
-| `sd-server` | `--eager-load`, so that its first request reads every weight at once, not each on its first use; `--api-key-file <file>`, the file `up` keeps the key in |
+| `sd-server` | `--eager-load`, so that it reads every weight before it listens, its readiness check then holding the load; `--api-key-file <file>`, the file `up` keeps the key in |
 | `audiocpp_server` | `--config <file>` and `--no-ui`: the file is the JSON `up` writes, `~/.local/state/ai-ctl/gateway/audiocpp/<model>.json`, with the model's `family`, `task`, `mode`, path, `session_options` and voices, loaded at start; the entry carries its content as a comment |
 | `basalt` | `serve --python python/bin/python3`, the build's own Python, which `basalt serve` reads from the build's directory; `--alias <model>`, `--api-key-file <file>`, the model's `--max-context` from its `ctx_size`, `--health-loading 503`, so that `/health` answers 503 until the model is loaded, and `--image-remote-only`, so that a request names no file of the machine; `PYTHONNOUSERSITE=1` and an empty `PYTHONPATH` and `PYTHONHOME` in its environment, so that its Python imports none of the user's own packages |
 
@@ -219,25 +220,33 @@ exceeds the pool takes all of it, and runs alone
 ([stack.md §6.4](stack.md#64-server-and-gateway-arguments)). Each entry declares what its model
 can do, its `capabilities` — what it reads and writes, whether it calls tools, the context of one
 request —, from its kind and its entry, which llama-swap shows clients in `/v1/models` before any
-model is loaded ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). Each server's options and routes are in its document:
+model is loaded ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). The configuration
+sets llama-swap's `store.path` to `activity.sqlite` in the gateway's directory, where llama-swap
+keeps a line a request from one `up` to the next
+([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)). Each server's options and routes are in its document:
 [llm/llama-cpp.md](llm/llama-cpp.md#6-arguments-behind-the-gateway), [llm/basalt.md](llm/basalt.md#2-arguments-behind-the-gateway),
 [whisper-cpp.md](audio/whisper-cpp.md), [stable-diffusion-cpp.md](image/stable-diffusion-cpp.md),
 [audio-cpp.md](audio/audio-cpp.md).
 
 It fails when the inventory is missing or invalid, when a backend in use has no current build,
-one that cannot be read or one made without a patch its recipe now applies, one of its CMake
-options at its value or its Python, with `ai-ctl build use <project> <id>` first when a build of the current
-build's release or a later one, or of any release for a build from a commit, is installed and
-holds each of them, the newest such release named, then the commands that build it again: `ai-ctl build <project> --ref <ref> --force`, `<ref>` its
+one not installed, one that cannot be read or one made without a patch its recipe now applies, one
+of its CMake options at its value or its Python, with `ai-ctl build use <project> <id>` first when a build of the current
+build's release or a later one, or of any release for a build from a commit or with no current
+build, is installed and holds each of them, the newest such release named, then the commands that build it again: `ai-ctl build <project> --ref <ref> --force`, `<ref>` its
 release or, for a build from a commit, its full commit, which builds under the release's id once
 a release tags it, or `ai-ctl build <project>` at the newest release when its project withdrew
 the release or the recipe's patches, rebased since onto a newer one, no longer apply to it; for
 a current build that cannot be read, `<ref>` is its id, its commit unreadable with it, and a
 build from a commit needs its full commit there once ai-ctl's clone of the project no longer
 holds the commit; when a path or value contains `${`, which llama-swap would read as a
-macro, or a control character or a line separator, when the GPU cannot be read, since the models
+macro, or a control character, a line separator, U+FFFE or U+FFFF, which llama-swap's YAML
+parser refuses, or a path is not UTF-8, when the gateway's directory holds a `?`,
+where llama-swap's SQLite driver would end the path of its activity store, when the GPU cannot be read, since the models
 are sized to its memory, or when the inventory's `vram_margin_mib` leaves the pool nothing of it. The error lists every value the
 configuration cannot hold, of every model.
+
+llama-swap's `-validate` also checks that the store's directory exists and can be written: it
+refuses the configuration on a machine where no `ai-ctl up` has made the gateway's directory yet.
 
 ```bash
 ai-ctl gateway config > /tmp/swap.yaml
@@ -256,7 +265,11 @@ address, `127.0.0.1:8080` by default, detached in its own process group, then re
 `/health` answers. It prints the address, the release, the PID, the models with `preload = true`
 the gateway loads in the background, and the log's path. A model that did not load that way
 leaves `failed to preload model <id>: not ready` in the log
-([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)). The first `up` creates the API key.
+([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)). A gateway paused before `down`
+comes back paused, its store keeping the pause: the models `up` names do not load, each leaving
+`preload: skipping model <id>: all inference is paused`, or `model inference is paused` for a
+model paused alone, and every request answers 503 until `POST /api/models/resume` or the UI's
+resume. The first `up` creates the API key.
 
 Before starting, `up` pulls the images the models run on, and refuses when:
 
