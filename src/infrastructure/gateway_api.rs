@@ -132,7 +132,7 @@ mod tests {
     use std::net::TcpListener;
 
     use super::*;
-    use crate::infrastructure::http::{parse, serve};
+    use crate::infrastructure::http::{NOTHING_LISTENS, parse, serve};
 
     const HEALTH: &[u8] = include_bytes!("../../tests/fixtures/llama-swap-270-health.http");
     const RUNNING: &[u8] = include_bytes!("../../tests/fixtures/llama-swap-270-running-empty.http");
@@ -210,17 +210,7 @@ mod tests {
             assert!(!request.contains("Authorization"), "{request}");
         }
         // The server stopped since the gateway listed it.
-        assert_eq!(api.model_loaded(stopped_server()).unwrap(), None);
-    }
-
-    /// An address nothing listens on: a child another test forks while the
-    /// port is bound would keep it listening until it runs its program.
-    fn stopped_server() -> SocketAddr {
-        let _releasing = crate::infrastructure::command::exclusive();
-        TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
+        assert_eq!(api.model_loaded(NOTHING_LISTENS).unwrap(), None);
     }
 
     #[test]
@@ -318,8 +308,16 @@ mod tests {
     }
 
     #[test]
+    fn nothing_listens_while_another_test_listens() {
+        // Another test's listener, which accepts nothing: the kernel may
+        // give it any port a socket no longer holds.
+        let _another = TcpListener::bind(NOTHING_LISTENS).unwrap();
+        assert!(matches!(api().model_loaded(NOTHING_LISTENS), Ok(None)));
+    }
+
+    #[test]
     fn nothing_listening_is_unhealthy() {
-        assert!(!api().healthy(stopped_server(), CHECK).unwrap());
+        assert!(!api().healthy(NOTHING_LISTENS, CHECK).unwrap());
     }
 
     #[test]

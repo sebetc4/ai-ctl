@@ -479,6 +479,12 @@ pub fn copy_stream(
     Ok(None)
 }
 
+/// An address for tests that nothing listens on: no socket listens on port
+/// 0, where a port a test frees may be bound again by another meanwhile.
+#[cfg(test)]
+pub const NOTHING_LISTENS: SocketAddr =
+    SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 0);
+
 /// A server for tests: it answers one request on a free port of the
 /// loopback with `response`, and returns the request.
 #[cfg(test)]
@@ -736,14 +742,16 @@ mod tests {
 
     #[test]
     fn nothing_listening_is_not_an_error() {
-        // A child forked while the port is bound would keep it listening.
-        let _releasing = crate::infrastructure::command::exclusive();
-        let addr = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap();
         assert_eq!(
-            request(addr, "GET", "/health", None, Duration::from_secs(2), None).unwrap(),
+            request(
+                NOTHING_LISTENS,
+                "GET",
+                "/health",
+                None,
+                Duration::from_secs(2),
+                None
+            )
+            .unwrap(),
             None
         );
     }
@@ -763,16 +771,10 @@ mod tests {
                 .to_string(),
             format!("GET http://{addr}/x answered 404: model not found")
         );
-        // A child forked while the port is bound would keep it listening.
-        let _releasing = crate::infrastructure::command::exclusive();
-        let free = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap();
-        let nothing = format!("nothing listens on {free}");
-        let error = request_ok(free, "GET", "/x", None, timeout, None).unwrap_err();
+        let nothing = format!("nothing listens on {NOTHING_LISTENS}");
+        let error = request_ok(NOTHING_LISTENS, "GET", "/x", None, timeout, None).unwrap_err();
         assert_eq!(error.to_string(), nothing);
-        let error = open(free, "GET", "/logs", None, None, None).unwrap_err();
+        let error = open(NOTHING_LISTENS, "GET", "/logs", None, None, None).unwrap_err();
         assert_eq!(error.to_string(), nothing);
     }
 
