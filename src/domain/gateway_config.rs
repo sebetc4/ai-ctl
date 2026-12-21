@@ -241,7 +241,7 @@ pub enum ConfigError {
     NoPool { margin_mib: u32, gpu_mib: u64 },
     #[error(
         "llama-swap's activity store cannot be {0:?}: its path must be UTF-8, with no `${{`, \
-         control character or line separator"
+         `?`, control character or line separator"
     )]
     ActivityStorePath(PathBuf),
 }
@@ -283,7 +283,11 @@ pub fn generate(
     let store_path = server_files.dir.join(ACTIVITY_STORE);
     let activity_store = store_path
         .to_str()
-        .filter(|path| !path.contains("${") && !path.chars().any(is_control_or_separator))
+        .filter(|path| {
+            !path.contains("${")
+                && !path.contains('?')
+                && !path.chars().any(is_control_or_separator)
+        })
         .unwrap_or_else(|| {
             errors.push(ConfigError::ActivityStorePath(store_path.clone()));
             ""
@@ -1672,6 +1676,8 @@ mod tests {
         };
         for (dir, shown) in [
             ("/state/${x}".as_ref(), "\"/state/${x}/activity.sqlite\""),
+            ("/state/a?b".as_ref(), "\"/state/a?b/activity.sqlite\""),
+            ("/state/a\nb".as_ref(), "\"/state/a\\nb/activity.sqlite\""),
             (
                 "/state/a\u{2028}  evil:".as_ref(),
                 "\"/state/a\\u{2028}  evil:/activity.sqlite\"",
@@ -1685,11 +1691,30 @@ mod tests {
                 refusals(dir),
                 [format!(
                     "llama-swap's activity store cannot be {shown}: its path must be UTF-8, with no \
-                     `${{`, control character or line separator"
+                     `${{`, `?`, control character or line separator"
                 )]
             );
         }
         assert_eq!(refusals(Path::new("/home/me/AI \"state\"")), [""; 0]);
+    }
+
+    #[test]
+    fn the_activity_store_of_a_gateway_directory_holding_quotes_is_escaped() {
+        let yaml = generate(
+            &Inventory::new(parts()).unwrap(),
+            &runtimes(),
+            GPU_MIB,
+            ServerFiles {
+                dir: Path::new(r#"/home/me/AI "state" \x"#),
+                ..server_files()
+            },
+        )
+        .unwrap()
+        .to_yaml();
+        assert!(
+            yaml.contains("store:\n  path: \"/home/me/AI \\\"state\\\" \\\\x/activity.sqlite\"\n"),
+            "{yaml}"
+        );
     }
 
     #[test]

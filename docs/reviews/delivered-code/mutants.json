@@ -1099,6 +1099,36 @@
       "test": "application::doctor::tests::a_current_build_that_cannot_be_read_names_a_newer_release_installed_on_its_recipe_first",
       "review": "2026-12-10-release-0-4-1",
       "finding": 2
+    },
+    {
+      "id": "M122",
+      "kind": "a guard forced to pass",
+      "file": "src/domain/gateway_config.rs",
+      "text": "!path.contains('?')",
+      "replacement": "true",
+      "test": "domain::gateway_config::tests::a_gateway_directory_the_yaml_cannot_hold_is_refused_for_the_activity_store",
+      "review": "2026-12-21-image-video-models-phase-3",
+      "finding": 5
+    },
+    {
+      "id": "M123",
+      "kind": "a quoting removed",
+      "file": "src/domain/gateway_config.rs",
+      "text": "quoted(&self.activity_store)",
+      "replacement": "format!(\"\\\"{}\\\"\", self.activity_store)",
+      "test": "domain::gateway_config::tests::the_activity_store_of_a_gateway_directory_holding_quotes_is_escaped",
+      "review": "2026-12-21-image-video-models-phase-3",
+      "finding": 11
+    },
+    {
+      "id": "M124",
+      "kind": "a guard loosened",
+      "file": "src/domain/gateway_config.rs",
+      "text": "!path.chars().any(is_control_or_separator)",
+      "replacement": "!path.chars().any(|c| matches!(c, '\\u{2028}' | '\\u{2029}'))",
+      "test": "domain::gateway_config::tests::a_gateway_directory_the_yaml_cannot_hold_is_refused_for_the_activity_store",
+      "review": "2026-12-21-image-video-models-phase-3",
+      "finding": 12
     }
   ]
 }

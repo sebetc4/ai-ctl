@@ -179,6 +179,36 @@
       "review": "2026-12-07-image-video-models-phase-2",
       "finding": 26,
       "reason": "its fix is none: the three commits are made; each later commit carries its documents"
+    },
+    {
+      "fingerprint": "refactoring | src/domain/gateway_config.rs | Text::checked + Text::path + generate",
+      "axis": "refactoring",
+      "effect": "none",
+      "title": "the activity store's path check restates the rule Text::checked and Text::path hold for a model's text",
+      "state": "kept",
+      "review": "2026-12-21-image-video-models-phase-3",
+      "finding": 1,
+      "reason": "effect none, its own fix none: the rule's one non-trivial part, is_control_or_separator, is shared already, and one error type for both would lose either a model's own errors or the store's gateway-level one"
+    },
+    {
+      "fingerprint": "security | docs/security.md | top level",
+      "axis": "security",
+      "effect": "misleading",
+      "title": "security.md §2 still says sd-server ends with 1 on a taken port through ai-ctl's patches",
+      "state": "rejected",
+      "review": "2026-12-21-image-video-models-phase-3",
+      "finding": 4,
+      "reason": "the verifier: sd-server's exit 1 on a taken port still rests on ai-ctl's reuse-address.patch, without which cpp-httplib binds with SO_REUSEPORT and nothing fails; §2 and §7 hold at b2ed19c"
+    },
+    {
+      "fingerprint": "the CLI's contract | README.md + docs/commands.md + src/domain/gateway_config.rs | ACTIVITY_STORE + top level",
+      "axis": "the CLI's contract",
+      "effect": "misleading",
+      "title": "README's list of the state directory leaves out the activity store",
+      "state": "rejected",
+      "review": "2026-12-21-image-video-models-phase-3",
+      "finding": 8,
+      "reason": "the verifier: README's tree of the state directory is a selection, leaving out gateway/.lock, output/ and dgl/ as well; docs/commands.md and docs/security.md §8 list the files whole, the store among them"
     }
   ]
 }
