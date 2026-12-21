@@ -427,10 +427,10 @@ keeps a line a request from one `up` to the next
 [audio-cpp.md](audio/audio-cpp.md).
 
 It fails when the inventory is missing or invalid, when a backend in use has no current build,
-one that cannot be read or one made without a patch its recipe now applies or one of its CMake
+one not installed, one that cannot be read or one made without a patch its recipe now applies or one of its CMake
 options at its value, with `ai-ctl build use <project> <id>` first when a build of the current
-build's release or a later one, or of any release for a build from a commit, is installed and
-holds each of them, the newest such release named, then the commands that build it again: `ai-ctl build <project> --ref <ref> --force`, `<ref>` its
+build's release or a later one, or of any release for a build from a commit or with no current
+build, is installed and holds each of them, the newest such release named, then the commands that build it again: `ai-ctl build <project> --ref <ref> --force`, `<ref>` its
 release or, for a build from a commit, its full commit, which builds under the release's id once
 a release tags it, or `ai-ctl build <project>` at the newest release when its project withdrew
 the release or the recipe's patches, rebased since onto a newer one, no longer apply to it; for

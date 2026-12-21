@@ -123,7 +123,7 @@ impl Configurator<'_> {
                         let build =
                             current(self.builds, project)?.installed(self.builds, project)?;
                         if let Some(unlike) = unlike_recipe(recipe, &build) {
-                            let using = use_remedy(self.builds, recipe, &build.id)
+                            let using = use_remedy(self.builds, recipe, Some(&build.id))
                                 .map(|using| format!("run {using}, or "))
                                 .unwrap_or_default();
                             bail!(
@@ -308,7 +308,7 @@ mod tests {
         ));
         assert_eq!(
             message,
-            "backend `llama-native`, which `qwen3.8-27b` uses: llama.cpp has no build; run `ai-ctl build llama.cpp`"
+            "backend `llama-native`, which `qwen3.8-27b` uses: llama.cpp has no current build; run `ai-ctl build llama.cpp`"
         );
     }
 

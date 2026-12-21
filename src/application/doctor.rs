@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 
 use anyhow::Result;
 
+use crate::domain::build::BuildId;
 use crate::domain::diagnostics::{Check, Report, Section, Status};
 use crate::domain::gateway::{OLDEST, PINNED, SwapStanding, swap_standing};
 use crate::domain::gateway_config::{ConfigError, GPU_DEVICE, InvalidConfig};
@@ -437,39 +438,47 @@ impl Doctor<'_> {
                 _ => Check::warn(project, detail, remedy),
             }
         };
-        let build_remedy = format!("ai-ctl build {project}");
+        let use_first = |current: Option<&BuildId>, remedy: String| {
+            use_first(self.builds, recipe, current, remedy)
+        };
+        let build_remedy = format!("`ai-ctl build {project}`");
         let build = match build::current(self.builds, project) {
             Ok(Current::Installed(build)) => build,
             Ok(Current::Missing(current)) => {
                 return problem(
                     format!("the current build, {current}, is not installed"),
-                    format!("ai-ctl build use {project} <id>   # or: {build_remedy}"),
+                    use_first(Some(&current), build_remedy),
                 );
             }
             Ok(Current::Unreadable { id, reason }) => {
                 return problem(
                     format!("the current build, {id}, cannot be read: {reason}"),
-                    use_first(self.builds, recipe, &id, unreadable_remedy(project, &id)),
+                    use_first(Some(&id), unreadable_remedy(project, &id)),
                 );
             }
             Ok(Current::None) if used == Some(true) => {
                 return problem(
-                    "no build, and the inventory runs one".to_owned(),
-                    build_remedy,
+                    "no current build, and the inventory runs one".to_owned(),
+                    use_first(None, build_remedy),
                 );
             }
             Ok(Current::None) if used == Some(false) => {
-                return Check::skip(project, "no build; the inventory does not run one");
+                return Check::skip(project, "no current build; the inventory does not run one");
             }
             Ok(Current::None) => {
-                return Check::skip(project, "no build; the inventory could not be read");
+                return Check::skip(project, "no current build; the inventory could not be read");
             }
             Err(err) => return problem(format!("{err:#}"), build_remedy),
         };
         let current = &build.id;
-        let rebuild = rebuild_remedy(project, current, rebuild_reference(&build));
+        let rebuild = || {
+            use_first(
+                Some(current),
+                rebuild_remedy(project, current, rebuild_reference(&build)),
+            )
+        };
         if let Some(unlike) = unlike_recipe(recipe, &build) {
-            return problem(unlike, use_first(self.builds, recipe, current, rebuild));
+            return problem(unlike, rebuild());
         }
         let binary = self.builds.binary(project, current, recipe.binary());
         match self.programs.run(&binary, recipe.smoke_test.args) {
@@ -482,9 +491,9 @@ impl Doctor<'_> {
                         build.toolkit
                     ),
                 ),
-                Some(failure) => problem(format!("{current} {failure}"), rebuild),
+                Some(failure) => problem(format!("{current} {failure}"), rebuild()),
             },
-            Err(err) => problem(format!("{current}: {err:#}"), rebuild),
+            Err(err) => problem(format!("{current}: {err:#}"), rebuild()),
         }
     }
 
@@ -1510,7 +1519,7 @@ mod tests {
         let none = FakeBuilds::default();
         let check = builds_check(&none, &FakePrograms::default(), installed());
         assert_eq!(check.status, Status::Fail);
-        assert_eq!(check.remedy.as_deref(), Some("ai-ctl build llama.cpp"));
+        assert_eq!(check.remedy.as_deref(), Some("`ai-ctl build llama.cpp`"));
         let check = builds_check(&none, &FakePrograms::default(), FakeStore(Ok(None)));
         assert_eq!(check.status, Status::Skip);
     }
@@ -1524,7 +1533,7 @@ mod tests {
             outcome(check(&report, "stable-diffusion.cpp")),
             (
                 Status::Skip,
-                "no build; the inventory does not run one",
+                "no current build; the inventory does not run one",
                 None
             )
         );
@@ -1542,7 +1551,7 @@ mod tests {
                 outcome(&check),
                 (
                     Status::Skip,
-                    "no build; the inventory could not be read",
+                    "no current build; the inventory could not be read",
                     None
                 )
             );
@@ -1558,6 +1567,68 @@ mod tests {
         let check = builds_check(&dangling, &FakePrograms::default(), installed());
         assert_eq!(check.status, Status::Fail);
         assert_eq!(check.detail, "the current build, b9, is not installed");
+    }
+
+    #[test]
+    fn a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first() {
+        let v1_1_0 = || Build {
+            id: BuildId::parse("v1.1.0").unwrap(),
+            ..v1_0_0()
+        };
+        let builds = |builds: Vec<Build>, current: Option<&str>| FakeBuilds {
+            builds,
+            current: current.map(|id| BuildId::parse(id).unwrap()),
+            ..FakeBuilds::default()
+        };
+        let build = "`ai-ctl build llama.cpp`";
+        let rebuild = "`ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` \
+                       at the newest release if the project withdrew v1.0.0 or its \
+                       recipe's patches no longer apply to it";
+        let cases = [
+            (
+                builds(vec![v1_1_0()], None),
+                FakePrograms::default(),
+                "no current build, and the inventory runs one",
+                build,
+            ),
+            (
+                builds(vec![v1_1_0()], Some("v1.0.0")),
+                FakePrograms::default(),
+                "the current build, v1.0.0, is not installed",
+                build,
+            ),
+            (
+                builds(vec![v1_0_0(), v1_1_0()], Some("v1.0.0")),
+                FakePrograms {
+                    version: printed(true, "", "usage: llama-server [options]\n"),
+                    ..FakePrograms::default()
+                },
+                "v1.0.0 is not the server its recipe builds: `llama-server --version` printed no \
+                 `version: `: usage: llama-server [options]",
+                rebuild,
+            ),
+            (
+                builds(vec![v1_0_0(), v1_1_0()], Some("v1.0.0")),
+                FakePrograms {
+                    run_fails: true,
+                    ..FakePrograms::default()
+                },
+                "v1.0.0: cannot run /data/builds/llama.cpp/v1.0.0/llama-server: \
+                 Permission denied (os error 13)",
+                rebuild,
+            ),
+        ];
+        for (builds, programs, detail, remedy) in cases {
+            let check = builds_check(&builds, &programs, installed());
+            let remedy = format!(
+                "`ai-ctl build use llama.cpp v1.1.0`, installed and built on its recipe, or \
+                 {remedy}"
+            );
+            assert_eq!(
+                outcome(&check),
+                (Status::Fail, detail, Some(remedy.as_str()))
+            );
+        }
     }
 
     #[test]
@@ -1642,7 +1713,7 @@ mod tests {
 
     #[test]
     fn failing_build_stores_fail_the_build_check_with_a_remedy() {
-        let build = "ai-ctl build llama.cpp";
+        let build = "`ai-ctl build llama.cpp`";
         let rebuild = "`ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` \
                        at the newest release if the project withdrew v1.0.0 or its \
                        recipe's patches no longer apply to it";

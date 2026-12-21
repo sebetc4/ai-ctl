@@ -314,7 +314,7 @@
       "id": "M35",
       "kind": "a match arm removed",
       "file": "src/application/doctor.rs",
-      "text": "            Ok(Current::None) if used == Some(false) => {\n                return Check::skip(project, \"no build; the inventory does not run one\");\n            }\n",
+      "text": "            Ok(Current::None) if used == Some(false) => {\n                return Check::skip(project, \"no current build; the inventory does not run one\");\n            }\n",
       "replacement": "",
       "test": "application::doctor::tests::a_backend_no_model_uses_needs_no_build",
       "review": "2026-11-04-audio-image-backends",
@@ -1014,8 +1014,8 @@
       "id": "M113",
       "kind": "a second key accepted",
       "file": "src/infrastructure/api_key.rs",
-      "text": "(Some(key), None) if",
-      "replacement": "(Some(key), _) if",
+      "text": "(Some(key), None)\n",
+      "replacement": "(Some(key), _)\n",
       "test": "infrastructure::api_key::tests::a_key_sd_server_would_read_otherwise_is_refused",
       "review": "2026-12-07-image-video-models-phase-2",
       "finding": 14
@@ -1074,8 +1074,8 @@
       "id": "M119",
       "kind": "a match arm removed",
       "file": "src/application/build.rs",
-      "text": "                    Some(recipe) => use_first(store, recipe, &id, remedy),",
-      "replacement": "                    Some(_) => remedy,",
+      "text": "Some(recipe) => use_first(store, recipe, current, remedy),",
+      "replacement": "Some(_) => remedy,",
       "test": "application::build::tests::a_current_build_that_cannot_be_read_names_a_build_installed_on_its_recipe_first",
       "review": "2026-12-10-release-0-4-1",
       "finding": 2
@@ -1084,8 +1084,8 @@
       "id": "M120",
       "kind": "a sibling path left unguarded",
       "file": "src/application/doctor.rs",
-      "text": "                    use_first(self.builds, recipe, &id, unreadable_remedy(project, &id)),",
-      "replacement": "                    unreadable_remedy(project, &id),",
+      "text": "use_first(Some(&id), unreadable_remedy(project, &id)),",
+      "replacement": "unreadable_remedy(project, &id),",
       "test": "application::doctor::tests::a_current_build_that_cannot_be_read_names_a_newer_release_installed_on_its_recipe_first",
       "review": "2026-12-10-release-0-4-1",
       "finding": 2
@@ -1209,6 +1209,76 @@
       "test": "infrastructure::api_key::tests::a_key_llama_swap_would_read_as_a_macro_is_refused",
       "review": "2026-12-21-image-video-models-roadmap",
       "finding": 2
+    },
+    {
+      "id": "M133",
+      "kind": "a guard removed",
+      "file": "src/application/build.rs",
+      "text": "Some(&build.id) != current && ",
+      "replacement": "",
+      "test": "application::doctor::tests::a_current_build_that_prints_not_what_its_recipe_expects_fails",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 5
+    },
+    {
+      "id": "M134",
+      "kind": "a check removed",
+      "file": "src/application/doctor.rs",
+      "text": "use_first(Some(&current), build_remedy)",
+      "replacement": "build_remedy",
+      "test": "application::doctor::tests::a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 5
+    },
+    {
+      "id": "M135",
+      "kind": "a check removed",
+      "file": "src/application/doctor.rs",
+      "text": "use_first(None, build_remedy)",
+      "replacement": "build_remedy",
+      "test": "application::doctor::tests::a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 22
+    },
+    {
+      "id": "M136",
+      "kind": "a check removed",
+      "file": "src/application/doctor.rs",
+      "text": "problem(format!(\"{current} {failure}\"), rebuild())",
+      "replacement": "problem(format!(\"{current} {failure}\"), rebuild_remedy(project, current, rebuild_reference(&build)))",
+      "test": "application::doctor::tests::a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 5
+    },
+    {
+      "id": "M137",
+      "kind": "a check removed",
+      "file": "src/application/doctor.rs",
+      "text": "problem(format!(\"{current}: {err:#}\"), rebuild())",
+      "replacement": "problem(format!(\"{current}: {err:#}\"), rebuild_remedy(project, current, rebuild_reference(&build)))",
+      "test": "application::doctor::tests::a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 5
+    },
+    {
+      "id": "M138",
+      "kind": "a check removed",
+      "file": "src/application/build.rs",
+      "text": "use_first(None, build)",
+      "replacement": "build",
+      "test": "application::build::tests::a_current_build_unset_or_not_installed_names_a_build_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 22
+    },
+    {
+      "id": "M139",
+      "kind": "a check removed",
+      "file": "src/application/build.rs",
+      "text": "use_first(Some(&id), build)",
+      "replacement": "build",
+      "test": "application::build::tests::a_current_build_unset_or_not_installed_names_a_build_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 5
     }
   ]
 }
