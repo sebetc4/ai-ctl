@@ -816,8 +816,6 @@ fn write_routing(out: &mut String, pool: Pool) {
     );
 }
 
-/// A YAML double-quoted scalar. The text holds no control character and no
-/// line separator.
 /// Writes `lines` as YAML comments, each after `indent`.
 fn write_comment(out: &mut String, indent: &str, lines: &[&str]) {
     for line in lines {
@@ -825,6 +823,8 @@ fn write_comment(out: &mut String, indent: &str, lines: &[&str]) {
     }
 }
 
+/// A YAML double-quoted scalar. The text holds no control character and no
+/// line separator.
 fn quoted(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');

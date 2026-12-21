@@ -693,9 +693,6 @@ impl Doctor<'_> {
     }
 }
 
-/// The command that puts `model`'s files `names` into `dir`, or the whole
-/// repository when `names` is empty. The download is pinned and checked as
-/// docs/stack.md says; ai-ctl itself neither downloads nor verifies a model.
 /// The version this ai-ctl reads, when it refused an inventory written by
 /// an older one; none for the floor, 0, which no ai-ctl writes.
 fn older_version(err: &anyhow::Error) -> Option<u32> {
@@ -704,6 +701,9 @@ fn older_version(err: &anyhow::Error) -> Option<u32> {
         .map(|version| version.reads)
 }
 
+/// The command that puts `model`'s files `names` into `dir`, or the whole
+/// repository when `names` is empty. The download is pinned and checked as
+/// docs/stack.md says; ai-ctl itself neither downloads nor verifies a model.
 fn download(model: &Model, dir: &Path, names: &[String]) -> String {
     match &model.repo {
         Some(repo) => {

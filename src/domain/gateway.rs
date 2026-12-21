@@ -128,7 +128,7 @@ impl fmt::Display for Sha256 {
 }
 
 /// Whether the output of `llama-swap -version` names `release`, as in
-/// `version: v285 (acb9e0b), built at 2026-12-07T04:25:33Z`.
+/// `version: v285 (8b453f3), built at 2026-12-20T02:50:47Z`.
 pub fn reports(version_output: &str, release: Release) -> bool {
     version_output
         .trim_start()
