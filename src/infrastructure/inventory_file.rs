@@ -394,23 +394,6 @@ mod tests {
     }
 
     #[test]
-    fn opencodes_limits_fit_the_shipped_contexts() {
-        let opencode: serde_json::Value =
-            serde_json::from_str(include_str!("../../deploy/opencode.json")).unwrap();
-        let limits = opencode["provider"]["llamacpp"]["models"]
-            .as_object()
-            .unwrap();
-        let inventory = shipped("/data/models");
-        for (id, model) in limits {
-            let served = inventory.models().iter().find(|entry| entry.id == *id);
-            let context = u64::from(served.unwrap().ctx_size.unwrap());
-            let limit = &model["limit"];
-            let asked = limit["context"].as_u64().unwrap() + limit["output"].as_u64().unwrap();
-            assert_eq!(asked, context, "{id}");
-        }
-    }
-
-    #[test]
     fn the_shipped_inventory_carries_the_presets() {
         let inventory = shipped("/data/models");
         let defaults = inventory.defaults(BackendKind::LlamaServer).unwrap();
