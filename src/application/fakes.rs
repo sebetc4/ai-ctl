@@ -753,6 +753,8 @@ pub struct FakeGateway {
     pub signal_fails: bool,
     /// The gateway's directory, [`GATEWAY_DIR`] when unset.
     pub dir: Option<&'static str>,
+    /// ai-ctl's program, [`server_files`]' when unset.
+    pub program: Option<&'static str>,
 }
 
 /// The fake gateway's directory.
@@ -856,9 +858,11 @@ impl GatewayProcess for FakeGateway {
         Ok(self.config.borrow().clone())
     }
     fn server_files(&self) -> ServerFiles<'_> {
+        let files = server_files();
         ServerFiles {
             dir: Path::new(self.dir.unwrap_or(GATEWAY_DIR)),
-            ..server_files()
+            guard: self.program.map_or(files.guard, Path::new),
+            ..files
         }
     }
 

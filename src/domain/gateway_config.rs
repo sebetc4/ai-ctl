@@ -301,7 +301,14 @@ pub enum ConfigError {
         variable: &'static str,
         path: PathBuf,
     },
+    #[error("llama-swap's configuration cannot hold {0:?}, ai-ctl's own program: {PROGRAM_REMEDY}")]
+    Program(PathBuf),
 }
+
+/// How to give ai-ctl's program, which heads each model's command, a path the
+/// configuration can hold.
+pub const PROGRAM_REMEDY: &str = "install ai-ctl at an absolute path that is UTF-8, with no `${`, \
+                                  control character, line separator, U+FFFE or U+FFFF";
 
 /// How to move ai-ctl's directory under `variable` to a path the
 /// configuration can hold, with the variable: the variable alone would leave
@@ -372,6 +379,9 @@ pub fn generate(
             variable,
             path: path.to_owned(),
         }));
+    }
+    if !fits_the_configuration(server_files.guard) {
+        errors.push(ConfigError::Program(server_files.guard.to_owned()));
     }
     if !errors.is_empty() {
         return Err(InvalidConfig(errors));
@@ -449,7 +459,7 @@ fn entry(
         BackendKind::Basalt => (basalt(inventory, model, text, server_files.api_key), None),
     };
     let in_a_container = matches!(runtime, Runtime::Image(_));
-    let guard = guard(inventory, model, text, server_files.guard, in_a_container);
+    let guard = guard(inventory, model, server_files.guard, in_a_container);
     let (mut lines, cmd_stop) = match runtime {
         Runtime::Native { binary, .. } => (vec![vec![lossy(binary)]], None),
         Runtime::Image(image) => {
@@ -500,12 +510,11 @@ fn entry(
 fn guard(
     inventory: &Inventory,
     model: &Model,
-    text: Text,
     program: &Path,
     in_a_container: bool,
 ) -> Vec<String> {
     let mut words = vec![
-        text.path(program),
+        lossy(program),
         "guard".to_owned(),
         "--model".to_owned(),
         model.id.clone(),
@@ -2064,6 +2073,27 @@ mod tests {
             yaml.contains("\n      --api-key-file '/home/me/AI state/api-key'\n"),
             "{yaml}"
         );
+    }
+
+    #[test]
+    fn a_program_path_the_yaml_cannot_hold_is_refused_once_as_ai_ctls() {
+        use std::os::unix::ffi::OsStrExt;
+        // ai-ctl's program heads every model's command, through its guard.
+        let generated = |guard: &Path| {
+            generated_in(
+                audio_and_image(),
+                ServerFiles {
+                    guard,
+                    ..server_files()
+                },
+            )
+        };
+        let refused = |path: &Path| Err(vec![ConfigError::Program(path.to_owned())]);
+        for path in ["/opt/${x}/ai-ctl", "/opt/a\u{2028}  evil:/ai-ctl"] {
+            assert_eq!(generated(Path::new(path)), refused(Path::new(path)));
+        }
+        let odd = PathBuf::from(std::ffi::OsStr::from_bytes(b"/home/s\xe9b/bin/ai-ctl"));
+        assert_eq!(generated(&odd), refused(&odd));
     }
 
     #[test]

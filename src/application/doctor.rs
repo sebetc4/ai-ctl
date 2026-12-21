@@ -13,7 +13,9 @@ use crate::domain::build::{Build, BuildId};
 use crate::domain::diagnostics::{Check, Report, Section, Status};
 use crate::domain::earlyoom::Earlyoom;
 use crate::domain::gateway::{OLDEST, PINNED, SwapStanding, swap_standing};
-use crate::domain::gateway_config::{ConfigError, GPU_DEVICE, InvalidConfig, own_path_remedy};
+use crate::domain::gateway_config::{
+    ConfigError, GPU_DEVICE, InvalidConfig, PROGRAM_REMEDY, own_path_remedy,
+};
 use crate::domain::inventory::{Inventory, Model, built_projects};
 use crate::domain::machine::{CdiSpec, Gpu, GpuProcess, Probed, Tool};
 use crate::domain::recipe::{RECIPES, Recipe, recipe};
@@ -286,6 +288,7 @@ impl Doctor<'_> {
                     for error in errors {
                         let remedy = match error {
                             ConfigError::OwnPath { variable, .. } => own_path_remedy(variable),
+                            ConfigError::Program(_) => PROGRAM_REMEDY.to_owned(),
                             _ => format!("fix {}", self.inventory.location().display()),
                         };
                         if !remedies.contains(&remedy) {
@@ -3792,6 +3795,17 @@ mod tests {
                  with no `${`, `?`, control character, line separator, U+FFFE or U+FFFF, and set \
                  XDG_STATE_HOME to that directory"
             )
+        );
+    }
+
+    #[test]
+    fn a_program_path_the_configuration_cannot_hold_is_not_sent_to_the_inventory() {
+        let mut side = GatewaySide::new();
+        side.gateway.program = Some("/opt/${x}/ai-ctl");
+        let refused = side.check("Gateway configuration");
+        assert_eq!(
+            (refused.status, refused.remedy.as_deref()),
+            (Status::Fail, Some(PROGRAM_REMEDY))
         );
     }
 
