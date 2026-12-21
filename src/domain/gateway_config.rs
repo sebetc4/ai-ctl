@@ -59,6 +59,15 @@ const LOG_TO_STDOUT: &str = "# The gateway's log keeps the models' output too: l
                              # memory only otherwise, and loses it when it stops.\n\
                              logToStdout: \"proxy,upstream\"\n\n";
 
+/// The file of the gateway's directory that llama-swap keeps its activity in.
+const ACTIVITY_STORE: &str = "activity.sqlite";
+/// What the activity store holds, written beside its path.
+const ACTIVITY_STORE_REASON: &[&str] = &[
+    "llama-swap keeps a line a request here, for the language models as for the",
+    "image and speech ones: its model, its duration and its tokens, no prompt. It",
+    "holds the last 1000 in memory only otherwise, and loses them when it stops.",
+];
+
 /// Why llama-swap answers only a client that holds ai-ctl's API key,
 /// written beside its `apiKeys`.
 const API_KEYS_REASON: &[&str] = &[
@@ -162,7 +171,7 @@ pub struct ModelEntry {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ServerFiles<'a> {
     /// The gateway's directory, under which `up` writes those the
-    /// configuration holds.
+    /// configuration holds, and llama-swap its activity store.
     pub dir: &'a Path,
     /// The file that keeps ai-ctl's API key.
     pub api_key: &'a Path,
@@ -200,6 +209,8 @@ pub struct GatewayConfig {
     /// One entry per model, in the inventory's order.
     pub models: Vec<ModelEntry>,
     pub pool: Pool,
+    /// The database llama-swap keeps its activity in.
+    pub activity_store: String,
     /// The models loaded when the gateway starts.
     pub preload: Vec<String>,
     /// Whether a model's server runs jobs a client polls, as sd-server does.
@@ -228,6 +239,11 @@ pub enum ConfigError {
          of the GPU's {gpu_mib} usable MiB"
     )]
     NoPool { margin_mib: u32, gpu_mib: u64 },
+    #[error(
+        "llama-swap's activity store cannot be {0:?}: its path must be UTF-8, with no `${{`, \
+         control character or line separator"
+    )]
+    ActivityStorePath(PathBuf),
 }
 
 /// Every reason the inventory cannot be written as a configuration, in the
@@ -264,6 +280,15 @@ pub fn generate(
             gpu_mib,
         });
     }
+    let store_path = server_files.dir.join(ACTIVITY_STORE);
+    let activity_store = store_path
+        .to_str()
+        .filter(|path| !path.contains("${") && !path.chars().any(is_control_or_separator))
+        .unwrap_or_else(|| {
+            errors.push(ConfigError::ActivityStorePath(store_path.clone()));
+            ""
+        })
+        .to_owned();
     if !errors.is_empty() {
         return Err(InvalidConfig(errors));
     }
@@ -281,6 +306,7 @@ pub fn generate(
     Ok(GatewayConfig {
         models,
         pool,
+        activity_store,
         preload,
         runs_jobs,
     })
@@ -637,6 +663,10 @@ impl GatewayConfig {
             let _ = writeln!(out, "# {line}");
         }
         let _ = writeln!(out, "apiKeys: [{}]\n", quoted(&key_macro()));
+        for line in ACTIVITY_STORE_REASON {
+            let _ = writeln!(out, "# {line}");
+        }
+        let _ = writeln!(out, "store:\n  path: {}\n", quoted(&self.activity_store));
         if self.models.is_empty() {
             out.push_str("models: {}\n");
         } else {
@@ -1612,10 +1642,54 @@ mod tests {
         assert!(
             matches!(
                 &refused[..],
-                [ConfigError::Macro { .. }, ConfigError::Macro { .. }]
+                [
+                    ConfigError::Macro { .. },
+                    ConfigError::Macro { .. },
+                    ConfigError::ActivityStorePath(_)
+                ]
             ),
             "{refused:?}"
         );
+    }
+
+    #[test]
+    fn a_gateway_directory_the_yaml_cannot_hold_is_refused_for_the_activity_store() {
+        use std::os::unix::ffi::OsStrExt;
+        let refusals = |dir: &Path| -> Vec<String> {
+            generate(
+                &Inventory::new(parts()).unwrap(),
+                &runtimes(),
+                GPU_MIB,
+                ServerFiles {
+                    dir,
+                    ..server_files()
+                },
+            )
+            .map_or_else(
+                |invalid| invalid.0.iter().map(ToString::to_string).collect(),
+                |_| Vec::new(),
+            )
+        };
+        for (dir, shown) in [
+            ("/state/${x}".as_ref(), "\"/state/${x}/activity.sqlite\""),
+            (
+                "/state/a\u{2028}  evil:".as_ref(),
+                "\"/state/a\\u{2028}  evil:/activity.sqlite\"",
+            ),
+            (
+                Path::new(std::ffi::OsStr::from_bytes(b"/home/s\xe9b")),
+                "\"/home/s\\xE9b/activity.sqlite\"",
+            ),
+        ] {
+            assert_eq!(
+                refusals(dir),
+                [format!(
+                    "llama-swap's activity store cannot be {shown}: its path must be UTF-8, with no \
+                     `${{`, control character or line separator"
+                )]
+            );
+        }
+        assert_eq!(refusals(Path::new("/home/me/AI \"state\"")), [""; 0]);
     }
 
     #[test]
@@ -1757,6 +1831,12 @@ logToStdout: "proxy,upstream"
 # llama-swap in its environment, and llama-swap to each backend in its own;
 # sd-server reads it from the file `up` keeps it in.
 apiKeys: ["${env.AI_CTL_API_KEY}"]
+
+# llama-swap keeps a line a request here, for the language models as for the
+# image and speech ones: its model, its duration and its tokens, no prompt. It
+# holds the last 1000 in memory only otherwise, and loses them when it stops.
+store:
+  path: "/state/gateway/files/activity.sqlite"
 
 models:
   "qwen":

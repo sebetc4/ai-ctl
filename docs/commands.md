@@ -83,6 +83,7 @@ path.
 | `~/.local/state/ai-ctl/gateway/gateway.json` | `up` | The running gateway's record: PID, binary, address |
 | `~/.local/state/ai-ctl/gateway/llama-swap.yaml` | `up` | The configuration the gateway runs |
 | `~/.local/state/ai-ctl/gateway/audiocpp/<model>.json` | `up` | The configuration an `audiocpp_server` model's server reads |
+| `~/.local/state/ai-ctl/gateway/activity.sqlite` | llama-swap | A line a request, its model, duration and tokens, kept from one `up` to the next ([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)); beside it while the gateway runs, SQLite's `-wal` and `-shm` files |
 | `~/.local/state/ai-ctl/logs/gateway.log` | `up` | The gateway's output and its models'; the previous run's is `gateway.log.1` |
 | `~/.local/state/ai-ctl/logs/build-<project>.log` | `build` | The output of CMake and the compilers of the last build |
 

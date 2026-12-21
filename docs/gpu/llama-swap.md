@@ -45,9 +45,9 @@ What follows from it:
   ([stack.md §7](../stack.md#7-client-configuration)).
 - **A resident process exists**, holding no VRAM: llama-swap, between `ai-ctl up` and
   `ai-ctl down`.
-- **Most switches are swaps.** The chat model needs 21422 MiB, the image and video models 12093
-  to 23937 MiB ([below](#the-backends)): the 27B and most image and video models run alone, and the
-  speech models share the GPU with one another. A sentence read
+- **Most switches are swaps.** The chat model needs 21422 MiB, the image and video models 19031
+  to 23937 MiB ([below](#the-backends)): the 27B and every image and video model but Z-Image Turbo run
+  alone, and the speech models share the GPU with one another. A sentence read
   aloud or an image asked from a chat evicts the chat model, which loads again for the next message
   ([openwebui.md](../openwebui.md)). The agents' client batches work by domain.
 
@@ -259,6 +259,40 @@ The models' ports, read in v263's source (`internal/config/macros.go`) and probe
   with cpp-httplib's `SO_REUSEPORT`, exited 1 there, "couldn't bind to server socket".
 
 ---
+
+**The activity store.** llama-swap keeps one line a request in a SQLite file, `store.path`, which
+ai-ctl sets to `activity.sqlite` in the gateway's directory: one database for every backend, which
+its Activity page and `GET /api/metrics/activity` read. Without it the last 1000 requests stay in
+memory and go when it stops. Probed on 2026-12-21 on v280 and v284 with a fake upstream, and
+read in v284's `internal/server/server.go`:
+
+- **A line holds** the date, the model, the route, the status, the client's address, the duration, the
+  load of a stopped model included, and, when the backend tells them, the tokens read, cached and
+  written, with their speeds; since v283, the time of the prompt and of the answer apart. No
+  prompt, no answer and no key: a request's content stays in the captures, in memory alone.
+- **What is recorded** is every chat, embedding, speech, transcription, image and image edit asked
+  by its own route, or by the same path under `/upstream/<model>`. A clip is not: `/sdcpp/v1/vid_gen`
+  is not among the routes llama-swap meters.
+- **What an image is worth** is in no line: a client that asks its user keeps the answer itself.
+- **It grows without limit**, a few hundred bytes a request, and ai-ctl never empties it. A store of v284 opens
+  under v280. A damaged one keeps llama-swap from starting, `failed to create store` in the
+  gateway's log: move the file away, and `ai-ctl up` starts a new one.
+
+---
+
+## Decisions
+
+### 2026-12-21 — The figures of each request are kept by llama-swap's own store
+
+Decided by the user in the roadmap `image-video-models`: the figures of real use, for the language models
+and the image models alike, outlive the gateway's stops, so that a model never asked for shows and one can be
+judged by its use. llama-swap keeps them itself: ai-ctl gives it a place on the disk, always, with
+no setting of its own (What llama-swap Offers, the activity store).
+
+- Set aside: a database of ai-ctl's, which would write again what llama-swap keeps; the captures
+  kept too (`persistCaptures`), which hold the prompts and the answers.
+- Facts: the probes of 2026-12-21 above.
+- Revisit: when llama-swap meters the videos' route, or its store needs a limit.
 
 ## Sources
 
