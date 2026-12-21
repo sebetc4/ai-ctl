@@ -159,7 +159,8 @@ first model port, is taken, or when the user's systemd does not answer: the mode
 binary, and makes a real scope.
 
 `tests/guard.rs` runs the binary's `guard` with a script for `systemd-run`, two starts at once among
-its cases, then once with the real one, skipped where the user's systemd does not answer.
+its cases, then with the real one in two tests, a scope's limit and `status` reading what the model
+holds, each skipped where the user's systemd does not answer.
 
 No test depends on wall-clock timing, on a GPU, or on the network: the gateway test waits on real
 processes only within the bounds `up` and `down` give them, and on the loopback.

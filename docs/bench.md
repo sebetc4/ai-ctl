@@ -78,10 +78,15 @@ decided on 2026-12-20 (roadmap `basalt-adoption`) on probes of both models throu
   aside: reading the calls from the stream and sending them back, whose rendering by the template
   is unproven to give the model's own tokens.
 
+Its engine also refuses a request whose prompt and tokens to generate leave fewer than 8 tokens of
+the context free (`CTX_SLACK` in `serve/prompt.py`, v0.8.0), where llama-server needs 1: on
+Basalt, the depth at the context's limit, and the prefill prompt on a context too small for 40K,
+are 7 tokens shorter.
+
 Its counts of drafts disagree with one another (v0.8.0). The totals of `/metrics`,
 `basalt_draft_tokens_total` and `basalt_draft_tokens_accepted_total`, and the drafts of each
 request's `timings` leave out part of a run's: over the runs of 2026-12-20, the accepted total holds
-65 to 71 % of what its counters by position add up to, and those agree with the tokens the replies
+62 to 71 % of what its counters by position add up to, and those agree with the tokens the replies
 hold. The tokens per decoding step are counted by position, on both engines. The share of drafts
 accepted rests on the totals: on Basalt, it is not to be compared with llama.cpp's.
 
