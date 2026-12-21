@@ -4,12 +4,13 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddr;
+use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, bail};
 
 use crate::domain::build::Build;
 use crate::domain::gateway_config::{self, GatewayConfig, Runtime, ServerFiles};
-use crate::domain::inventory::{Backend, BackendSource, Inventory};
+use crate::domain::inventory::{Backend, BackendSource, Inventory, UnsupportedVersion};
 use crate::domain::machine::{Gpu, Probed};
 
 use super::build::{
@@ -54,14 +55,42 @@ pub struct Configurator<'a> {
     pub server_files: ServerFiles<'a>,
 }
 
-/// The installed inventory, or the error that says how to install one.
+pub(super) const INIT_REMEDY: &str = "ai-ctl init --models-dir <dir>";
+
+/// The installed inventory, or the error that says how to install one or to
+/// replace one of another version.
 pub(super) fn required_inventory(inventory: &dyn InventoryStore) -> Result<Inventory> {
-    inventory.load()?.ok_or_else(|| {
-        anyhow!(
-            "no inventory at {}; install it with `ai-ctl init --models-dir <dir>`",
-            inventory.location().display()
-        )
-    })
+    let location = inventory.location();
+    match inventory.load() {
+        Ok(Some(inventory)) => Ok(inventory),
+        Ok(None) => bail!(
+            "no inventory at {}; install it with `{INIT_REMEDY}`",
+            location.display()
+        ),
+        Err(err) => Err(match version_remedy(&err, location) {
+            Some(remedy) => anyhow!("{err:#}; {remedy}"),
+            None => err,
+        }),
+    }
+}
+
+/// What to do about the inventory at `location` when `err` refuses its
+/// version; none for the version 0, which no ai-ctl writes.
+pub(super) fn version_remedy(err: &anyhow::Error, location: &Path) -> Option<String> {
+    let &UnsupportedVersion { found, reads } = err.downcast_ref()?;
+    let location = location.display();
+    match found {
+        0 => None,
+        _ if found > reads => Some(format!(
+            "{location} is written for a newer ai-ctl: install that one, or move the file away \
+             and run `{INIT_REMEDY}`"
+        )),
+        _ => Some(format!(
+            "{location} is written for an older ai-ctl: bring it to version {reads} by the \
+             commands the notes of the release that moved to it give, or move the file away and \
+             run `{INIT_REMEDY}`"
+        )),
+    }
 }
 
 impl Configurator<'_> {
@@ -176,8 +205,8 @@ fn size(resolved: Resolved, gpu: &Probed<Gpu>, server_files: ServerFiles) -> Res
 mod tests {
     use super::*;
     use crate::application::fakes::{
-        FakeBuilds, FakeGpu, FakeInventory, ScriptedGpu, b11538, gpu, inventory, inventory_parts,
-        v1_0_0,
+        FakeBuilds, FakeGpu, FakeInventory, LoadFailure, ScriptedGpu, b11538, gpu, inventory,
+        inventory_parts, v1_0_0,
     };
     use crate::domain::build::BuildId;
     use crate::domain::inventory::BackendKind;
@@ -297,6 +326,38 @@ mod tests {
             &FakeBuilds::current_b11538(),
         ));
         assert_eq!(message, "invalid TOML");
+    }
+
+    #[test]
+    fn an_inventory_of_another_version_names_how_to_replace_it() {
+        let message = |found| {
+            let version = UnsupportedVersion { found, reads: 2 };
+            message(generate(
+                FakeInventory(Err(LoadFailure::Version(version))),
+                &FakeBuilds::current_b11538(),
+            ))
+        };
+        assert_eq!(
+            message(1),
+            "invalid inventory /home/user/.config/ai-ctl/inventory.toml: unsupported inventory \
+             version 1 (this ai-ctl reads version 2); /home/user/.config/ai-ctl/inventory.toml \
+             is written for an older ai-ctl: bring it to version 2 by the commands the notes of \
+             the release that moved to it give, or move the file away and run `ai-ctl init \
+             --models-dir <dir>`"
+        );
+        assert_eq!(
+            message(3),
+            "invalid inventory /home/user/.config/ai-ctl/inventory.toml: unsupported inventory \
+             version 3 (this ai-ctl reads version 2); /home/user/.config/ai-ctl/inventory.toml \
+             is written for a newer ai-ctl: install that one, or move the file away and run \
+             `ai-ctl init --models-dir <dir>`"
+        );
+        // No ai-ctl writes version 0: no release's notes bring it on.
+        assert_eq!(
+            message(0),
+            "invalid inventory /home/user/.config/ai-ctl/inventory.toml: unsupported inventory \
+             version 0 (this ai-ctl reads version 2)"
+        );
     }
 
     #[test]

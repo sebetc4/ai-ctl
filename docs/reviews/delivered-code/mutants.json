@@ -1063,9 +1063,9 @@
     {
       "id": "M118",
       "kind": "the floor taken for an older version",
-      "file": "src/application/doctor.rs",
-      "text": "        .filter(|version| (1..version.reads).contains(&version.found))",
-      "replacement": "        .filter(|version| (0..version.reads).contains(&version.found))",
+      "file": "src/application/gateway_config.rs",
+      "text": "        0 => None,\n",
+      "replacement": "",
       "test": "application::doctor::tests::an_inventory_of_a_newer_version_asks_for_a_newer_ai_ctl",
       "review": "2026-12-07-image-video-models-phase-2",
       "finding": 16
@@ -1279,6 +1279,26 @@
       "test": "application::build::tests::a_current_build_unset_or_not_installed_names_a_build_installed_on_its_recipe_first",
       "review": "2026-12-21-image-video-models-roadmap",
       "finding": 5
+    },
+    {
+      "id": "M140",
+      "kind": "an if guard forced false",
+      "file": "src/application/gateway_config.rs",
+      "text": "_ if found > reads =>",
+      "replacement": "_ if false =>",
+      "test": "application::gateway_config::tests::an_inventory_of_another_version_names_how_to_replace_it",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 11
+    },
+    {
+      "id": "M141",
+      "kind": "a match arm removed",
+      "file": "src/application/gateway_config.rs",
+      "text": "Some(remedy) => anyhow!(\"{err:#}; {remedy}\"),",
+      "replacement": "Some(_) => err,",
+      "test": "application::gateway_config::tests::an_inventory_of_another_version_names_how_to_replace_it",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 11
     }
   ]
 }

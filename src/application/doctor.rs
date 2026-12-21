@@ -13,7 +13,7 @@ use crate::domain::build::BuildId;
 use crate::domain::diagnostics::{Check, Report, Section, Status};
 use crate::domain::gateway::{OLDEST, PINNED, SwapStanding, swap_standing};
 use crate::domain::gateway_config::{ConfigError, GPU_DEVICE, InvalidConfig};
-use crate::domain::inventory::{Inventory, Model, UnsupportedVersion, built_projects};
+use crate::domain::inventory::{Inventory, Model, built_projects};
 use crate::domain::machine::{CdiSpec, Gpu, GpuProcess, Probed, Tool};
 use crate::domain::recipe::{RECIPES, Recipe, recipe};
 use crate::domain::safetensors;
@@ -22,7 +22,7 @@ use super::build::{
     self, Current, rebuild_reference, rebuild_remedy, smoke_test_failure, unlike_recipe,
     unreadable_remedy, use_first,
 };
-use super::gateway_config::Configurator;
+use super::gateway_config::{Configurator, INIT_REMEDY, version_remedy};
 use super::lifecycle::{
     self, Configuration, Event, Inspection, Inspector, Serving, kill_command, models_list, named,
 };
@@ -49,7 +49,6 @@ const VRAM_REMEDY: &str = "run the display on the integrated GPU (hybrid graphic
 const CDI_REMEDY: &str = "sudo systemctl enable --now nvidia-cdi-refresh.path nvidia-cdi-refresh.service   # the toolkit then writes /var/run/cdi/nvidia.yaml at boot and when the kernel modules or nvidia-ctk change";
 const CDI_REFRESH_REMEDY: &str = "sudo systemctl start nvidia-cdi-refresh.service   # writes /var/run/cdi/nvidia.yaml again from the libraries on disk";
 const PROFILE_REMEDY: &str = "busctl set-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile s performance   # or choose Performance in the system menu";
-const INIT_REMEDY: &str = "ai-ctl init --models-dir <dir>";
 const SWAP_REMEDY: &str = "ai-ctl gateway install";
 
 /// The doctor use case, with the probes it reads.
@@ -521,36 +520,12 @@ impl Doctor<'_> {
                 format!("{location} not found"),
                 fix(INIT_REMEDY),
             )],
-            Err(err)
-                if err
-                    .downcast_ref::<UnsupportedVersion>()
-                    .is_some_and(|version| version.found > version.reads) =>
-            {
-                vec![Check::fail(
-                    NAME,
-                    format!("{err:#}"),
-                    fix(format!(
-                        "{location} is written for a newer ai-ctl: install that one, or move \
-                         the file away and run `{INIT_REMEDY}`"
-                    )),
-                )]
+            Err(err) => {
+                let remedy = version_remedy(&err, self.inventory.location()).unwrap_or_else(|| {
+                    format!("fix {location}, or move it away and run `{INIT_REMEDY}`")
+                });
+                vec![Check::fail(NAME, format!("{err:#}"), fix(remedy))]
             }
-            Err(err) if let Some(reads) = older_version(&err) => vec![Check::fail(
-                NAME,
-                format!("{err:#}"),
-                fix(format!(
-                    "{location} is written for an older ai-ctl: bring it to version {reads} by \
-                     the commands the notes of the release that moved to it give, or move the \
-                     file away and run `{INIT_REMEDY}`"
-                )),
-            )],
-            Err(err) => vec![Check::fail(
-                NAME,
-                format!("{err:#}"),
-                fix(format!(
-                    "fix {location}, or move it away and run `{INIT_REMEDY}`"
-                )),
-            )],
         }
     }
 
@@ -700,14 +675,6 @@ impl Doctor<'_> {
             })
             .collect()
     }
-}
-
-/// The version this ai-ctl reads, when it refused an inventory written by
-/// an older one; none for the floor, 0, which no ai-ctl writes.
-fn older_version(err: &anyhow::Error) -> Option<u32> {
-    err.downcast_ref::<UnsupportedVersion>()
-        .filter(|version| (1..version.reads).contains(&version.found))
-        .map(|version| version.reads)
 }
 
 /// The command that puts `model`'s files `names` into `dir`, or the whole
@@ -1028,6 +995,7 @@ mod tests {
     use crate::domain::diagnostics::Status;
     use crate::domain::inventory::{
         AudiocppFields, Backend, BackendKind, BackendSource, FlagValue, Gateway, InventoryParts,
+        UnsupportedVersion,
     };
     use crate::domain::machine::Version;
 
