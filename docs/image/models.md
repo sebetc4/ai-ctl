@@ -66,9 +66,9 @@ The video models, ranked by the user on four 5 s clips at 832×480, 24 fps, seen
 | LTX-2.5 distilled, `ltx-2.5-distilled` | text, a first frame | 8, none | 22 to 86 s | 23513 MiB | 33.3 GiB | 2.75 |
 | LingBot-Video Dense, `lingbot-video-dense` | text, a still | 40, 3.0 | 776 to 779 s | 21253 MiB | 9.1 GiB | 3.0 |
 
-- LTX-2.5 loses the prompt from about 25 frames on: at 5 s, two briefs of three gave a man
-  talking. sd.cpp's issue #2220, open since 2026-10-25, describes it where Lightricks' pipeline
-  follows the prompt on the same grid.
+- LTX-2.5 was ranked on `master-1203-da1c031`, which lost its prompt past about 25 frames: two
+  briefs of three gave a man talking. `master-1278-f5917dd` follows both at 121 frames, probed on
+  2026-12-21: #2594 fixed sd.cpp's issue #2220.
 - LingBot-Video's clips show double images and colour fringes at 40 steps: a sampling gone
   wrong, its cause not found.
 
@@ -106,8 +106,8 @@ checked, at the commits of the table that ends the section:
 
 - **Sizes.** The largest size each model makes on this machine: 4096×4096, sd-server's limit, for
   seven image models; 2048×2048 for Krea 2 Turbo, a larger size ending its server; 1280×736 for
-  HyperFlow H3 Flash and LTX-2.5 and 1280×720 for LingBot-Video, 1920×1088 ending HyperFlow's and
-  LingBot-Video's. Three run at about 4 MP by their publishers: Qwen-Image 2.1 Turbo, whose presets
+  HyperFlow H3 Flash and LTX-2.5 and 1280×720 for LingBot-Video, 1920×1088 ending HyperFlow's, at
+  the 124 frames it takes at least, and LingBot-Video's. Three run at about 4 MP by their publishers: Qwen-Image 2.1 Turbo, whose presets
   are of the 2048 class, Krea 2 Turbo, and SenseNova U1.5, from 512² to 4096². HyperFlow H3 Flash was trained at
   1344×768 and takes 124 to 362 frames, `17n + 5`; LTX-2.5 takes `8n + 1` frames, LingBot-Video
   `4n + 1`.
@@ -435,4 +435,4 @@ is what keeps another model from running beside it.
   (`/api/models/<repo>` and `paths-info`), read on 2026-10-20, 2026-10-29 and 2026-12-05 to
   2026-12-06; its publisher's code and card, read on 2026-12-07 at the commits §2 gives.
 - stable-diffusion.cpp at `master-1203-da1c031`: each model's page under `docs/`, `docs/models/ltx2.md`;
-  its issue #2220, read on 2026-12-07.
+  its issue #2220, read on 2026-12-07 and 2026-12-21, and #2594, which closed it.

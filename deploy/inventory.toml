@@ -561,9 +561,7 @@ fps = 24
 
 # The fastest video model, for particles and creative effects: 8 steps,
 # 121 frames at 832x480 in 25 s from text, 86 s from a still; 1280x736
-# at most. On this engine it often loses the prompt on a clip of 5 s
-# (stable-diffusion.cpp's issue #2220). The sigmas are its publisher's
-# schedule.
+# at most. The sigmas are its publisher's schedule.
 [[models]]
 id = "ltx-2.5-distilled"
 backend = "sd-native"
