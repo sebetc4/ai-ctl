@@ -1,5 +1,12 @@
 # Changelog — ai-ctl
 
+## 0.4.3 — unreleased
+
+- A path of ai-ctl's own that llama-swap's configuration cannot hold is told by the variable that moves it: with `XDG_STATE_HOME` holding `${`, a control character, a line separator, U+FFFE or U+FFFF, `doctor`, `up` and `gateway config` say to set `XDG_STATE_HOME` once, where 0.4.2 refused each `sd-server` and `audiocpp_server` model's key file or configuration, and `doctor` then said to fix the inventory; a native build's path under `XDG_DATA_HOME` the same. A value refused for U+FFFE or U+FFFF now names them.
+- A key written by hand in `~/.local/state/ai-ctl/api-key` that holds `${` is refused before the gateway starts, with the key file's remedy, where llama-swap refused the whole configuration on it as a macro and quoted part of the key in its log.
+- A project with no current build, or whose current build is not installed, is sent first to `ai-ctl build use <project> <id>` when a build on its recipe is installed, by `doctor`, `up` and `gateway config`, and by `build list` for a build not installed; `doctor` does the same for a current build that fails its smoke test, and never names the failing build itself. The messages say "no current build" where they said "no build".
+- `up`, `gateway config`, `build outdated` and `bench run` say what to do with an inventory of another version, as `doctor` did: bring an older one to the version this ai-ctl reads by the commands of the release notes that moved to it, install the newer ai-ctl a newer one was written for, or move it away and run `ai-ctl init --models-dir <dir>`.
+
 ## 0.4.2 — 2026-12-21
 
 - Each request's figures are kept from one start of the gateway to the next: the generated configuration gives llama-swap a store, `~/.local/state/ai-ctl/gateway/activity.sqlite`, one line a request for the language, speech and image models alike — its model, status, duration and tokens, and of a failed request the first 500 bytes of its backend's error, which may quote the prompt, no answer —, which its Activity page and `GET /api/metrics/activity` read; it kept the last 1000 in memory and lost them at each `down`. A clip is not recorded, llama-swap not metering its route. Run `ai-ctl down` then `ai-ctl up` once after upgrading; removing the file while the gateway is stopped starts it afresh.
