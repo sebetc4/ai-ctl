@@ -1244,18 +1244,8 @@
       "id": "M136",
       "kind": "a check removed",
       "file": "src/application/doctor.rs",
-      "text": "problem(format!(\"{current} {failure}\"), rebuild())",
-      "replacement": "problem(format!(\"{current} {failure}\"), rebuild_remedy(project, current, rebuild_reference(&build)))",
-      "test": "application::doctor::tests::a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first",
-      "review": "2026-12-21-image-video-models-roadmap",
-      "finding": 5
-    },
-    {
-      "id": "M137",
-      "kind": "a check removed",
-      "file": "src/application/doctor.rs",
-      "text": "problem(format!(\"{current}: {err:#}\"), rebuild())",
-      "replacement": "problem(format!(\"{current}: {err:#}\"), rebuild_remedy(project, current, rebuild_reference(&build)))",
+      "text": "problem(failure, rebuild())",
+      "replacement": "problem(failure, rebuild_remedy(project, current, rebuild_reference(&build)))",
       "test": "application::doctor::tests::a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first",
       "review": "2026-12-21-image-video-models-roadmap",
       "finding": 5

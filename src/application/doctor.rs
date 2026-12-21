@@ -483,20 +483,23 @@ impl Doctor<'_> {
             return problem(unlike, rebuild());
         }
         let binary = self.builds.binary(project, current, recipe.binary());
-        match self.programs.run(&binary, recipe.smoke_test.args) {
+        let failure = match self.programs.run(&binary, recipe.smoke_test.args) {
             Ok(output) => match smoke_test_failure(recipe, &output) {
-                None => Check::ok(
-                    project,
-                    format!(
-                        "{current}, built {} with CUDA {}",
-                        build.built_at.minutes(),
-                        build.toolkit
-                    ),
-                ),
-                Some(failure) => problem(format!("{current} {failure}"), rebuild()),
+                None => {
+                    return Check::ok(
+                        project,
+                        format!(
+                            "{current}, built {} with CUDA {}",
+                            build.built_at.minutes(),
+                            build.toolkit
+                        ),
+                    );
+                }
+                Some(failure) => format!("{current} {failure}"),
             },
-            Err(err) => problem(format!("{current}: {err:#}"), rebuild()),
-        }
+            Err(err) => format!("{current}: {err:#}"),
+        };
+        problem(failure, rebuild())
     }
 
     fn inventory_checks(&self, inventory: Result<Option<Inventory>>) -> Vec<Check> {
@@ -1188,6 +1191,18 @@ mod tests {
             check.detail,
             "v1.0.0 is not the server its recipe builds: `llama-server --version` printed no \
              `version: `: usage: llama-server [options]"
+        );
+        // The current build is no candidate for its own `build use`: its
+        // smoke test runs once.
+        let current = Path::new("/data/builds/llama.cpp/v1.0.0/llama-server");
+        assert_eq!(
+            programs
+                .ran
+                .borrow()
+                .iter()
+                .filter(|ran| *ran == current)
+                .count(),
+            1
         );
         assert_eq!(
             check.remedy.as_deref(),
