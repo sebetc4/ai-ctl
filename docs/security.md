@@ -106,9 +106,10 @@ whole or not at all. Later runs keep it. `up` passes it to llama-swap in the var
 `AI_CTL_API_KEY`. The configuration reads it as `apiKeys: ["${env.AI_CTL_API_KEY}"]` and gives it
 to each backend as `LLAMA_API_KEY`, with `--env LLAMA_API_KEY` for a container; `sd-server`,
 which reads no key from its environment, gets the file's path by its own `--api-key-file`. A key
-written by hand in its place is one line of printable ASCII without a comma, the spaces and tabs
-around it and the line's end left out, as `sd-server` reads it; a file holding anything else, a
-second key included, stops `up` before the gateway starts. Therefore:
+written by hand in its place is one line of printable ASCII without a comma or `${`, which
+llama-swap would read as a macro, the spaces and tabs around it and the line's end left out, as
+`sd-server` reads it; a file holding anything else, a second key included, stops `up` before the
+gateway starts. Therefore:
 
 - no configuration, command line or log holds the key: `gateway config` prints the configuration
   as `up` writes it, and `ps` shows no key;

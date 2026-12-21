@@ -1199,6 +1199,16 @@
       "test": "domain::gateway_config::tests::a_key_file_path_the_yaml_cannot_hold_is_refused",
       "review": "2026-12-21-image-video-models-roadmap",
       "finding": 1
+    },
+    {
+      "id": "M132",
+      "kind": "a check removed",
+      "file": "src/infrastructure/api_key.rs",
+      "text": " && !key.contains(\"${\")",
+      "replacement": "",
+      "test": "infrastructure::api_key::tests::a_key_llama_swap_would_read_as_a_macro_is_refused",
+      "review": "2026-12-21-image-video-models-roadmap",
+      "finding": 2
     }
   ]
 }
