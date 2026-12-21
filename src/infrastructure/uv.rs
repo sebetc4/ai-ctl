@@ -104,6 +104,15 @@ impl PythonEnvironment for Uv {
             .arg("--no-bin");
         run("uv python install", python)?;
         take_python(&downloads, version, &dir.join(PYTHON_HOME))?;
+        // `uv` marks each Python it installs as managed by it (PEP 668), and
+        // Basalt's `doctor` then takes it for a distribution's, whose
+        // packages need not be the lock's versions (#2850, v0.10.0): this
+        // Python is the build's alone, its packages the lock's own.
+        let marker = dir.join(PYTHON_HOME).join(format!(
+            "lib/python{}.{}/EXTERNALLY-MANAGED",
+            version.major, version.minor
+        ));
+        fs::remove_file(&marker).with_context(|| format!("cannot remove {}", marker.display()))?;
 
         // Read with the build's own Python: `uv` would look for another one,
         // or download it. `--locked` resolves a lock that disagrees with its
@@ -124,13 +133,11 @@ impl PythonEnvironment for Uv {
 
         // Wheels only, so that no package runs code to install itself, and
         // copied, so that nothing in the build is shared with `uv`'s cache.
-        // This Python is the build's alone: `uv`, which marks each one it
-        // installs as its own, is told to change it.
         let mut packages = self.step("pip install");
         packages
             .arg("--python")
             .arg(&interpreter)
-            .args(["--break-system-packages", "--require-hashes"])
+            .arg("--require-hashes")
             .args(["--only-binary", ":all:", "--link-mode", "copy"])
             .arg("--requirements")
             .arg(&requirements);
@@ -187,8 +194,8 @@ mod tests {
     /// link to it by its first path, and files of its own.
     const INSTALLS: &str = r#"if [ "$2 $3" = 'python install' ]; then
   python="$6/cpython-3.13.12-linux-x86_64-gnu"
-  mkdir -p "$python/bin" "$6/.temp"
-  touch "$python/bin/python3" "$6/.lock"
+  mkdir -p "$python/bin" "$python/lib/python3.13" "$6/.temp"
+  touch "$python/bin/python3" "$python/lib/python3.13/EXTERNALLY-MANAGED" "$6/.lock"
   ln -s "$python" "$6/cpython-3.13-linux-x86_64-gnu"
 fi
 "#;
@@ -251,13 +258,19 @@ fi
                      {dir}/requirements.txt"
                 ),
                 format!(
-                    "--no-config pip install --python {dir}/{PYTHON} --break-system-packages \
-                     --require-hashes --only-binary :all: --link-mode copy --requirements \
-                     {dir}/requirements.txt"
+                    "--no-config pip install --python {dir}/{PYTHON} --require-hashes \
+                     --only-binary :all: --link-mode copy --requirements {dir}/requirements.txt"
                 ),
             ]
         );
         assert!(f.dir.join(PYTHON).is_file());
+        // Basalt's `doctor` checks the versions of the packages only on a
+        // Python no package manager claims.
+        assert!(
+            !f.dir
+                .join("python/lib/python3.13/EXTERNALLY-MANAGED")
+                .exists()
+        );
         // Neither uv's own files nor its link, which would dangle once the
         // build is renamed into place.
         let left: Vec<_> = fs::read_dir(&f.dir)
@@ -362,6 +375,18 @@ fi
         let downloads = f.dir.join(".python");
         let message = format!("uv left no Python 3.13.12 in {}", downloads.display());
         assert_eq!(f.failure(), (message, 1));
+    }
+
+    #[test]
+    fn a_python_whose_mark_cannot_be_removed_installs_no_package() {
+        let f = fixture("mkdir -p \"$6/cpython-3.13.12-linux-x86_64-gnu\"");
+        let marker = f.dir.join("python/lib/python3.13/EXTERNALLY-MANAGED");
+        let (message, steps) = f.failure();
+        assert!(
+            message.starts_with(&format!("cannot remove {}: ", marker.display())),
+            "{message}"
+        );
+        assert_eq!(steps, 1);
     }
 
     #[test]

@@ -1929,6 +1929,26 @@
       "test": "infrastructure::host::tests::earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds",
       "review": "2026-12-21-basalt-adoption-roadmap",
       "finding": 1
+    },
+    {
+      "id": "M206",
+      "kind": "a statement removed",
+      "file": "src/infrastructure/uv.rs",
+      "text": "        fs::remove_file(&marker).with_context(|| format!(\"cannot remove {}\", marker.display()))?;",
+      "replacement": "",
+      "test": "infrastructure::uv::tests::a_build_gets_its_own_python_then_the_packages_of_its_lock",
+      "review": "2026-12-21-basalt-adoption-roadmap",
+      "finding": 11
+    },
+    {
+      "id": "M207",
+      "kind": "an error swallowed",
+      "file": "src/infrastructure/uv.rs",
+      "text": "        fs::remove_file(&marker).with_context(|| format!(\"cannot remove {}\", marker.display()))?;",
+      "replacement": "        let _ = fs::remove_file(&marker);",
+      "test": "infrastructure::uv::tests::a_python_whose_mark_cannot_be_removed_installs_no_package",
+      "review": "2026-12-21-basalt-adoption-roadmap",
+      "finding": 11
     }
   ]
 }

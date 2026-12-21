@@ -43,7 +43,8 @@ Each project's recipe:
 Basalt's server is written in Python, and its build holds all it runs on: the binary in `bin/`, the
 files of the sources the server reads, `serve/`, `data/`, `tools/`, `docs/`, which its web console
 searches, `pyproject.toml` and `uv.lock`, the licences, and Python 3.13.12 in `python/`, which no other build and no package of the system
-shares. `uv` 0.9.30 or newer installs that Python, then the packages `uv.lock` pins, wheels only,
+shares. `uv` 0.9.30 or newer installs that Python, its PEP 668 mark taken off, since Basalt's `doctor` checks the
+versions of the packages only on a Python no package manager claims, then the packages `uv.lock` pins, wheels only,
 each checked against the digest the lock records, the list kept as `requirements.txt`. The smoke
 test is `basalt doctor` on that Python, without the packages the user installed for a Python of
 their own (`PYTHONNOUSERSITE=1`, `PYTHONPATH` and `PYTHONHOME` left out): the driver, the GPU,
