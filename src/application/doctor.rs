@@ -67,7 +67,7 @@ const EARLYOOM_INSTALL: &str = "sudo dnf install earlyoom";
 /// join Fedora's `--avoid`, once however often it runs, since earlyoom keeps
 /// the last `--avoid` alone: chosen after the rest, never exempt by a name
 /// that any account can give its program, as `--ignore` would make them.
-pub(crate) const EARLYOOM_OPTIONS: &str = r#"sudo sed -i -E "/^EARLYOOM_ARGS=/{s/(^EARLYOOM_ARGS=\"|[[:space:]])-[mMsS][[:space:]]*[0-9.,]+/\1/g; s/^EARLYOOM_ARGS=\"/&-M 6553600,4194304 -s 100,100 /; s/--avoid '\^\((qemu-\.\*\|code\.\*\|)*/--avoid '^(qemu-.*|code.*|/}" /etc/default/earlyoom   # acts at 6400 MiB available at the most, whatever the swap; VS Code and the virtual machines chosen last"#;
+pub(crate) const EARLYOOM_OPTIONS: &str = r#"sudo sed -i -E "/^EARLYOOM_ARGS=/{s/(^EARLYOOM_ARGS=\"|[[:space:]])-[mMsS][[:space:]]*[0-9.,]+/\1/g; s/^EARLYOOM_ARGS=\"/&-M 6553600,4194304 -s 100,100 /; s/--avoid '\^\((qemu-\.\*\|code\.\*\|)*/--avoid '^(qemu-.*|code.*|/}" /etc/default/earlyoom   # acts at 6400 MiB available at the most, whatever the swap; VS Code and the virtual machines join Fedora's --avoid, chosen last"#;
 const EARLYOOM_START: &str = "sudo systemctl enable --now earlyoom";
 const EARLYOOM_RESTART: &str = "sudo systemctl restart earlyoom";
 const SWAP_REMEDY: &str = "ai-ctl gateway install";

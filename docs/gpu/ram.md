@@ -127,7 +127,7 @@ guard, its scope read every 50 ms; Basalt v0.10.0, llama.cpp v1.2.0, whisper.cpp
 | Model | `ram_mib` | What took it there |
 |---|---|---|
 | `qwen3.8-27b-basalt` | 8896 | Four conversations of 144K tokens, flat at 8415 from the second, then a 2048×2048 image |
-| `qwen4-35b-a3b-basalt` | 8125 | Nine conversations of 521K tokens, flat at 7967 from the third, then a 2048×2048 image; on v0.8.0 it climbed to 14035 |
+| `qwen4-35b-a3b-basalt` | 8125 | Four conversations of 521K tokens, flat at 7972 from the third, then a 2048×2048 image; 8118 after nine, flat too; on v0.8.0 it climbed to 14035 |
 | `qwen3.8-27b-llama` | 18784 | Eight conversations of 95K tokens, its 16 GiB prompt cache full at the fifth, then a 2048×2048 image |
 | `whisper-large-v3-turbo`, `whisper-large-v3` | 768, 769 | 30 minutes of audio, twice |
 | `qwen3-asr-1.7b` | 1255 | The same |

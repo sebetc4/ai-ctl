@@ -34,7 +34,7 @@ the GPU's sharing in [gpu/llama-swap.md](../gpu/llama-swap.md).
   read from the pack's file rather than copied into RAM, `--mmap-experts`: 10 GiB of RAM given
   back for a third of the prefill at 8K, and its n-gram table, most of the file, is read from the
   SSD (probes of 2026-12-17, roadmap `basalt-adoption`). Past conversations stay in RAM: with their
-  contexts filled again and again, the 27B levels off at 8415 MiB and Qwen4-35B-A3B at 7967, and an
+  contexts filled again and again, the 27B levels off at 8415 MiB and Qwen4-35B-A3B at 7972, and an
   image takes them to 8896 and 8125
   ([gpu/ram.md](../gpu/ram.md#measuring-a-models-ram)).
 - **An image after a full context.** The encoder borrows 1,651 MiB for a 2048×2048 image beside
@@ -64,10 +64,12 @@ the GPU's sharing in [gpu/llama-swap.md](../gpu/llama-swap.md).
 - **Its connections.** Its server answers in HTTP/1.0 and closes each connection after its answer,
   so llama-swap never writes to a connection the server closed, and its entry needs no
   `disableKeepAlives` ([llama-cpp.md §6](llama-cpp.md#6-arguments-behind-the-gateway)).
-- **An idle conversation** moves from VRAM to RAM after 15 s; `--conversation-idle-seconds` drops or
-  parks it after a delay of its own, the model staying loaded (notes of v0.9.0).
-- **`BASALT_BIN_DIR`**, set in the environment, moves the binaries a build ships out of
-  `<source>/bin`, where ai-ctl's recipe takes them (notes of v0.9.0).
+- **An idle conversation** of these two models stays in VRAM until another prompt displaces it into
+  RAM, one kept at a time while the RAM allows, or until the `ttl` stops the server. The move after
+  15 s that the notes of v0.9.0 announce does not reach their sessions. `--conversation-idle-seconds`,
+  off by default and unset in the inventory, moves it to RAM after its delay, or drops it when the
+  RAM cannot take it (`session_park.cpp` and `session_pool.cpp` in `src/program/serve/`, read at
+  v0.10.0).
 
 ## 2. Arguments Behind the Gateway
 

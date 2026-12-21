@@ -82,9 +82,10 @@ decided on 2026-12-20 (roadmap `basalt-adoption`) on probes of both models throu
   reply and others to about 300, on v0.8.0 as on v0.10.0 (probe of 2026-12-21). Two runs' sessions
   compare on their TTFT, not on their replies.
 
-Its engine also refuses a request whose prompt and tokens to generate leave fewer than 8 tokens of
-the context free (`CTX_SLACK` in `serve/prompt.py`, v0.10.0), where llama-server needs 1: on
-Basalt, the depth at the context's limit, and the prefill prompt on a context too small for 40K,
+Its engine also keeps 8 tokens of the context free beside a request's prompt and tokens to generate
+(`CTX_SLACK` in `serve/prompt.py`, v0.10.0), where llama-server needs 1. A request that leaves fewer
+is refused or, with `fit-max-tokens`, which the inventory sets, gets a shorter reply and no error,
+unless its prompt alone leaves no room. So on Basalt, the depth at the context's limit, and the prefill prompt on a context too small for 40K,
 are 7 tokens shorter.
 
 Its counts of drafts disagree with one another (v0.10.0). The totals of `/metrics`,
