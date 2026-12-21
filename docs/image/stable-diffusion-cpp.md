@@ -5,7 +5,8 @@ a VAE and one or more text encoders. It answers OpenAI's image endpoints, the
 stable-diffusion-webui API and job routes of its own, which make the videos.
 ai-ctl builds it, `ai-ctl build stable-diffusion.cpp`, and the gateway serves the inventory's
 `sd-server` models with it. This document says how it builds, runs, gets ready and answers, and what
-guards it; [models.md](models.md) gives the models it serves. This machine built and measured
+guards it, and what it meets with each model measured; [models.md](models.md) gives the models it
+serves. This machine built and measured
 release `master-1203-da1c031` (2026-12-06), whose facts are dated 2026-12-06 and 2026-12-07, probed with nvcc 13.5.37, g++ 16.2.1 and
 llama-swap v277. Every other fact below was probed on this machine
 on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `95b30906`,
@@ -298,6 +299,33 @@ These facts come from the OpenWebUI image installed on this machine, version 0.1
 - **The fit.** sd-server always answers `data[].b64_json`, which OpenWebUI reads. The size is
   OpenWebUI's setting, unless the chat model gives its image tool one of its own
   (`routers/images.py:614–618`, `:913–917`), and the steps come from the server's command line.
+
+---
+
+## 5. What Each Model Meets
+
+What stable-diffusion.cpp met with each model this machine measured, served
+([models.md](models.md)) or set aside ([models-set-aside.md](models-set-aside.md),
+[first-three-models.md](first-three-models.md)): the release it was seen at, and the project's issue
+that reports it, None where this machine knows of none. No fault is measured again at
+`master-1278-f5917dd`.
+
+| Model | What it meets | Seen at | Upstream |
+|---|---|---|---|
+| Z-Image Turbo | Its publisher's attention weights, in three parts, are not loaded: `invalid tensor part`, the loader reading the first part alone (`ZImageConfig::detect_from_weights`) | `master-1196`, 2026-12-06 | None; ai-ctl's `z-image-parts.patch` (§1, Decisions) |
+| Z-Image Turbo | A reference sent to `POST /v1/images/edits` ends its server at the first step, `z_image.hpp:871: GGML_ASSERT(txt->ne[1] + img->ne[1] == pe->ne[3])`, with a core dump of 10.2 GB; llama-swap answers 502 and starts it again at the next request | `master-1203`, 2026-12-10 | None |
+| The families without an edit | Nothing refuses a reference at the route: Z-Image L2P answers 500 `diffusion compute failed`, Krea 2 Turbo 500 `this text encoder accepts at most 0 media images`, Anima Turbo a mosaic of the photograph's colours, HiDream-O1-Image Dev, Iris-3B Turbo, ERNIE-Image Turbo, MOSS-Image SFT and SenseNova U1.5 an image that ignores it | `master-1203`, 2026-12-10 | None; their entries declare `image_input = false` |
+| HiDream-O1-Image Dev | Its edit ignores the reference, the native path dropping it, with the entry's sampler as with Euler and its publisher's noise for editing | `master-1203`, 2026-12-07 | None |
+| FLUX.3 Image Klein, Qwen-Image 2.1 Turbo | A mask sent to `POST /v1/images/edits` answers 500 at once, `mask_image requires init_image`: the route sends its images as references | `master-1203`, 2026-12-10 | #2603, in `master-1257`, sends a masked edit's first image as its `init_image`; not measured |
+| SenseNova U1.5 | It aborts at its first step, `GGML_ASSERT` in `conv2d.cu`: its convolutions stay in BF16, which CUDA's direct convolution, the `auto` choice, does not take | `master-1196`, 2026-12-06 | None; its entry sets `conv-direct = "auto,diffusion=off"` |
+| MiniMax-H3 FL2VA, HyperFlow H3 Flash FL2VA | At 1920×1088 the server dies as sampling begins, `CUDA error: an illegal memory access` in `ggml_backend_cuda_synchronize`, which the kernel logs as Xid 31, a fault of the GPU's memory unit; the likely cause the tiled flash attention #2541 gave MiniMax-H3 | `master-1203`, 2026-12-06 | None, #2225 being a split across GPUs; the family's largest size here 1280×736 |
+| LTX-2.5 distilled | It loses the prompt from about 25 frames on, where Lightricks' pipeline follows it on the same grid | `master-1203`, 2026-12-06 | #2220, open since 2026-10-25 |
+| LTX-2.5 distilled | At 1920×1088 the VAE's decode asks 38,760 MiB in one buffer, is retried in temporal tiles and ends the server without a line | `master-1203`, 2026-12-06 | None; its largest size here 1280×736 |
+| LingBot-Video Dense | The still of an image-to-video job no longer reaches the text encoder since #2396, the move to DGL of 2026-11-22, the model's page still saying it does; a request passes it by `prompt_images` and `<image:…>` | `master-1203`, 2026-12-07 | None |
+| Fibo 2.0 Dev | A reference is refused from 2048×2048 on, "Reference images exceed the 4096-token context", where `master-1098` served it | `master-1203`, 2026-12-07 | None; #2627, in `master-1257`, changes Fibo 2.0's references; not measured |
+| ERNIE-Image Turbo | Its publisher's text encoder, its tensors named `language_model.model.…`, is not loaded | `master-1203`, 2026-12-09 | None; a third party's repackaging ([models.md](models.md#2026-12-09--ernie-image-turbo-is-served-on-baidus-text-encoder-as-aratako-repackages-it)) |
+| Z-Image, ERNIE-Image | Their pages under `docs/` link Qwen3-4B-Instruct-2507 and Ministral-3-3B-Instruct-2512, where their publishers' encoders are Qwen3-4B and Ministral-3-3B-Base-2512; on the Instruct model ERNIE-Image Turbo's image lacked the laptop its prompt asked for | `master-1203`, 2026-12-07 | None |
+| Qwen-Image 2.1 | The guidance of 6.0 and the 20 steps of `docs/qwen_image_2.1.md` make a dark prompt's image near black | `master-1203`, 2026-12-06 | None |
 
 ---
 

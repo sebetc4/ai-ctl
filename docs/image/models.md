@@ -334,11 +334,14 @@ equal to Baidu's, by its type, its shape and the SHA-256 of its bytes, against
 `text_encoder/model.safetensors` at `bc68c81e`, on 2026-12-09. The entry names the shards'
 `model.safetensors.index.json`, which sd.cpp reads.
 
-## 4. The First Three
+## 4. The Models Set Aside
 
 FLUX.3 Image Klein, served since 2026-10-30, with Qwen-Image 2.1 and Fibo 2.0 Dev, served until
 2026-12-21: the measures that set their sampling, sizes and budgets are in
-[first-three-models.md](first-three-models.md).
+[first-three-models.md](first-three-models.md). The other models measured and not served, six
+image models served until 2026-12-21, Ideogram 4.6 dev and MiniMax-H3 FL2VA: their files, entries,
+costs and notes are in [models-set-aside.md](models-set-aside.md); what stable-diffusion.cpp meets
+with each model, in [stable-diffusion-cpp.md §5](stable-diffusion-cpp.md#5-what-each-model-meets).
 
 ## Decisions
 
