@@ -153,7 +153,7 @@ impl Configurator<'_> {
                         let build =
                             current(self.builds, project)?.installed(self.builds, project)?;
                         if let Some(unlike) = unlike_recipe(recipe, &build) {
-                            let using = use_remedy(self.builds, recipe, Some(&build.id))
+                            let using = use_remedy(self.builds, recipe, Some(&build.id), &|_| true)
                                 .map(|using| format!("run {using}, or "))
                                 .unwrap_or_default();
                             bail!(

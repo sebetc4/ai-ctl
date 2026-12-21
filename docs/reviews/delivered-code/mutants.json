@@ -1074,7 +1074,7 @@
       "id": "M119",
       "kind": "a match arm removed",
       "file": "src/application/build.rs",
-      "text": "Some(recipe) => use_first(store, recipe, current, remedy),",
+      "text": "Some(recipe) => use_first(store, recipe, current, &|_| true, remedy),",
       "replacement": "Some(_) => remedy,",
       "test": "application::build::tests::a_current_build_that_cannot_be_read_names_a_build_installed_on_its_recipe_first",
       "review": "2026-12-10-release-0-4-1",
@@ -1309,6 +1309,46 @@
       "test": "domain::gateway_config::tests::the_yaml_writes_each_option_on_its_own_line",
       "review": "2026-12-21-image-video-models-roadmap",
       "finding": 20
+    },
+    {
+      "id": "M143",
+      "kind": "an order reversed",
+      "file": "src/application/build.rs",
+      "text": "candidates.sort_by(|(a, _), (b, _)| b.cmp(a));",
+      "replacement": "candidates.sort_by(|(a, _), (b, _)| a.cmp(b));",
+      "test": "application::doctor::tests::a_current_build_off_its_recipe_names_a_newer_release_installed_on_it_first",
+      "review": "2026-12-21-image-video-models-roadmap-fixes",
+      "finding": 1
+    },
+    {
+      "id": "M144",
+      "kind": "a search cut short",
+      "file": "src/application/build.rs",
+      "text": ".find(|(_, build)| serves(build))",
+      "replacement": ".take(1).find(|(_, build)| serves(build))",
+      "test": "application::doctor::tests::a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap-fixes",
+      "finding": 1
+    },
+    {
+      "id": "M145",
+      "kind": "a check removed",
+      "file": "src/application/doctor.rs",
+      "text": ".is_ok_and(|output| smoke_test_failure(recipe, &output).is_none())",
+      "replacement": ".is_ok()",
+      "test": "application::doctor::tests::a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap-fixes",
+      "finding": 1
+    },
+    {
+      "id": "M146",
+      "kind": "a check removed",
+      "file": "src/application/doctor.rs",
+      "text": "&passes_its_smoke_test",
+      "replacement": "&|_| true",
+      "test": "application::doctor::tests::a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first",
+      "review": "2026-12-21-image-video-models-roadmap-fixes",
+      "finding": 1
     }
   ]
 }

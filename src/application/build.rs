@@ -565,25 +565,31 @@ pub(crate) fn rebuild_remedy(project: &str, id: &BuildId, reference: &str) -> St
 /// a later one, as `build update` never goes back to an older one; or any
 /// release when there is no current build or it was built from a commit,
 /// which no release orders. Neither `current` nor a build from a commit is
-/// ever named. `None` when no such build is installed, or when the listing
+/// ever named, nor one `serves` refuses, which is asked of the newest
+/// first. `None` when no such build is installed, or when the listing
 /// cannot be read: the build then stands alone.
 pub(crate) fn use_remedy(
     store: &dyn BuildStore,
     recipe: &Recipe,
     current: Option<&BuildId>,
+    serves: &dyn Fn(&Build) -> bool,
 ) -> Option<String> {
     let (builds, _) = store.builds(recipe.project).ok()?;
     let since = current.and_then(|current| recipe.tags.release(current.as_str()));
-    builds
+    let mut candidates: Vec<_> = builds
         .into_iter()
         .filter(|build| Some(&build.id) != current && unlike_recipe(recipe, build).is_none())
-        .filter_map(|build| Some((recipe.tags.release(build.id.as_str())?, build.id)))
+        .filter_map(|build| Some((recipe.tags.release(build.id.as_str())?, build)))
         .filter(|(release, _)| since.as_ref().is_none_or(|since| release >= since))
-        .max_by(|(a, _), (b, _)| a.cmp(b))
-        .map(|(_, id)| {
+        .collect();
+    candidates.sort_by(|(a, _), (b, _)| b.cmp(a));
+    candidates
+        .into_iter()
+        .find(|(_, build)| serves(build))
+        .map(|(_, build)| {
             format!(
-                "`ai-ctl build use {} {id}`, installed and built on its recipe",
-                recipe.project
+                "`ai-ctl build use {} {}`, installed and built on its recipe",
+                recipe.project, build.id
             )
         })
 }
@@ -593,9 +599,10 @@ pub(crate) fn use_first(
     store: &dyn BuildStore,
     recipe: &Recipe,
     current: Option<&BuildId>,
+    serves: &dyn Fn(&Build) -> bool,
     remedy: String,
 ) -> String {
-    match use_remedy(store, recipe, current) {
+    match use_remedy(store, recipe, current, serves) {
         Some(using) => format!("{using}, or {remedy}"),
         None => remedy,
     }
@@ -634,7 +641,7 @@ impl Current {
     /// of `store` on its recipe first.
     pub fn installed(self, store: &dyn BuildStore, project: &str) -> Result<Build> {
         let use_first = |current: Option<&BuildId>, remedy: String| match recipe(project) {
-            Some(recipe) => use_first(store, recipe, current, remedy),
+            Some(recipe) => use_first(store, recipe, current, &|_| true, remedy),
             None => remedy,
         };
         let build = format!("`ai-ctl build {project}`");

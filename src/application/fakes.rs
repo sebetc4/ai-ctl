@@ -294,12 +294,13 @@ pub fn printed(success: bool, stdout: &str, stderr: &str) -> ProgramOutput {
 
 /// A llama-server build answering `--version` and `--list-devices` as
 /// b11538 does on this machine, and `--help` as whisper-server v1.9.5 does;
-/// with `run_fails`, it cannot be run.
+/// with `run_fails`, it cannot be run, nor can the program `fails_on` names.
 pub struct FakePrograms {
     pub version: ProgramOutput,
     pub devices: ProgramOutput,
     pub help: ProgramOutput,
     pub run_fails: bool,
+    pub fails_on: Option<PathBuf>,
     /// The program of each run, in turn.
     pub ran: RefCell<Vec<PathBuf>>,
 }
@@ -323,6 +324,7 @@ impl Default for FakePrograms {
                 include_str!("../../tests/fixtures/whisper-server-v1.9.5-help.txt"),
             ),
             run_fails: false,
+            fails_on: None,
             ran: RefCell::new(vec![]),
         }
     }
@@ -332,7 +334,7 @@ impl Programs for FakePrograms {
     fn run(&self, program: &Path, args: &[&str]) -> Result<ProgramOutput> {
         self.ran.borrow_mut().push(program.to_owned());
         ensure!(
-            !self.run_fails,
+            !self.run_fails && self.fails_on.as_deref() != Some(program),
             "cannot run {}: Permission denied (os error 13)",
             program.display()
         );

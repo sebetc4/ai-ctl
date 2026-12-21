@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use anyhow::Result;
 
-use crate::domain::build::BuildId;
+use crate::domain::build::{Build, BuildId};
 use crate::domain::diagnostics::{Check, Report, Section, Status};
 use crate::domain::gateway::{OLDEST, PINNED, SwapStanding, swap_standing};
 use crate::domain::gateway_config::{ConfigError, GPU_DEVICE, InvalidConfig};
@@ -437,8 +437,14 @@ impl Doctor<'_> {
                 _ => Check::warn(project, detail, remedy),
             }
         };
+        let passes_its_smoke_test = |build: &Build| {
+            let binary = self.builds.binary(project, &build.id, recipe.binary());
+            self.programs
+                .run(&binary, recipe.smoke_test.args)
+                .is_ok_and(|output| smoke_test_failure(recipe, &output).is_none())
+        };
         let use_first = |current: Option<&BuildId>, remedy: String| {
-            use_first(self.builds, recipe, current, remedy)
+            use_first(self.builds, recipe, current, &passes_its_smoke_test, remedy)
         };
         let build_remedy = format!("`ai-ctl build {project}`");
         let build = match build::current(self.builds, project) {
@@ -1548,23 +1554,61 @@ mod tests {
             current: current.map(|id| BuildId::parse(id).unwrap()),
             ..FakeBuilds::default()
         };
+        let using = |remedy: &str| {
+            format!(
+                "`ai-ctl build use llama.cpp v1.1.0`, installed and built on its recipe, or {remedy}"
+            )
+        };
         let build = "`ai-ctl build llama.cpp`";
         let rebuild = "`ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` \
                        at the newest release if the project withdrew v1.0.0 or its \
                        recipe's patches no longer apply to it";
+        let cannot_run = "v1.0.0: cannot run /data/builds/llama.cpp/v1.0.0/llama-server: \
+                          Permission denied (os error 13)";
         let cases = [
             (
                 builds(vec![v1_1_0()], None),
                 FakePrograms::default(),
                 "no current build, and the inventory runs one",
-                build,
+                using(build),
             ),
             (
                 builds(vec![v1_1_0()], Some("v1.0.0")),
                 FakePrograms::default(),
                 "the current build, v1.0.0, is not installed",
-                build,
+                using(build),
             ),
+            // The newest release on the recipe fails its smoke test: the
+            // next one that passes is named.
+            (
+                builds(
+                    vec![
+                        v1_1_0(),
+                        Build {
+                            id: BuildId::parse("v1.2.0").unwrap(),
+                            ..v1_0_0()
+                        },
+                    ],
+                    Some("v1.0.0"),
+                ),
+                FakePrograms {
+                    fails_on: Some("/data/builds/llama.cpp/v1.2.0/llama-server".into()),
+                    ..FakePrograms::default()
+                },
+                "the current build, v1.0.0, is not installed",
+                using(build),
+            ),
+            (
+                builds(vec![v1_0_0(), v1_1_0()], Some("v1.0.0")),
+                FakePrograms {
+                    fails_on: Some("/data/builds/llama.cpp/v1.0.0/llama-server".into()),
+                    ..FakePrograms::default()
+                },
+                cannot_run,
+                using(rebuild),
+            ),
+            // v1.1.0 fails its smoke test as v1.0.0 does, as every build of
+            // a toolkit since removed would.
             (
                 builds(vec![v1_0_0(), v1_1_0()], Some("v1.0.0")),
                 FakePrograms {
@@ -1573,7 +1617,7 @@ mod tests {
                 },
                 "v1.0.0 is not the server its recipe builds: `llama-server --version` printed no \
                  `version: `: usage: llama-server [options]",
-                rebuild,
+                rebuild.to_owned(),
             ),
             (
                 builds(vec![v1_0_0(), v1_1_0()], Some("v1.0.0")),
@@ -1581,17 +1625,12 @@ mod tests {
                     run_fails: true,
                     ..FakePrograms::default()
                 },
-                "v1.0.0: cannot run /data/builds/llama.cpp/v1.0.0/llama-server: \
-                 Permission denied (os error 13)",
-                rebuild,
+                cannot_run,
+                rebuild.to_owned(),
             ),
         ];
         for (builds, programs, detail, remedy) in cases {
             let check = builds_check(&builds, &programs, installed());
-            let remedy = format!(
-                "`ai-ctl build use llama.cpp v1.1.0`, installed and built on its recipe, or \
-                 {remedy}"
-            );
             assert_eq!(
                 outcome(&check),
                 (Status::Fail, detail, Some(remedy.as_str()))
