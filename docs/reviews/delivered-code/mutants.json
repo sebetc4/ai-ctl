@@ -1159,6 +1159,16 @@
       "test": "domain::gateway_config::tests::a_gateway_directory_holding_a_dollar_braces_a_hash_or_a_percent_is_kept_for_the_activity_store",
       "review": "2026-12-21-release-0-4-2",
       "finding": 8
+    },
+    {
+      "id": "M128",
+      "kind": "a value changed",
+      "file": "deploy/opencode.json",
+      "text": "\"small_model\": \"llamacpp/qwen3.8-27b\"",
+      "replacement": "\"small_model\": \"llamacpp/qwen3.6-35b-a3b\"",
+      "test": "opencode_names_only_shipped_models_within_their_context",
+      "review": "2026-12-21-release-0-4-2",
+      "finding": 9
     }
   ]
 }
