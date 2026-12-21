@@ -95,9 +95,14 @@ By `[defaults.basalt]` unless a model says otherwise:
 
 - **`max-running = 1`**: one request at a time, which gets the whole context.
 - **`kv = "nvfp4"`**: about half of `int8`'s memory, which lets the contexts of
-  [stack.md §6.2](../stack.md#62-vram-budgets) fit the card (the user's decision, 2026-12-17). Its answers on real work are still to be looked at: should
-  they turn incoherent at long contexts, go back to `int8` with a smaller `ctx_size`, 98,304 for
-  the 27B, which peaked at 22583 MiB (probes of 2026-12-17, roadmap `basalt-adoption`).
+  [stack.md §6.2](../stack.md#62-vram-budgets) fit the card. Its answers show no loss against
+  `int8` up to 70K tokens, the deepest measured
+  ([stack.md, Decisions](../stack.md#2026-12-21--the-kv-in-nvfp4-set-per-model)). Should a model's
+  turn incoherent at longer contexts, `kv = "int8"` under its own `[models.flags]` changes that
+  model alone, at the gateway's next `down` then `up`, nothing built again. Its `vram_mib` and
+  `ram_mib`, measured in `nvfp4`, are then measured again. Qwen4-35B-A3B keeps its 524,288 tokens,
+  for 14.4 GiB of RAM against 10.6 at 503K; the 27B comes down to a `ctx_size` of 98,304, where it
+  peaked at 22583 MiB without an image (probes of 2026-12-17, roadmap `basalt-adoption`).
 - **`vision = "dynamic"`**: Basalt's vision is `off` by default, which reads no image (Basalt's
   configuration reference at v0.8.0); the model's declared capabilities follow the setting
   ([gpu/llama-swap.md](../gpu/llama-swap.md#what-each-model-can-do)). The inventory takes

@@ -536,6 +536,24 @@ The items on the logs, `/metrics` and `timings.cache_n` are llama-server's.
 
 ## Decisions
 
+### 2026-12-21 — The KV in `nvfp4`, set per model
+
+Decided by the user on 2026-12-21, in the roadmap `basalt-adoption`, its phase 4: both Basalt models
+keep their KV cache in 4 bits, `kv = "nvfp4"` of `[defaults.basalt]`, chosen on 2026-12-17 for the
+contexts it serves, its quality then unmeasured; and each model can take `int8` by its own flag. It
+shapes §6.2 and [llm/basalt.md §3](llm/basalt.md#3-settings-not-to-miss).
+
+- Set aside: `int8` on both, 98,304 tokens at most for the 27B against 147,456.
+- Set aside: `int8` on Qwen4-35B-A3B alone, which serves it the same context for about 4 GiB more of
+  RAM: its answers were no better.
+- Facts: the 24 tasks of the quality bench once on each model, 90.5 for the 27B and 92.4 for
+  Qwen4-35B-A3B, against 88.7 on 23 tasks and 93.1 in `int8`, within one pass's noise of about 5
+  points (hour of session of 2026-12-20 and 2026-12-21). Qwen4-35B-A3B's French summary ten times in
+  each, read with the KV hidden: a phrase that does not hold in 4 texts of 10 against 5 in `int8`
+  (test of 2026-12-21). No request passed 70,428 tokens: beyond, five codes hidden along the text
+  were given back, at up to 492K for Qwen4-35B-A3B and 151K for the 27B (probes of 2026-12-17).
+- Revisit: when a long session's answers turn worse, by `int8` on that model first.
+
 ### 2026-12-20 — 147,456 tokens for the 27B on Basalt
 
 Decided by the user on 2026-12-20, in the roadmap `basalt-adoption`, its phase 4: the 27B on Basalt

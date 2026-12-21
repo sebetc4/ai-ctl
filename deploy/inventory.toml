@@ -94,7 +94,9 @@ repeat-penalty = 1.0
 # ---------------------------------------------------------------------
 [defaults.basalt]
 # 4-bit KV, about half of int8's memory: what lets the contexts below fit
-# the card (the user's decision, 2026-12-17).
+# the card (the user's decision, 2026-12-17). A model takes the other by
+# `kv = "int8"` under its own [models.flags]: docs/llm/basalt.md §3 says
+# what to measure again.
 kv = "nvfp4"
 # One request at a time: the active one gets the whole context.
 max-running = 1
