@@ -231,6 +231,26 @@
       "reason": "its own fix is none: the branch reads a behaviour of llama.cpp that a build --ref of an older release still brings, not an earlier ai-ctl's"
     },
     {
+      "fingerprint": "the CLI's contract | docs/commands.md + src/infrastructure/command.rs + src/infrastructure/gateway_process.rs + src/infrastructure/uv.rs | LocalGateway::start + SET_ASIDE + program_command + top level",
+      "axis": "the CLI's contract",
+      "effect": "misleading",
+      "title": "the commands' Environment table leaves out the variables ai-ctl now takes from what it runs",
+      "state": "rejected",
+      "review": "2026-12-21-basalt-adoption-roadmap",
+      "finding": 5,
+      "reason": "docs/commands.md's Environment table lists the variables ai-ctl itself reads, and states nothing of what reaches the programs it runs; each variable ai-ctl takes out is stated where its reader looks: CHANGELOG.md for LLAMA_ARG_*, docs/security.md for the UV_* a Basalt build sets aside, docs/builds.md and docs/commands.md for PYTHONPATH, PYTHONHOME and PYTHONNOUSERSITE"
+    },
+    {
+      "fingerprint": "the CLI's contract | docs/gpu/llama-swap.md | top level",
+      "axis": "the CLI's contract",
+      "effect": "none",
+      "title": "the gateway's log carries llama-swap's warning that nvidia-smi stopped, which no document explains",
+      "state": "kept",
+      "review": "2026-12-21-basalt-adoption-roadmap",
+      "finding": 14,
+      "reason": "below the floor on older code: llama-swap v285's own line at a stop that reaches nvidia-smi before llama-swap cancels its monitors, with no effect; a line of docs/gpu/llama-swap.md would explain it at the next change of that document"
+    },
+    {
       "fingerprint": "refactoring | src/domain/gateway_config.rs | Text::checked + Text::path + generate",
       "axis": "refactoring",
       "effect": "none",

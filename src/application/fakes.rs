@@ -1341,7 +1341,7 @@ pub struct FakeModelServer {
     /// cache empties.
     pub parked: Rc<RefCell<Conversation>>,
     /// The clear of the cache is refused.
-    pub clear_fails: bool,
+    pub clear_cache_fails: bool,
 }
 
 impl FakeModelServer {
@@ -1409,7 +1409,10 @@ impl ModelServer for FakeModelServer {
 
     fn clear_cache(&self, listen: SocketAddr, model: &str) -> Result<()> {
         self.call("clear", model, listen)?;
-        ensure!(!self.clear_fails, "answered 504: the engine did not answer");
+        ensure!(
+            !self.clear_cache_fails,
+            "answered 504: the engine did not answer"
+        );
         self.parked.take();
         Ok(())
     }

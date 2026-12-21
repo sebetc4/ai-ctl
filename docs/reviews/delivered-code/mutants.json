@@ -1889,6 +1889,26 @@
       "test": "opencode_names_only_shipped_models_within_their_context",
       "review": "2026-12-21-basalt-adoption-phase-4",
       "finding": 11
+    },
+    {
+      "id": "M202",
+      "kind": "an `if` guard forced true",
+      "file": "src/application/bench.rs",
+      "text": "        let lead = if self.engine == BackendKind::LlamaServer {",
+      "replacement": "        let lead = if true {",
+      "test": "application::bench::tests::on_basalt_a_fresh_prompt_comes_after_the_agents_bare_prompt",
+      "review": "2026-12-21-basalt-adoption-roadmap",
+      "finding": 13
+    },
+    {
+      "id": "M203",
+      "kind": "an `if` guard forced false",
+      "file": "src/application/bench.rs",
+      "text": "        let lead = if self.engine == BackendKind::LlamaServer {",
+      "replacement": "        let lead = if false {",
+      "test": "application::bench::tests::a_fresh_request_comes_after_the_context_is_set_aside",
+      "review": "2026-12-21-basalt-adoption-roadmap",
+      "finding": 13
     }
   ]
 }

@@ -633,10 +633,9 @@ impl Runner<'_> {
     /// fitted: the token or so where its code ends keeps it far above the
     /// tenth llama-server's slot similarity asks for.
     fn fresh(&self, tokens: usize) -> Result<Fresh> {
-        let own = self.prompts.own;
-        let cut = tokens / LEAD_FRACTION;
-        let lead = if self.engine == BackendKind::LlamaServer && cut > own {
-            prompt::agent(&self.prompts.code(0, cut - own)?)
+        let code = (tokens / LEAD_FRACTION).saturating_sub(self.prompts.own);
+        let lead = if self.engine == BackendKind::LlamaServer {
+            prompt::agent(&self.prompts.code(0, code)?)
         } else {
             prompt::agent("")
         };
@@ -1534,7 +1533,7 @@ mod tests {
     #[test]
     fn a_clear_basalt_refuses_ends_the_run() {
         let mut world = World::basalt();
-        world.server.clear_fails = true;
+        world.server.clear_cache_fails = true;
         let error = world.run(&[Scenario::Prefill]).0.unwrap_err();
         assert_eq!(
             format!("{error:#}"),

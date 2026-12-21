@@ -1302,7 +1302,7 @@ mod tests {
         staged_files: RefCell<Vec<String>>,
         discarded: Cell<usize>,
         replaced: Cell<bool>,
-        add_fails: bool,
+        add_compiled_fails: bool,
         publish_fails: bool,
         discard_fails: bool,
         set_current_fails: bool,
@@ -1357,7 +1357,10 @@ mod tests {
             })
         }
         fn add_compiled(&self, staged: &Staged, compiled: &Compiled) -> Result<()> {
-            ensure!(!self.add_fails, "cannot copy the binary: disk full");
+            ensure!(
+                !self.add_compiled_fails,
+                "cannot copy the binary: disk full"
+            );
             assert_eq!(staged.binary.file_name(), compiled.artifact.file_name());
             Ok(())
         }
@@ -2167,7 +2170,7 @@ mod tests {
     #[test]
     fn a_compiled_binary_that_cannot_be_kept_is_neither_tested_nor_installed() {
         let mut world = World::new();
-        world.store.add_fails = true;
+        world.store.add_compiled_fails = true;
         let text = message(world.build(None, false).0);
         assert_eq!(text, "cannot copy the binary: disk full");
         assert!(world.programs.ran.borrow().is_empty(), "nothing to test");

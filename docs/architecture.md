@@ -188,6 +188,7 @@ processes only within the bounds `up` and `down` give them, and on the loopback.
 │   ├── infrastructure/
 │   └── presentation/
 └── tests/               Integration and command-line tests
+    ├── bin/             Programs the tests put first on PATH: the fake systemd-run of guard.rs
     ├── fixtures/        Outputs captured on this machine; README.md lists each with its capture
     └── snapshots/       The gateway configurations generated for the shipped inventory
 ```
