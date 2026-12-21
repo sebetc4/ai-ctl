@@ -503,7 +503,7 @@ runs no code of the repository, only `gh` on the build's artifact, its sum check
 | `~/.local/state/ai-ctl/gateway/llama-swap.yaml` | 0644 | The configuration `up` wrote, no secret |
 | `~/.local/state/ai-ctl/gateway/output/`, `gateway/dgl/` | 0755, in a 0700 directory | What a DGL job of `sd-server` writes and the scripts a key holder saves, each folder created by the server at its first write, never emptied by ai-ctl |
 | `~/.local/state/ai-ctl/gateway/audiocpp/<model>.json` | 0644, in a 0700 directory | The configuration an `audiocpp_server` model's server reads, written by `up`: its family, task, mode, path, session options and voices, no secret |
-| `~/.local/state/ai-ctl/gateway/activity.sqlite`, its `-wal` and `-shm` | 0644, in a 0700 directory | llama-swap's line a request: when, which model, the client's address, its duration and tokens, no prompt, answer nor key ([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)); never emptied by ai-ctl |
+| `~/.local/state/ai-ctl/gateway/activity.sqlite`, its `-wal` and `-shm` | 0644, in a 0700 directory | llama-swap's line a request: when, which model, the client's address, its duration and tokens, and of a failed request the first 500 bytes of its backend's error, which may quote the prompt; no answer nor key ([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)); never emptied by ai-ctl |
 | `~/.local/state/ai-ctl/logs/gateway.log`, `gateway.log.1` | 0644 | The output of llama-swap and its backends, for this start and the previous one |
 | `~/.local/state/ai-ctl/logs/build-<project>.log` | 0644 | The last build's output |
 | `~/.config/ai-ctl/inventory.toml` | 0644 | The inventory |

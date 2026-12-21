@@ -209,6 +209,16 @@
       "review": "2026-12-21-image-video-models-phase-3",
       "finding": 8,
       "reason": "the verifier: README's tree of the state directory is a selection, leaving out gateway/.lock, output/ and dgl/ as well; docs/commands.md and docs/security.md §8 list the files whole, the store among them"
+    },
+    {
+      "fingerprint": "tests | src/application/build.rs + src/domain/patches/stable-diffusion.cpp/reuse-address.patch + src/domain/recipe.rs | STABLE_DIFFUSION_CPP + tests::a_refused_patch_stops_that_project_only + tests::stable_diffusion_cpp_is_built_as_phase_0_built_it_by_hand + top level",
+      "axis": "tests",
+      "effect": "wrong action",
+      "title": "no test applies the recipe's patches to a stable-diffusion.cpp release, so the defect 2896f40 fixes would pass again",
+      "state": "open",
+      "review": "2026-12-21-image-video-models-phase-3",
+      "finding": 10,
+      "reason": "the user, 2026-12-21, at the review's hard cases: the test would take some 110 KB of stable-diffusion.cpp's sources as fixtures, captured again at each rebase, and cannot see a new release's drift; phase 4's release builds stable-diffusion.cpp on the recipe, the proof that its patches apply"
     }
   ]
 }

@@ -268,8 +268,11 @@ read in v284's `internal/server/server.go`:
 
 - **A line holds** the date, the model, the route, the status, the client's address, the duration, the
   load of a stopped model included, and, when the backend tells them, the tokens read, cached and
-  written, with their speeds; since v283, the time of the prompt and of the answer apart. No
-  prompt, no answer and no key: a request's content stays in the captures, in memory alone.
+  written, with their speeds; since v283, the time of the prompt and of the answer apart; and of
+  a request that failed, the first 500 bytes of the error its backend answered, which may quote
+  the prompt: llama-server's error on a malformed message quotes that message (probed on v280 on
+  2026-12-21). No answer and no key: a request's content otherwise stays in the captures, in
+  memory alone.
 - **What is recorded** is every chat, embedding, speech, transcription, image and image edit asked
   by its own route, or by the same path under `/upstream/<model>`. A clip is not: `/sdcpp/v1/vid_gen`
   is not among the routes llama-swap meters.
