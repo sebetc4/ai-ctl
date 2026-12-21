@@ -121,8 +121,7 @@ and its working set to a budget of 20876 MiB.
 
 Every GGUF file name above exists in the Unsloth repositories (checked 2026-10-08). Unsloth
 re-uploaded the Qwen3.8-27B GGUFs on 2026-08-19/20 with its Dynamic V3.0 quantization (about 10 %
-better accuracy at the same size), then on 2026-11-11, UD3.1, the file the inventory reads from
-`ud3.1/`.
+better accuracy at the same size), then on 2026-11-11, UD3.1, the file the inventory reads.
 
 ### Where Models Come From
 
@@ -181,14 +180,14 @@ better accuracy at the same size), then on 2026-11-11, UD3.1, the file the inven
          "$B" "$PACK" > pack.jinja
      ```
 - **The commands**, for the files of one download, at one commit into one folder, here the 27B's
-  UD3.1 file. The projector and the MTP head, downloaded at an earlier commit into the folder above
-  it, and each Basalt pack take the same lines with their repository, commit, files and folder, a
+  UD3.1 file. The projector and the MTP head, downloaded at an earlier commit into the same folder,
+  and each Basalt pack take the same lines with their repository, commit, files and folder, a
   pack's template read by the lines above. The downloads themselves are in
   [toolchain.md §5](toolchain.md#5-machine-setup). The hashes are read at the pinned commit, and the template with llama.cpp's own
   reader from the clone `ai-ctl build` keeps (`uvx` fetches its numpy):
 
   ```bash
-  REPO=unsloth/Qwen3.8-27B-GGUF BASE=Qwen/Qwen3.8-27B DIR="$MODELS_DIR/llm/qwen3.8-27b/ud3.1"
+  REPO=unsloth/Qwen3.8-27B-GGUF BASE=Qwen/Qwen3.8-27B DIR="$MODELS_DIR/llm/qwen3.8-27b"
   FILES=(Qwen3.8-27B-UD-Q4_K_M.gguf)
   REV=4af51b3542f775b0a8e4b310bfb3f17e01c306c9   # the commit downloaded, as toolchain.md §5 pins it
   # one OK line per file

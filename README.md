@@ -363,7 +363,7 @@ ttl = 1800                         # seconds idle before the gateway stops it
 preload = true
 
 [models.files]                     # llama-server flag -> file in `dir`
-model = "ud3.1/Qwen3.8-27B-UD-Q4_K_M.gguf"
+model = "Qwen3.8-27B-UD-Q4_K_M.gguf"
 mmproj = "mmproj-F16.gguf"
 
 [models.flags]                     # added to the defaults, overriding them

@@ -107,7 +107,7 @@ models:
       --port ${PORT}
       --alias qwen3.8-27b-llama
       --metrics
-      --model /ai/models/llm/qwen3.8-27b/ud3.1/Qwen3.8-27B-UD-Q4_K_M.gguf
+      --model /ai/models/llm/qwen3.8-27b/Qwen3.8-27B-UD-Q4_K_M.gguf
       --mmproj /ai/models/llm/qwen3.8-27b/mmproj-F16.gguf
       --model-draft /ai/models/llm/qwen3.8-27b/MTP/mtp-Qwen3.8-27B-Q4_0.gguf
       --ctx-size 98304

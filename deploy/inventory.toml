@@ -233,7 +233,7 @@ ram_mib = 18784
 ttl = 1800
 
 [models.files]
-model = "ud3.1/Qwen3.8-27B-UD-Q4_K_M.gguf"
+model = "Qwen3.8-27B-UD-Q4_K_M.gguf"
 mmproj = "mmproj-F16.gguf"
 # Speculative decoding with the model's MTP head (~1.4x announced on dense
 # models). Check on startup that draft-mtp is loaded; if anything goes

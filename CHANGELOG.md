@@ -1,5 +1,9 @@
 # Changelog — ai-ctl
 
+## 0.4.4 — unreleased
+
+- `qwen3.8-27b-llama` reads its model file from `llm/qwen3.8-27b/`, beside its projector and its MTP head, where the shipped inventory of 0.4.3 named a folder `ud3.1/` under it: when the file is missing, the `hf download` command `doctor` gives now names its path on the Hub. An inventory installed by 0.4.3 still reads `ud3.1/`; to move it, run `mv <models_dir>/llm/qwen3.8-27b/ud3.1/Qwen3.8-27B-UD-Q4_K_M.gguf <models_dir>/llm/qwen3.8-27b/`, which replaces the upload before UD3.1 if it is still there, write `model = "Qwen3.8-27B-UD-Q4_K_M.gguf"` in that model's `[models.files]`, then run `ai-ctl down` and `ai-ctl up`.
+
 ## 0.4.3 — 2026-12-21
 
 - Basalt built natively (roadmap `basalt-adoption`): `ai-ctl build basalt` builds its newest release for the architectures of Qwen3.8-27B and Qwen4-35B-A3B, and installs in the build the Python 3.13.12 its server runs on, with the packages its `uv.lock` pins; it needs `uv` 0.9.30 or newer, `sudo dnf install uv`, which no other build does. `build list`, `build outdated`, `build update`, `build use` and `build prune` take it as the other projects, and `doctor` reports its build. A build's `build.json` names that Python in a `python` key, which the builds of the other projects do not have: those installed stay as they are.

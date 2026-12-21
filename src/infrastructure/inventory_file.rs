@@ -452,10 +452,7 @@ mod tests {
             llama.files,
             BTreeMap::from([
                 ("mmproj".into(), PathBuf::from("mmproj-F16.gguf")),
-                (
-                    "model".into(),
-                    PathBuf::from("ud3.1/Qwen3.8-27B-UD-Q4_K_M.gguf")
-                ),
+                ("model".into(), PathBuf::from("Qwen3.8-27B-UD-Q4_K_M.gguf")),
                 (
                     "model-draft".into(),
                     PathBuf::from("MTP/mtp-Qwen3.8-27B-Q4_0.gguf")

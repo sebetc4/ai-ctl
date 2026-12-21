@@ -203,7 +203,7 @@ order a fresh machine takes it.
      --local-dir "$MODELS_DIR/llm/qwen3.8-27b"
    hf download unsloth/Qwen3.8-27B-GGUF Qwen3.8-27B-UD-Q4_K_M.gguf \
      --revision 4af51b3542f775b0a8e4b310bfb3f17e01c306c9 \
-     --local-dir "$MODELS_DIR/llm/qwen3.8-27b/ud3.1"
+     --local-dir "$MODELS_DIR/llm/qwen3.8-27b"
    hf download jesdga/Qwen3.8-27B-Basalt Qwen3.8-27B-QUASAR-NVFP4.basalt \
      --revision 10c9a90e0bf9e0809c37ae439c735647b835b74e \
      --local-dir "$MODELS_DIR/llm/qwen3.8-27b/basalt"
