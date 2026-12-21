@@ -188,10 +188,13 @@ log stream and use the GPU (finding 1 of the review of 2026-10-15).
   `127.0.0.1:18000` while its container is stopped for one, takes the session and replays it
   with the gateway's `Origin`: it gets the key's power without the key, the five requests
   llama-swap captures in memory included, prompts and answers. The generated configuration ends
-  a session after 30 minutes unused (`ui.session.ttl`, llama-swap's default being 7 days), and
-  each `up` ends them all. Open the UI at `http://localhost:8080/ui/`, a host name the browser
-  opens nothing else at, and sign out after use. **Never type the key into the Basic prompt in a
-  browser used for browsing.** ai-ctl and the clients of §6 never need it.
+  a session after 30 minutes unused (`ui.session.ttl`, llama-swap's default being 7 days) and
+  8 hours after its sign-in (`ui.session.maxLifetime`, 30 days by default). The first limit does
+  not bind whoever took the cookie, who renews it, and signing out drops the browser's copy
+  alone: a copy taken before stays valid (probed on v285 on 2026-12-21). `ai-ctl down`, then
+  `ai-ctl up`, ends every session. Open the UI at `http://localhost:8080/ui/`, a host name the
+  browser opens nothing else at, and sign out after use. **Never type the key into the Basic
+  prompt in a browser used for browsing.** ai-ctl and the clients of §6 never need it.
 - **The gateway's port while the gateway is down.** Between `ai-ctl down` and `ai-ctl up`,
   `127.0.0.1:8080` is free, and any account can bind it, the port being above 1024. The clients
   keep sending the key there: OpenCode reads the file and sends it as a bearer token, and

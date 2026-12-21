@@ -70,12 +70,15 @@ const ACTIVITY_STORE_REASON: &[&str] = &[
     "1000 requests in memory only otherwise, and loses them when it stops.",
 ];
 
-/// How long the web UI's session lasts unused, and why: since v281 its
-/// cookie goes to every port of the host the UI was opened at.
+/// How long the web UI's session lasts unused, then in all, and why: since
+/// v281 its cookie goes to every port of the host the UI was opened at, and
+/// whoever takes it renews it past the first limit, a sign-out or not.
 const UI_SESSION_TTL: &str = "30m";
+const UI_SESSION_MAX_LIFETIME: &str = "8h";
 const UI_SESSION_REASON: &[&str] = &[
     "A browser signed in to the web UI keeps the key's power in a cookie it also",
-    "sends to the host's other ports: the session ends after 30 minutes unused.",
+    "sends to the host's other ports: the session ends after 30 minutes unused,",
+    "and 8 hours after the sign-in however often the cookie's holder renews it.",
 ];
 
 /// Why llama-swap answers only a client that holds ai-ctl's API key,
@@ -711,7 +714,10 @@ impl GatewayConfig {
         write_comment(&mut out, "", ACTIVITY_STORE_REASON);
         let _ = writeln!(out, "store:\n  path: {}\n", quoted(&self.activity_store));
         write_comment(&mut out, "", UI_SESSION_REASON);
-        let _ = writeln!(out, "ui:\n  session:\n    ttl: {UI_SESSION_TTL}\n");
+        let _ = writeln!(
+            out,
+            "ui:\n  session:\n    ttl: {UI_SESSION_TTL}\n    maxLifetime: {UI_SESSION_MAX_LIFETIME}\n"
+        );
         if self.models.is_empty() {
             out.push_str("models: {}\n");
         } else {
@@ -1933,10 +1939,12 @@ store:
   path: "/state/gateway/files/activity.sqlite"
 
 # A browser signed in to the web UI keeps the key's power in a cookie it also
-# sends to the host's other ports: the session ends after 30 minutes unused.
+# sends to the host's other ports: the session ends after 30 minutes unused,
+# and 8 hours after the sign-in however often the cookie's holder renews it.
 ui:
   session:
     ttl: 30m
+    maxLifetime: 8h
 
 models:
   "qwen":
