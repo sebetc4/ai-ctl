@@ -134,7 +134,25 @@ Basalt v0.8.0, llama.cpp v1.2.0, whisper.cpp v1.9.5, audio.cpp v0.9.5:
 | `qwen3-tts`, `qwen3-tts-q8` | 4191, 4116 | That text, in the voice library's longest reference, 38.56 s |
 | `fish-s2-pro-q8`, `fish-s2-pro-bf16` | 3875, 6358 | Its load; 3107 and 3396 after the same requests |
 
-The image and video models are not measured yet: they declare no `ram_mib` and start unchecked.
+An image or video model keeps its weights in RAM, which the GPU takes at each step. Each made its
+largest request on this machine: an image at 2048×2048, where the measures end
+([models.md](../image/models.md), its decision of 2026-12-07), an edit at that size for the two that
+take an image, and its largest clip ([§2](../image/models.md#2-requests)). Measured on 2026-12-21 the
+same way, on stable-diffusion.cpp `master-1278-f5917dd`:
+
+| Model | `ram_mib` | What took it there |
+|---|---|---|
+| `sensenova-u1.5` | 2240 | A 2048×2048 image |
+| `z-image-turbo` | 11361 | The same |
+| `moss-image-sft` | 15396 | The same |
+| `qwen-image-2.1-turbo` | 18506 | A 2048×2048 image, then an edit at that size |
+| `flux-3-image-klein` | 19559 | The same |
+| `krea-2-turbo` | 21978 | A 2048×2048 image |
+| `ernie-image-turbo` | 23048 | The same |
+| `ideogram-4` | 26496 | The same |
+| `lingbot-video-dense` | 10446 | A clip of 121 frames at 1280×720, 45 minutes |
+| `hyperflow-h3-flash-fl2va` | 31762 | A clip of 124 frames at 1280×736 |
+| `ltx-2.5-distilled` | 33345 | A clip of 121 frames at 1280×736 |
 
 ---
 

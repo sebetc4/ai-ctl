@@ -400,7 +400,7 @@ models:
     evict_cost: 12610
   "flux-3-image-klein":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model flux-3-image-klein --
+      /home/user/.local/bin/ai-ctl guard --model flux-3-image-klein --ram-mib 19559 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -424,7 +424,7 @@ models:
     evict_cost: 22745
   "qwen-image-2.1-turbo":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model qwen-image-2.1-turbo --
+      /home/user/.local/bin/ai-ctl guard --model qwen-image-2.1-turbo --ram-mib 18506 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -452,7 +452,7 @@ models:
     evict_cost: 23495
   "krea-2-turbo":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model krea-2-turbo --
+      /home/user/.local/bin/ai-ctl guard --model krea-2-turbo --ram-mib 21978 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -479,7 +479,7 @@ models:
     evict_cost: 23937
   "ideogram-4":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model ideogram-4 --
+      /home/user/.local/bin/ai-ctl guard --model ideogram-4 --ram-mib 26496 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -507,7 +507,7 @@ models:
     evict_cost: 23119
   "z-image-turbo":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model z-image-turbo --
+      /home/user/.local/bin/ai-ctl guard --model z-image-turbo --ram-mib 11361 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -532,7 +532,7 @@ models:
     evict_cost: 19031
   "ernie-image-turbo":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model ernie-image-turbo --
+      /home/user/.local/bin/ai-ctl guard --model ernie-image-turbo --ram-mib 23048 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -559,7 +559,7 @@ models:
     evict_cost: 23519
   "moss-image-sft":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model moss-image-sft --
+      /home/user/.local/bin/ai-ctl guard --model moss-image-sft --ram-mib 15396 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -584,7 +584,7 @@ models:
     evict_cost: 21815
   "sensenova-u1.5":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model sensenova-u1.5 --
+      /home/user/.local/bin/ai-ctl guard --model sensenova-u1.5 --ram-mib 2240 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -608,7 +608,7 @@ models:
     evict_cost: 21269
   "hyperflow-h3-flash-fl2va":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model hyperflow-h3-flash-fl2va --
+      /home/user/.local/bin/ai-ctl guard --model hyperflow-h3-flash-fl2va --ram-mib 31762 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -637,7 +637,7 @@ models:
     evict_cost: 23799
   "ltx-2.5-distilled":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model ltx-2.5-distilled --
+      /home/user/.local/bin/ai-ctl guard --model ltx-2.5-distilled --ram-mib 33345 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}
@@ -665,7 +665,7 @@ models:
     evict_cost: 23513
   "lingbot-video-dense":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model lingbot-video-dense --
+      /home/user/.local/bin/ai-ctl guard --model lingbot-video-dense --ram-mib 10446 --reserve-mib 8192 --
       /home/user/.local/share/ai-ctl/builds/stable-diffusion.cpp/master-1024-77b72a2/sd-server
       --listen-ip 127.0.0.1
       --listen-port ${PORT}

@@ -36,9 +36,8 @@ vram_margin_mib = 1024
 # editor, the virtual machines. A model's own RAM is its ram_mib, the
 # anonymous and shared memory it holds at its peak, page cache left out: a
 # model starts only when the RAM available beyond the reserve holds it.
-# The chat and speech models' were measured on 2026-12-20
-# (docs/gpu/ram.md); the image and video models declare none yet, and
-# start unchecked.
+# The chat and speech models' were measured on 2026-12-20, the image and
+# video models' on 2026-12-21 (docs/gpu/ram.md).
 ram_reserve_mib = 8192
 
 
@@ -429,6 +428,7 @@ id = "flux-3-image-klein"
 backend = "sd-native"
 dir = "image/flux-3-image-klein"
 vram_mib = 22745
+ram_mib = 19559
 ttl = 1800
 
 [models.files]
@@ -450,6 +450,7 @@ id = "qwen-image-2.1-turbo"
 backend = "sd-native"
 dir = "image/qwen-image-2.1-turbo"
 vram_mib = 23495
+ram_mib = 18506
 ttl = 1800
 
 [models.files]
@@ -475,6 +476,7 @@ backend = "sd-native"
 dir = "image/krea-2-turbo"
 image_input = false
 vram_mib = 23937
+ram_mib = 21978
 ttl = 1800
 
 [models.files]
@@ -500,6 +502,7 @@ backend = "sd-native"
 dir = "image/ideogram-4"
 image_input = false
 vram_mib = 23119
+ram_mib = 26496
 ttl = 1800
 
 [models.files]
@@ -523,6 +526,7 @@ backend = "sd-native"
 dir = "image/z-image-turbo"
 image_input = false
 vram_mib = 19031
+ram_mib = 11361
 ttl = 1800
 
 [models.files]
@@ -545,6 +549,7 @@ backend = "sd-native"
 dir = "image/ernie-image-turbo"
 image_input = false
 vram_mib = 23519
+ram_mib = 23048
 ttl = 1800
 
 [models.files]
@@ -568,6 +573,7 @@ backend = "sd-native"
 dir = "image/moss-image-sft"
 image_input = false
 vram_mib = 21815
+ram_mib = 15396
 ttl = 1800
 
 [models.files]
@@ -592,6 +598,7 @@ backend = "sd-native"
 dir = "image/sensenova-u1.5"
 image_input = false
 vram_mib = 21269
+ram_mib = 2240
 ttl = 1800
 
 [models.files]
@@ -616,6 +623,7 @@ backend = "sd-native"
 dir = "video/hyperflow-h3-flash"
 output = "video"
 vram_mib = 23799
+ram_mib = 31762
 ttl = 1800
 
 [models.files]
@@ -641,6 +649,7 @@ backend = "sd-native"
 dir = "video/ltx-2.5"
 output = "video"
 vram_mib = 23513
+ram_mib = 33345
 ttl = 1800
 
 [models.files]
@@ -667,6 +676,7 @@ backend = "sd-native"
 dir = "video/lingbot-video-dense"
 output = "video"
 vram_mib = 21253
+ram_mib = 10446
 ttl = 1800
 
 [models.files]
