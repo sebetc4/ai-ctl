@@ -3,8 +3,8 @@
 //!
 //! The scenarios follow the measurement protocol of `docs/bench.md`. Each
 //! request is measured twice: by the client, which times the stream, and by
-//! llama-server, whose `timings` object tells how many prompt tokens came from
-//! the cache and how fast the rest went.
+//! the model's own server, whose `timings` object tells how many prompt
+//! tokens came from the cache and how fast the rest went.
 
 use std::fmt;
 use std::iter::Sum;
@@ -30,7 +30,7 @@ pub enum Scenario {
     /// the prompt cache.
     Session,
     /// The gateway's own cost: the same request through llama-swap and
-    /// straight to llama-server.
+    /// straight to the model's own server.
     Overhead,
 }
 
@@ -322,8 +322,8 @@ impl Sum for Drafts {
     }
 }
 
-/// llama-server's counters of speculative decoding, from its `/metrics`,
-/// since it started.
+/// The counters of speculative decoding of the model's own server, from its
+/// `/metrics`, since it started.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SpecCounters {
     pub drafts: Drafts,
@@ -644,7 +644,8 @@ impl SessionResult {
     }
 }
 
-/// The same request, sent through the gateway and straight to llama-server.
+/// The same request, sent through the gateway and straight to the model's
+/// own server.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OverheadResult {
     pub gateway: Vec<Sample>,

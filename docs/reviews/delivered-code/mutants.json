@@ -1466,7 +1466,7 @@
       "file": "src/application/doctor.rs",
       "text": "[0-9.,]+/\\1/g;",
       "replacement": "[0-9.,]+/\\1/;",
-      "test": "application::doctor::tests::earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds",
+      "test": "infrastructure::host::tests::earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds",
       "review": "2026-12-20-basalt-adoption-phase-3",
       "finding": 10
     },
@@ -1476,7 +1476,7 @@
       "file": "src/application/doctor.rs",
       "text": "-[mMsS][[:space:]]*[0-9.,]+",
       "replacement": "-[mMsS][[:space:]][0-9.,]+",
-      "test": "application::doctor::tests::earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds",
+      "test": "infrastructure::host::tests::earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds",
       "review": "2026-12-20-basalt-adoption-phase-3",
       "finding": 10
     },
@@ -1486,7 +1486,7 @@
       "file": "src/application/doctor.rs",
       "text": "-[mMsS][[:space:]]*[0-9.,]+",
       "replacement": "-[mMsS][[:space:]]*[0-9,]+",
-      "test": "application::doctor::tests::earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds",
+      "test": "infrastructure::host::tests::earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds",
       "review": "2026-12-20-basalt-adoption-phase-3",
       "finding": 10
     },
@@ -1496,7 +1496,7 @@
       "file": "src/application/doctor.rs",
       "text": "-[mMsS][[:space:]]*[0-9.,]+",
       "replacement": "-[mMs][[:space:]]*[0-9.,]+",
-      "test": "application::doctor::tests::earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds",
+      "test": "infrastructure::host::tests::earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds",
       "review": "2026-12-20-basalt-adoption-phase-3",
       "finding": 24
     },

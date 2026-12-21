@@ -1,7 +1,7 @@
 //! Chat completions, streamed and timed: the client of the bench, over the
 //! HTTP/1.0 client of [`super::http`].
 //!
-//! It speaks to the gateway, or to a model's own llama-server for the
+//! It speaks to the gateway, or to a model's own server for the
 //! overhead scenario. The clock starts before the connection opens. The
 //! first token is the first event whose delta carries content or reasoning;
 //! every later one adds the gap since the one before; the request ends at

@@ -761,7 +761,8 @@ mod tests {
 
     #[test]
     fn a_taken_port_is_not_free() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        // No other test binds this address, so none takes the freed port.
+        let listener = TcpListener::bind("127.0.0.3:0").unwrap();
         let addr = listener.local_addr().unwrap();
         assert!(!TcpPorts.is_free(addr).unwrap());
         // A child forked meanwhile would hold the socket open.

@@ -273,6 +273,10 @@ mod tests {
     /// `Hello`.
     const TEMPLATE: &[u8] =
         include_bytes!("../../tests/fixtures/llama-server-b11538-apply-template.http");
+    const BASALT_PROPS: &[u8] = include_bytes!("../../tests/fixtures/basalt-0.8.0-props.http");
+    /// The template of a user message, `hi`.
+    const BASALT_TEMPLATE: &[u8] =
+        include_bytes!("../../tests/fixtures/basalt-0.8.0-apply-template.http");
     /// `<|im_start|>user\nHello<|im_end|>`, special tokens parsed.
     const TOKENS: &[u8] = include_bytes!("../../tests/fixtures/llama-server-b11538-tokenize.http");
     /// After a bench run of one repetition, MTP drafting two tokens.
@@ -299,6 +303,7 @@ mod tests {
     #[test]
     fn the_context_size_comes_from_the_properties() {
         assert_eq!(parse_context_size(&body(PROPS)).unwrap(), 98_304);
+        assert_eq!(parse_context_size(&body(BASALT_PROPS)).unwrap(), 524_288);
         assert_eq!(
             parse_context_size(b"{\"n_ctx\":4096}")
                 .unwrap_err()
@@ -313,6 +318,11 @@ mod tests {
             parse_template(&body(TEMPLATE)).unwrap(),
             "<|im_start|>system\nSession x.<|im_end|>\n<|im_start|>user\nHello<|im_end|>\n\
              <|im_start|>assistant\n<think>\n"
+        );
+        assert_eq!(
+            parse_template(&body(BASALT_TEMPLATE)).unwrap(),
+            "<|im_start|>system\nReasoning effort is set to high.<|im_end|>\n<|im_start|>user\n\
+             hi<|im_end|>\n<|im_start|>assistant\n<think>"
         );
     }
 

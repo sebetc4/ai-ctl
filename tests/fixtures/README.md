@@ -253,24 +253,19 @@ g++ 16.2.1, on the packs of Qwen4-35B-A3B (`--kv nvfp4 --max-context 524288 --mm
 server ran with `--health-loading 503 --image-remote-only --vision dynamic --max-running 1` and a key; each `.http` is
 `curl -i --http1.0` on its port. The recipe and its smoke test read `basalt-git-tag-list.txt`, `basalt-0.8.0-doctor.txt` and
 `basalt-0.8.0-doctor-no-gpu.txt`, `src/infrastructure/gateway_api.rs` the three answers of `/health`,
-`src/infrastructure/server_api.rs` those of `/tokenize`, `/detokenize`, `/metrics` and `/v1/cache/clear`; no code reads the
-others yet. Report: phase 0's, `phase-0-probes-and-decisions-report.md`, of the `basalt-adoption` roadmap, and for the last two
+`src/infrastructure/server_api.rs` those of `/props`, `/apply-template`, `/tokenize`, `/detokenize`, `/metrics` and
+`/v1/cache/clear`, `src/infrastructure/chat_api.rs` the streamed reply. Report: phase 0's, `phase-0-probes-and-decisions-report.md`, of the `basalt-adoption` roadmap, and for the last two
 rows phase 4's, `phase-4-measures-and-endurance-report.md`.
 
 | Fixture | Captured from |
 |---|---|
 | `basalt-git-tag-list.txt` | `git tag --list` in a clone of `jesdga95/basalt`, three test builds among its 24 tags |
-| `basalt-0.8.0-version.txt` | `basalt --version` |
 | `basalt-0.8.0-doctor.txt` | `basalt doctor --port 0`, on stderr, the source tree's path replaced with `/opt/basalt` |
 | `basalt-0.8.0-doctor-no-gpu.txt` | `CUDA_VISIBLE_DEVICES=-1 basalt doctor --port 0`, which exits 1, on stderr, the Python's path replaced as above; on 2026-12-17 |
-| `basalt-0.8.0-doctor.json` | `basalt doctor --json --models-dir /ai/models/llm`, the source tree's path replaced with `/opt/basalt` |
-| `basalt-0.8.0-gpu-plan-ram.json` | `basalt --model <Qwen4-35B-A3B> --vision --kv nvfp4 --max-context 524288 --mmap-experts --serve --gpu-plan` |
-| `basalt-0.8.0-gpu-plan-refused.json` | The same for Qwen3.8-27B with `--kv int8 --max-context 131072`, which does not fit |
 | `basalt-0.8.0-health-loading.http`, `-health-ready.http` | `GET /health` while the model loads, then once loaded |
-| `basalt-0.8.0-health-load-refused.http`, `-chat-load-refused.http` | `GET /health` and a chat request to a server whose load was refused for its context: 200 and 503 |
+| `basalt-0.8.0-health-load-refused.http` | `GET /health` of a server whose load was refused for its context: 200 |
 | `basalt-0.8.0-chat-stream.http` | A streamed chat request with its usage |
-| `basalt-0.8.0-chat-local-image-refused.http` | A chat request naming `/etc/hostname` as an image |
-| `basalt-0.8.0-models.http`, `-props.http` | `GET /v1/models`, `GET /props` |
+| `basalt-0.8.0-props.http` | `GET /props` |
 | `basalt-0.8.0-metrics.http` | `GET /metrics?format=prometheus` after one request |
 | `basalt-0.8.0-tokenize.http`, `-apply-template.http` | `POST /tokenize` with `with_pieces`, which Basalt ignores, and `POST /apply-template` |
 | `basalt-0.8.0-detokenize.http` | On 2026-12-20, from the build `ai-ctl build basalt` made of `v0.8.0`, through `/upstream/qwen3.8-27b-basalt/` as the gateway's inventory runs it: `POST /detokenize` of the 13 ids of `fn main() { println!("héllo — ×"); }` |

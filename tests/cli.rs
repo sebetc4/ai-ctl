@@ -1,5 +1,5 @@
 use std::fs;
-use std::net::{SocketAddr, TcpListener};
+use std::net::SocketAddr;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{self, Output};
@@ -485,12 +485,9 @@ fn recorded_gateway(root: &Path) -> (Running, u32, SocketAddr) {
     let pid = gateway.0.id();
     let state = root.join(".local/state/ai-ctl/gateway");
     fs::create_dir_all(&state).unwrap();
-    // Nothing listens there: `status` only warns that it cannot list the
-    // models.
-    let listen = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap();
+    // Nothing listens on port 0: `status` only warns that it cannot list
+    // the models.
+    let listen: SocketAddr = "127.0.0.1:0".parse().unwrap();
     fs::write(
         state.join("gateway.json"),
         format!(

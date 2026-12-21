@@ -687,7 +687,10 @@ pub fn ac_online(root: &Path) -> Probed<bool> {
 
 #[cfg(test)]
 mod tests {
+    use std::process::Command;
+
     use super::*;
+    use crate::application::doctor::EARLYOOM_OPTIONS;
     use crate::infrastructure::command::script;
 
     fn fixture(name: &str) -> String {
@@ -1064,6 +1067,79 @@ mod tests {
             &format!("cat <<'EOF' >&2\n{error}EOF\nexit 1"),
         );
         assert_eq!(host.user_systemd(), Probed::Failed(error.trim().into()));
+    }
+
+    /// The options earlyoom runs with once doctor's remedy has run `runs`
+    /// times on an `/etc/default/earlyoom` that sets `args`.
+    fn options_after_the_remedy(args: &str, runs: usize) -> Vec<String> {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("earlyoom");
+        std::fs::write(&file, format!("EARLYOOM_ARGS=\"{args}\"\n")).unwrap();
+        let file = file.to_str().unwrap();
+        let remedy = EARLYOOM_OPTIONS
+            .strip_prefix("sudo ")
+            .unwrap()
+            .replace("/etc/default/earlyoom", file);
+        // systemd splits `$EARLYOOM_ARGS` as the shell does, quotes honoured.
+        let read = format!(
+            "{}. {file}\neval \"printf '%s\\n' $EARLYOOM_ARGS\"",
+            format!("{remedy}\n").repeat(runs)
+        );
+        let mut shell = Command::new("sh");
+        shell.args(["-c", &read]);
+        let output = command::execute(shell, None).unwrap();
+        assert!(output.success, "{output:?}");
+        output.stdout.lines().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds() {
+        use crate::domain::earlyoom::trigger;
+        // `/etc/default/earlyoom` of earlyoom-1.9.0-2.fc44, its lists cut.
+        let fedoras = "-r 0 -m 4 -M 409600 --prefer '^(Web Content)$' --avoid '^(dnf|sway)$'";
+        for args in [
+            fedoras,
+            "-r 0 -m 5 -M 409600",
+            "-r 3600",
+            "-M 6553600,4194304 -s 50",
+            "-m4 -M409600.5 -S 1024",
+            "-m 4",
+            "",
+        ] {
+            let options = options_after_the_remedy(args, 1);
+            let trigger = trigger(&options);
+            assert_eq!(
+                (trigger.available.as_str(), trigger.waits_for_swap),
+                ("6400 MiB", false),
+                "{args}: {options:?}"
+            );
+        }
+        let options = options_after_the_remedy(fedoras, 1);
+        assert_eq!(
+            options,
+            [
+                "-M",
+                "6553600,4194304",
+                "-s",
+                "100,100",
+                "--ignore",
+                "^(qemu-.*|code.*)$",
+                "-r",
+                "0",
+                "--prefer",
+                "^(Web Content)$",
+                "--avoid",
+                "^(dnf|sway)$"
+            ]
+        );
+        assert_eq!(
+            options_after_the_remedy("-m4 -M409600.5 -S 1024", 1),
+            options[..6]
+        );
+        // Run again, as on a unit stopped since, it changes nothing earlyoom reads.
+        let again = options_after_the_remedy(fedoras, 2);
+        assert_eq!(trigger(&again), trigger(&options));
+        assert_eq!(again.last(), options.last());
     }
 
     #[test]

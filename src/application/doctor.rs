@@ -61,7 +61,7 @@ const EARLYOOM_INSTALL: &str = "sudo dnf install earlyoom";
 /// Takes every threshold out of `EARLYOOM_ARGS`, whatever its value, and puts
 /// ai-ctl's at its head, the other options kept: Fedora's own thresholds wait
 /// for 400 MiB available, and the swap full.
-const EARLYOOM_OPTIONS: &str = r#"sudo sed -i -E "/^EARLYOOM_ARGS=/{s/(^EARLYOOM_ARGS=\"|[[:space:]])-[mMsS][[:space:]]*[0-9.,]+/\1/g; s/^EARLYOOM_ARGS=\"/&-M 6553600,4194304 -s 100,100 --ignore '^(qemu-.*|code.*)\$' /}" /etc/default/earlyoom   # acts at 6400 MiB available at the most, whatever the swap; never on VS Code nor the virtual machines"#;
+pub(crate) const EARLYOOM_OPTIONS: &str = r#"sudo sed -i -E "/^EARLYOOM_ARGS=/{s/(^EARLYOOM_ARGS=\"|[[:space:]])-[mMsS][[:space:]]*[0-9.,]+/\1/g; s/^EARLYOOM_ARGS=\"/&-M 6553600,4194304 -s 100,100 --ignore '^(qemu-.*|code.*)\$' /}" /etc/default/earlyoom   # acts at 6400 MiB available at the most, whatever the swap; never on VS Code nor the virtual machines"#;
 const EARLYOOM_START: &str = "sudo systemctl enable --now earlyoom";
 const EARLYOOM_RESTART: &str = "sudo systemctl restart earlyoom";
 const INIT_REMEDY: &str = "ai-ctl init --models-dir <dir>";
@@ -1172,8 +1172,8 @@ mod tests {
         FakeApi, FakeBuilds, FakeCdi, FakeContainers, FakeGateway, FakeGpu,
         FakeInventory as FakeStore, FakeMemory, FakePorts, FakePower, FakeProcesses, FakePrograms,
         FakeProtection, FakeReleases, FakeToolchain, LoadFailure, OTHER_DIGEST, ScriptedGpu,
-        advance, b11538, gpu, gxx, inventory, inventory_parts, model, now, printed, record,
-        toolkit, v1_0_0,
+        advance, b11538, gpu, gxx, inventory, inventory_parts, model, now, on_basalt, printed,
+        record, toolkit, v1_0_0,
     };
     use crate::application::lifecycle::Lifecycle;
     use crate::application::ports::{Liveness, RunningModel};
@@ -1406,26 +1406,7 @@ mod tests {
         assert!(!has_uv(&diagnose(Probed::Found(gpu()), &host, installed())));
 
         let mut parts = inventory_parts("/models");
-        parts.backends.push(Backend {
-            id: "basalt-native".into(),
-            kind: BackendKind::Basalt,
-            source: BackendSource::Build("basalt".into()),
-        });
-        parts.models.push(Model {
-            id: "qwen4-35b-a3b-basalt".into(),
-            backend: "basalt-native".into(),
-            repo: None,
-            dir: "llm/qwen4-35b-a3b".into(),
-            files: BTreeMap::from([("model".into(), "Qwen4-35B-A3B-NVFP4.basalt".into())]),
-            flags: BTreeMap::new(),
-            ctx_size: Some(524288),
-            vram_mib: 23427,
-            ram_mib: None,
-            ttl: None,
-            preload: false,
-            sd: Default::default(),
-            audiocpp: Default::default(),
-        });
+        on_basalt(&mut FakeBuilds::current_b11538(), &mut parts);
         let report = diagnose(Probed::Found(gpu()), &host, stored(parts));
         assert_eq!(
             outcome(check(&report, "uv")),
@@ -1436,21 +1417,13 @@ mod tests {
     #[test]
     fn a_build_that_runs_on_python_is_tested_where_its_server_finds_its_files() {
         let mut builds = FakeBuilds::current_b11538();
-        let basalt = &crate::domain::recipe::BASALT;
-        let v0_8_0 = crate::domain::build::BuildId::parse("v0.8.0").unwrap();
-        builds.builds.push(Build {
-            project: "basalt".into(),
-            cmake_flags: crate::application::fakes::recipe_flags(basalt),
-            id: v0_8_0.clone(),
-            python: basalt.runtime.map(|runtime| runtime.python),
-            ..b11538()
-        });
-        builds.other_currents.insert("basalt".into(), v0_8_0);
+        let mut parts = inventory_parts("/models");
+        on_basalt(&mut builds, &mut parts);
         let programs = FakePrograms::default();
         let report = diagnose_builds(
             Probed::Found(gpu()),
             &healthy_host(),
-            installed(),
+            stored(parts),
             &builds,
             &programs,
         );
@@ -2147,87 +2120,6 @@ mod tests {
             state(Probed::Failed("Access denied".into())),
             (Status::Warn, "Access denied".into(), vec![])
         );
-    }
-
-    /// The options earlyoom runs with once doctor's remedy has run `runs`
-    /// times on an `/etc/default/earlyoom` that sets `args`.
-    fn options_after_the_remedy(args: &str, runs: usize) -> Vec<String> {
-        let root = tempfile::tempdir().unwrap();
-        let file = root.path().join("earlyoom");
-        std::fs::write(&file, format!("EARLYOOM_ARGS=\"{args}\"\n")).unwrap();
-        let file = file.to_str().unwrap();
-        let remedy = EARLYOOM_OPTIONS
-            .strip_prefix("sudo ")
-            .unwrap()
-            .replace("/etc/default/earlyoom", file);
-        // systemd splits `$EARLYOOM_ARGS` as the shell does, quotes honoured.
-        let read = format!(
-            "{}. {file}\neval \"printf '%s\\n' $EARLYOOM_ARGS\"",
-            format!("{remedy}\n").repeat(runs)
-        );
-        // Started through `spawn`, which holds the fork back while another
-        // test releases a lock or a port the child would keep.
-        let mut shell = std::process::Command::new("sh");
-        shell
-            .args(["-c", &read])
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped());
-        let output = crate::infrastructure::command::spawn(&mut shell)
-            .and_then(std::process::Child::wait_with_output)
-            .unwrap();
-        assert!(output.status.success(), "{output:?}");
-        let stdout = String::from_utf8(output.stdout).unwrap();
-        stdout.lines().map(str::to_owned).collect()
-    }
-
-    #[test]
-    fn earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds() {
-        use crate::domain::earlyoom::trigger;
-        // `/etc/default/earlyoom` of earlyoom-1.9.0-2.fc44, its lists cut.
-        let fedoras = "-r 0 -m 4 -M 409600 --prefer '^(Web Content)$' --avoid '^(dnf|sway)$'";
-        for args in [
-            fedoras,
-            "-r 0 -m 5 -M 409600",
-            "-r 3600",
-            "-M 6553600,4194304 -s 50",
-            "-m4 -M409600.5 -S 1024",
-            "-m 4",
-            "",
-        ] {
-            let options = options_after_the_remedy(args, 1);
-            let trigger = trigger(&options);
-            assert_eq!(
-                (trigger.available.as_str(), trigger.waits_for_swap),
-                ("6400 MiB", false),
-                "{args}: {options:?}"
-            );
-        }
-        let options = options_after_the_remedy(fedoras, 1);
-        assert_eq!(
-            options,
-            [
-                "-M",
-                "6553600,4194304",
-                "-s",
-                "100,100",
-                "--ignore",
-                "^(qemu-.*|code.*)$",
-                "-r",
-                "0",
-                "--prefer",
-                "^(Web Content)$",
-                "--avoid",
-                "^(dnf|sway)$"
-            ]
-        );
-        assert_eq!(
-            options_after_the_remedy("-m4 -M409600.5 -S 1024", 1),
-            options[..6]
-        );
-        // Run again, as on a unit stopped since, it changes nothing earlyoom reads.
-        let again = options_after_the_remedy(fedoras, 2);
-        assert_eq!(trigger(&again), trigger(&options));
-        assert_eq!(again.last(), options.last());
     }
 
     #[test]
