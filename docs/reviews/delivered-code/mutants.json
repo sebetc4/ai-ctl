@@ -1169,6 +1169,16 @@
       "test": "opencode_names_only_shipped_models_within_their_context",
       "review": "2026-12-21-release-0-4-2",
       "finding": 9
+    },
+    {
+      "id": "M129",
+      "kind": "a call removed",
+      "file": "src/domain/gateway_config.rs",
+      "text": "let _ = writeln!(out, \"ui:\\n  session:\\n    ttl: {UI_SESSION_TTL}\\n\");",
+      "replacement": "",
+      "test": "domain::gateway_config::tests::the_yaml_writes_each_option_on_its_own_line",
+      "review": "2026-12-21-release-0-4-2",
+      "finding": 3
     }
   ]
 }

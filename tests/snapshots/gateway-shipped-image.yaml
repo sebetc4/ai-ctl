@@ -18,6 +18,12 @@ apiKeys: ["${env.AI_CTL_API_KEY}"]
 store:
   path: "/home/user/.local/state/ai-ctl/gateway/activity.sqlite"
 
+# A browser signed in to the web UI keeps the key's power in a cookie it also
+# sends to the host's other ports: the session ends after 30 minutes unused.
+ui:
+  session:
+    ttl: 30m
+
 models:
   "qwen3.8-27b":
     cmd: |

@@ -16,7 +16,7 @@ the user, which can read everything ai-ctl reads.
 
 | Who | Reaches | What stops them |
 |---|---|---|
-| Another user of the machine | The gateway's port and every backend's port, on loopback | The API key, in a file and in process environments only the user can read; not on a backend's port taken before the backend binds it (§2), nor on the gateway's port taken while the gateway is down (§3) |
+| Another user of the machine | The gateway's port and every backend's port, on loopback | The API key, in a file and in process environments only the user can read; not on a backend's port taken before the backend binds it (§2), nor on the gateway's port taken while the gateway is down (§3), nor on a port of the host the web UI was opened at, to which the browser sends the UI's session (§3) |
 | A web page open in the user's browser | The same ports, through the requests the browser sends for it | The API key. CORS does not (§5) |
 | A container | The host's loopback, when its network leads there | The API key |
 | The network: the LAN, and over IPv6 whoever routes to the machine's global address | Nothing while `listen` is a loopback address. With `expose = true`, the gateway on `listen`'s addresses, every IPv4 and IPv6 address of the machine for `0.0.0.0` (§4) | Loopback. With `expose = true`, the key alone, sent in clear, once the firewall lets the port in (§4) |
@@ -171,13 +171,23 @@ log stream and use the GPU (finding 1 of the review of 2026-10-15).
   answered 403 marked `cross-site`. The UI's sign-in, `POST /api/ui/session`, takes the key only
   as a Bearer token from a page of the gateway's own origin, and keeps it in a cookie, `HttpOnly`
   and `SameSite=Strict`, sealed by a key llama-swap draws at each start, so that each `up` signs
-  the browser out; llama-swap honours that cookie only on a request of the gateway's own origin,
-  by `Sec-Fetch-Site` or, without it, by `Origin` or `Referer` (v285's
-  `internal/server/ui_auth.go`). Probed on v285 on 2026-12-21: the cookie served `GET /running`
-  marked `same-origin` or with the gateway's `Origin`, and answered 401 marked `same-site`, as a
-  page on another port of `127.0.0.1` is, marked `cross-site`, with another `Origin` or with
-  none. **Never type the key into the Basic prompt in a browser used for browsing.** ai-ctl and
-  the clients of §6 never need it.
+  the browser out; llama-swap honours that cookie only on a request a browser marks as the
+  gateway's own origin by `Sec-Fetch-Site`, or that carries the gateway's `Origin` or `Referer`,
+  which any client but a browser sets at will (v285's `internal/server/ui_auth.go`). Probed on
+  v285 on 2026-12-21: the cookie served `GET /running` marked `same-origin` or with the gateway's
+  `Origin`, and answered 401 marked `same-site`, as a page on another port of `127.0.0.1` is,
+  marked `cross-site`, with another `Origin` or with none.
+- **A program on a port of the host the web UI was opened at, while the browser holds the UI's
+  session.** A cookie is bound to a host, not to a port: the browser sends the session to every
+  port of that host, on a navigation and on a resource any page of the host asks, such as an
+  image (probed with Firefox on 2026-12-21). Another account that binds such a port, OpenWebUI's
+  `127.0.0.1:18000` while its container is stopped for one, takes the session and replays it
+  with the gateway's `Origin`: it gets the key's power without the key, the five requests
+  llama-swap captures in memory included, prompts and answers. The generated configuration ends
+  a session after 30 minutes unused (`ui.session.ttl`, llama-swap's default being 7 days), and
+  each `up` ends them all. Open the UI at `http://localhost:8080/ui/`, a host name the browser
+  opens nothing else at, and sign out after use. **Never type the key into the Basic prompt in a
+  browser used for browsing.** ai-ctl and the clients of §6 never need it.
 - **The gateway's port while the gateway is down.** Between `ai-ctl down` and `ai-ctl up`,
   `127.0.0.1:8080` is free, and any account can bind it, the port being above 1024. The clients
   keep sending the key there: OpenCode reads the file and sends it as a bearer token, and

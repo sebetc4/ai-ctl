@@ -70,6 +70,14 @@ const ACTIVITY_STORE_REASON: &[&str] = &[
     "1000 requests in memory only otherwise, and loses them when it stops.",
 ];
 
+/// How long the web UI's session lasts unused, and why: since v281 its
+/// cookie goes to every port of the host the UI was opened at.
+const UI_SESSION_TTL: &str = "30m";
+const UI_SESSION_REASON: &[&str] = &[
+    "A browser signed in to the web UI keeps the key's power in a cookie it also",
+    "sends to the host's other ports: the session ends after 30 minutes unused.",
+];
+
 /// Why llama-swap answers only a client that holds ai-ctl's API key,
 /// written beside its `apiKeys`.
 const API_KEYS_REASON: &[&str] = &[
@@ -670,6 +678,8 @@ impl GatewayConfig {
         let _ = writeln!(out, "apiKeys: [{}]\n", quoted(&key_macro()));
         write_comment(&mut out, "", ACTIVITY_STORE_REASON);
         let _ = writeln!(out, "store:\n  path: {}\n", quoted(&self.activity_store));
+        write_comment(&mut out, "", UI_SESSION_REASON);
+        let _ = writeln!(out, "ui:\n  session:\n    ttl: {UI_SESSION_TTL}\n");
         if self.models.is_empty() {
             out.push_str("models: {}\n");
         } else {
@@ -1884,6 +1894,12 @@ apiKeys: ["${env.AI_CTL_API_KEY}"]
 # 1000 requests in memory only otherwise, and loses them when it stops.
 store:
   path: "/state/gateway/files/activity.sqlite"
+
+# A browser signed in to the web UI keeps the key's power in a cookie it also
+# sends to the host's other ports: the session ends after 30 minutes unused.
+ui:
+  session:
+    ttl: 30m
 
 models:
   "qwen":
