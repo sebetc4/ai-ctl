@@ -62,16 +62,17 @@ decided on 2026-12-20 (roadmap `basalt-adoption`) on probes of both models throu
   displaced it. A prompt that shares only the system prompt, or the beginning of the slot's, reads
   whole. So the request before a fresh one sends the agent's bare prompt, 631 tokens on the 27B,
   which pays the parking of the conversation before it, about 7 ms per 1K tokens; then
-  `POST /v1/cache/clear` empties the parked conversations, of every model Basalt has loaded, from
-  which the fresh prompt would be restored; the fresh request then parks the bare prompt alone. Set
+  `POST /v1/cache/clear` empties the parked conversations, in RAM and on disk, of every model Basalt
+  has loaded, from which the fresh prompt would be restored; the fresh request then parks the bare
+  prompt alone. Set
   aside: a first line of its own on each fresh prompt, which would send the two engines different
   prompts; llama-server's quarter as the request before, whose 10K tokens would park within a fresh
   40K prompt's measure.
 - **A reply's end.** Basalt has no `ignore_eos`, and refuses a `logit_bias` on its end tokens
   ("not supported beside other slots on this model"), its engine running one batch slot even under
   `max-running = 1`: a reply ends where the model ends it, and its decode is measured on the tokens it
-  generated, which each sample records. On the bench's prompts the replies stopped between 77 and
-  396 tokens of the 512 asked. Basalt also parses a tool call out of a reply's text, though the
+  generated, which each sample records. On the bench's prompts, many stop before the 512 tokens
+  asked. Basalt also parses a tool call out of a reply's text, though the
   request offers no tools, and the session sends back the reply's content and reasoning alone: the
   turn after a reply that made one reads that reply again, which its `timings.cache_n` shows. Set
   aside: reading the calls from the stream and sending them back, whose rendering by the template

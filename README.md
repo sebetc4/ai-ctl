@@ -285,8 +285,8 @@ of the previous context into its RAM cache.
 A session needs a context that holds its last turn: about 23K tokens, counted with the model's own
 template before the run starts. A model with less is refused the `session` scenario, and `--scenario`
 runs the others. On Basalt, a reply ends where the model ends it, before the 512 tokens asked when it
-does, and each fresh prompt first empties the conversations Basalt parked in RAM
-([docs/bench.md](docs/bench.md#basalt)).
+does, and each fresh prompt first empties the conversations Basalt parked in RAM, and on disk where
+`conversation-cache-disk-mib` is set ([docs/bench.md](docs/bench.md#basalt)).
 
 Every run also checks the drafts of speculative decoding each request reports against the server's
 `/metrics` counters, and reads the GPU every 250 ms: memory, temperature, SM clock, power, and
@@ -294,7 +294,7 @@ what slowed the clocks down — the power limit, heat or the hardware. A column 
 readings NVML puts down to a board or reliability policy: on this machine, those the power limit
 does not hold ([docs/bench.md](docs/bench.md)). Each request measured is printed on stderr as
 it is measured, the overhead's every ten requests each way, the run's tables on stdout. On the
-27B, a run of 5 repetitions takes about 20 minutes. A request that fails ends the run; the
+27B, a run of 5 repetitions takes about 6 minutes on Basalt and 16 on llama.cpp. A request that fails ends the run; the
 scenarios it completed before are saved, and the error names the saved run.
 
 A run refuses to start unless the gateway runs the configuration this ai-ctl gives from the

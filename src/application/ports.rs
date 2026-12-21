@@ -599,8 +599,8 @@ pub trait ModelServer {
     /// The counters of speculative decoding since the server started, from
     /// its `/metrics`.
     fn spec_counters(&self, listen: SocketAddr, model: &str) -> Result<SpecCounters>;
-    /// Empties the conversations Basalt parked in RAM, any of which it
-    /// would restore for a prompt that continues it.
+    /// Empties the conversations Basalt parked, in RAM and on disk, any of
+    /// which it would restore for a prompt that continues it.
     fn clear_cache(&self, listen: SocketAddr, model: &str) -> Result<()>;
 }
 

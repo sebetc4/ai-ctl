@@ -40,9 +40,9 @@ the GPU's sharing in [gpu/llama-swap.md](../gpu/llama-swap.md).
   the conversation the card holds. An image read earlier lets a later one move another conversation
   into RAM; the first image since the engine started, or one within the conversation itself, finds
   no room past about 148K tokens of the 27B and gets a 400,
-  `no device memory for the image encoder (1651 MiB)`. At its 147,456 tokens the 27B read it at the
-  context's end, by some 50 MiB, nothing else on the GPU; after 140K tokens the GPU peaked at
-  23,889 MiB while it read, its `vram_mib` (probes of 2026-12-20, roadmap
+  `no device memory for the image encoder (1651 MiB)`. At its 147,456 tokens the 27B read it after
+  a conversation of 147,017, by some 35 MiB, nothing else on the GPU; after 140K tokens the GPU
+  peaked at 23,889 MiB while it read, its `vram_mib` (probes of 2026-12-20 and 2026-12-21, roadmap
   `basalt-adoption`; [stack.md](../stack.md#decisions)). Qwen4-35B-A3B read it after 521K.
 - **While it loads and when it fails.** `/health` answers 503 until the model is loaded, then 200
   with `"loaded": true`. A load Basalt refuses, such as a context whose KV the free VRAM cannot
@@ -101,8 +101,10 @@ By `[defaults.basalt]` unless a model says otherwise:
   turn incoherent at longer contexts, `kv = "int8"` under its own `[models.flags]` changes that
   model alone, at the gateway's next `down` then `up`, nothing built again. Its `vram_mib` and
   `ram_mib`, measured in `nvfp4`, are then measured again. Qwen4-35B-A3B keeps its 524,288 tokens,
-  for 14.4 GiB of RAM against 10.6 at 503K; the 27B comes down to a `ctx_size` of 98,304, where it
-  peaked at 22583 MiB without an image (probes of 2026-12-17, roadmap `basalt-adoption`).
+  for 14.4 GiB of RAM against 10.6 at 503K; the 27B comes down to a `ctx_size` of 98,304 at the
+  most, where it held 22583 MiB after 95,895 tokens: too much for an image near the context's end
+  (§1), which a `ctx_size` of about 89,000 would leave its room, by calculation (probes of
+  2026-12-17, roadmap `basalt-adoption`).
 - **`vision = "dynamic"`**: Basalt's vision is `off` by default, which reads no image (Basalt's
   configuration reference at v0.8.0); the model's declared capabilities follow the setting
   ([gpu/llama-swap.md](../gpu/llama-swap.md#what-each-model-can-do)). The inventory takes

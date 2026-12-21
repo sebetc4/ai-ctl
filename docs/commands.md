@@ -485,8 +485,8 @@ the request's error. A run that cannot be saved is printed, then fails the comma
 saved after each scenario as well, so a run stopped by Ctrl-C keeps the scenarios it completed.
 Every run also reads the GPU every 250 ms and checks speculative decoding's drafts against
 the server's `/metrics`. On Basalt, each fresh prompt empties first the conversations Basalt parked
-in RAM, of every model it has loaded, and a reply may end before the tokens asked
-([bench.md](bench.md#basalt)).
+in RAM, and on disk where `conversation-cache-disk-mib` is set, of every model it has loaded, and a
+reply may end before the tokens asked ([bench.md](bench.md#basalt)).
 
 ```bash
 ai-ctl bench run qwen3.8-27b-llama

@@ -122,7 +122,7 @@ and its working set to a budget of 20876 MiB.
 Every GGUF file name above exists in the Unsloth repositories (checked 2026-10-08). Unsloth
 re-uploaded the Qwen3.8-27B GGUFs on 2026-08-19/20 with its Dynamic V3.0 quantization (about 10 %
 better accuracy at the same size), then on 2026-11-11, UD3.1, the file the inventory reads from
-`ud3.1/`: §6.2's measure is of the upload of 2026-08-19.
+`ud3.1/`.
 
 ### Where Models Come From
 
@@ -452,8 +452,8 @@ For a text task, later:
     that endpoint: call it at `/upstream/<model>/v1/chat/completions/control`.
   - `chat_template_kwargs` for any other template parameter.
 - **Maximise cache hits**: keep one stable system prompt per kind of sub-agent and put the variable
-  content at the end. On llama-server, each response's `timings.cache_n` tells how many tokens
-  were reused.
+  content at the end. Each response's `timings.cache_n` tells how many tokens were reused, on both
+  engines.
 
 ### 7.2 OpenCode
 
@@ -521,7 +521,8 @@ connection, the empty task model and autocomplete turned off among them.
 
 ## 9. Checklist
 
-The items on the logs, `/metrics` and `timings.cache_n` are llama-server's.
+The items on the logs are llama-server's. Both engines give `/metrics` and `timings.cache_n`;
+Basalt's drafts are read there by position ([bench.md](bench.md#basalt)).
 
 - [ ] Display on the iGPU, laptop on mains power, profile `performance`
 - [ ] CUDA toolkit other than 13.2 for native builds
@@ -571,11 +572,12 @@ declared capabilities say. It shapes §1, §6.2 and §7.2, and [llm/basalt.md](l
   `basalt-vision` program the recipe does not build, and Basalt calls it slow, unmeasured here.
 - Set aside: a larger `vram-reserve-mib`: at 163,840 tokens, 1,024 MiB more refuse the start, the
   KV needing 3,288 MiB against 2,283 left.
-- Facts: probes of 2026-12-20 with a 2048×2048 image of 4,117 tokens. At 163,840 the conversation
+- Facts: probes of 2026-12-20 and 2026-12-21 with a 2048×2048 image of 4,117 tokens. At 163,840 the conversation
   takes about 17.7 KiB a token above the 19,785 MiB of the loaded model, of the card's usable
-  24,075 MiB; the image was refused after a conversation of 160,928 tokens and within one of
-  156,713. At 147,456 it was read after 144,541 and within a prompt of 144,467, the GPU peaking at
-  22,323 MiB. OpenCode's input limit goes from 139,264 to 122,880 tokens.
+  24,043 MiB; the image was refused after a conversation of 160,928 tokens and within one of
+  156,713. At 147,456 it was read after 144,541, within a prompt of 144,467 and after 147,017, where
+  the GPU held 22,357 MiB beside the encoder's 1,651: some 35 MiB left, nothing else on it. §6.2
+  gives the peak while an image is read. OpenCode's input limit goes from 139,264 to 122,880 tokens.
 - Revisit: when Basalt moves the conversation into RAM to make the encoder's room in both cases, or
   when a release takes less VRAM for the encoder or the KV.
 
