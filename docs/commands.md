@@ -419,7 +419,10 @@ exceeds the pool takes all of it, and runs alone
 ([stack.md §6.4](stack.md#64-server-and-gateway-arguments)). Each entry declares what its model
 can do, its `capabilities` — what it reads and writes, whether it calls tools, the context of one
 request —, from its kind and its entry, which llama-swap shows clients in `/v1/models` before any
-model is loaded ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). Each server's options and routes are in its document:
+model is loaded ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). The configuration
+sets llama-swap's `store.path` to `activity.sqlite` in the gateway's directory, where llama-swap
+keeps a line a request from one `up` to the next
+([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)). Each server's options and routes are in its document:
 [whisper-cpp.md](audio/whisper-cpp.md), [stable-diffusion-cpp.md](image/stable-diffusion-cpp.md),
 [audio-cpp.md](audio/audio-cpp.md).
 
@@ -434,10 +437,13 @@ the release or the recipe's patches, rebased since onto a newer one, no longer a
 a current build that cannot be read, `<ref>` is its id, its commit unreadable with it, and a
 build from a commit needs its full commit there once ai-ctl's clone of the project no longer
 holds the commit; when a path or value contains `${`, which llama-swap would read as a
-macro, or a control character or a line separator, when the gateway's directory holds a `?`,
+macro, or a control character or a line separator, or a path is not UTF-8, when the gateway's directory holds a `?`,
 where llama-swap's SQLite driver would end the path of its activity store, when the GPU cannot be read, since the models
 are sized to its memory, or when the inventory's `vram_margin_mib` leaves the pool nothing of it. The error lists every value the
 configuration cannot hold, of every model.
+
+llama-swap's `-validate` also checks that the store's directory exists and can be written: it
+refuses the configuration on a machine where no `ai-ctl up` has made the gateway's directory yet.
 
 ```bash
 ai-ctl gateway config > /tmp/swap.yaml

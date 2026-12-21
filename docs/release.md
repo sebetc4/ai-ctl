@@ -23,7 +23,8 @@ M62 of `docs/reviews/delivered-code/mutants.json` moved to that digest; the defa
 `upstream.ignorePaths`, `DefaultUpstreamIgnorePathsPattern` in its `internal/config/upstream.go`,
 is read again against the copy `IGNORED_PATHS` holds in `src/domain/gateway_config.rs`, which
 replaces it; its `-version` output and checksums file are captured into `tests/fixtures/`; `llama-swap -validate` runs on the shipped
-configuration's snapshots, and the gateway runs end to end on this machine, a chat, a
+configuration's snapshots, their `store.path` pointed into an existing scratch directory, since
+`-validate` refuses a store whose directory does not exist or cannot be written, and the gateway runs end to end on this machine, a chat, a
 transcription, a speech, an image and a clip. v270 took that path on 2026-11-07 and 2026-11-08, v271 on
 2026-11-08 (roadmap `capabilities-status-and-updates`, phase 1), v273 on 2026-11-17 (roadmap
 `release-0-3-1`, phase 2), v277 on 2026-11-28 (phase 3), v280 on 2026-12-09 (roadmap
