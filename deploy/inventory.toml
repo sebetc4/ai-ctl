@@ -332,8 +332,9 @@ model = "Fish-Audio-S2-Pro-GGUF/fish-audio-s2-pro-bf16.gguf"
 #  compete on one prompt, and three video models, served for their use to
 #  choose among them; each is loaded when a request names it, and runs
 #  alone or nearly.
-#  sd-server answers ready before it reads a weight: a model's first
-#  request carries its load, 3 to 35 s. Most keep their weights in RAM,
+#  sd-server answers ready once it has read its weights: a model's start
+#  carries its load, 3 to 35 s as measured at master-1203, where the
+#  first request carried it. Most keep their weights in RAM,
 #  up to 33 GiB, and the GPU takes them at each step; `max-ram` bounds
 #  what two video models hold there.
 #  Each sampling is its publisher's, read in its code or its card. Each

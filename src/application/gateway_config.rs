@@ -519,7 +519,7 @@ mod tests {
     #[test]
     fn a_build_of_a_release_the_recipes_patches_left_is_sent_to_the_newest_release() {
         // The build ai-ctl 0.3.1 left current: its release, master-1098, no
-        // longer takes the recipe's patches, rebased since onto master-1203,
+        // longer takes the recipe's patches, rebased since onto master-1213,
         // so that building it again stops on the first one refused.
         let mut parts = inventory_parts("/models");
         parts.backends = vec![Backend {

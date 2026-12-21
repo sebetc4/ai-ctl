@@ -403,7 +403,7 @@ defaults and its flags. ai-ctl adds to each kind's command:
 |---|---|
 | `llama-server` | `--alias <model>`, `--metrics`, and the model's `--ctx-size` |
 | `whisper-server` | `--inference-path /v1/audio/transcriptions`, the route llama-swap forwards; `--language auto`, unless a table sets `language` |
-| `sd-server` | `--eager-load`, so that its first request reads every weight at once, not each on its first use; `--api-key-file <file>`, the file `up` keeps the key in |
+| `sd-server` | `--eager-load`, so that it reads every weight before it listens, its readiness check then holding the load; `--api-key-file <file>`, the file `up` keeps the key in |
 | `audiocpp_server` | `--config <file>` and `--no-ui`: the file is the JSON `up` writes, `~/.local/state/ai-ctl/gateway/audiocpp/<model>.json`, with the model's `family`, `task`, `mode`, path, `session_options` and voices, loaded at start; the entry carries its content as a comment |
 
 Each entry's readiness check is its server's `/health`, and `/` for `sd-server`, which has no

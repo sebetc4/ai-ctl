@@ -8,7 +8,7 @@ ai-ctl builds it, `ai-ctl build stable-diffusion.cpp`, and the gateway serves th
 guards it, and what it meets with each model measured; [models.md](models.md) gives the models it
 serves. This machine built and measured
 release `master-1203-da1c031` (2026-12-06), whose facts are dated 2026-12-06 and 2026-12-07, probed with nvcc 13.5.37, g++ 16.2.1 and
-llama-swap v277. Every other fact below was probed on this machine
+llama-swap v277; it serves `master-1278-f5917dd`, built on 2026-12-21, whose facts are dated so. Every other fact below was probed on this machine
 on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `95b30906`,
 2026-10-18), with nvcc 13.4.92, g++ 16.2.1 and llama-swap v263.
 
@@ -20,11 +20,13 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
   account, MIT, 747 tags. 539 are `master-<N>-<hash>` releases, published several times a day.
   The rest are 206 older `master-<hash>` tags and two `workflow-` tags. A pattern of
   `master-<N>-<hash>`, ordered by `<N>`, picks the releases.
-- **The release built.** `master-1203-da1c031`, the release the models of [models.md](models.md)
-  were measured on, is the current build. `master-1257-9496c7b`, the newest release on 2026-12-18,
-  is installed beside it for Ideogram 4.6 dev, which #2565 adds in `master-1218`, its bench run on
-  it (roadmap `image-video-models`); no other model was measured on it. `ai-ctl build
-  stable-diffusion.cpp` takes the newest release. Between `master-1098-b521db4`, built until then, and it: #2436 loads
+- **The release built.** `master-1278-f5917dd` is the current build, the one the gateway serves.
+  The models of [models.md](models.md) were measured on `master-1203-da1c031`, which can no longer
+  be built (below). `master-1257-9496c7b`, the newest release on 2026-12-18, is installed beside
+  the current build for Ideogram 4.6 dev, which #2565 adds in `master-1218`, its bench run on it
+  (roadmap `image-video-models`); no other model was measured on it. `ai-ctl build
+  stable-diffusion.cpp` takes the newest release. Between `master-1098-b521db4`, built until
+  then, and `master-1203`: #2436 loads
   LTX's INT8 ConvRot checkpoints, the only form of LTX-2.5's transformer the gateway serves; #2407 removes
   HiDream-O1-Image's speckles; #2492 fixes a crash of the VAE's decode from 2048×2048 up; #2538
   gives the server `--max-ram`, which bounds the weights two video models hold in RAM; #2537 and
@@ -168,9 +170,14 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
     to its demuxers, held to its format and protocol whitelists. A script writes only under
     `--output-dir`, by default `output` in the gateway's directory; it loads only the model's
     own files, and downloads none, `--autodl` being off. `POST /sdcpp/v1/dgl/script` saves a
-    script, any text under a name of one component ending in `.dgl`, under `--dgl-dir`, by
-    default `dgl` in the gateway's directory, never replacing one, and `GET` reads it back; no
-    bound is set on their number, and ai-ctl removes none.
+    script, any text under a name ending in `.dgl`, its folders created, under `--dgl-dir`, by
+    default `dgl` in the gateway's directory, and replaces one only when the request's
+    `previous_source` is the text on disk, 409 otherwise; `GET` reads it back.
+    `POST /sdcpp/v1/media/upload?name=<file>` saves an image, a video or a sound of up to
+    256 MiB, its content matching its extension, under `input/web-uploads/` in the gateway's
+    directory, named after the file and its content's hash. No bound is set on their number,
+    and ai-ctl removes none (`examples/server/routes_dgl.cpp` and `routes_media.cpp` at
+    `master-1278`, probed on 2026-12-21).
   - **`?wait=true` holds two of the three submissions**, `img_gen` and `vid_gen`: a DGL job
     answers 202 at once, with or without it, so that llama-swap does not see it run, and
     another client's request or the model's `ttl` may stop its server in the middle (Behind

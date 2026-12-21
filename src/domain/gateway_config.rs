@@ -30,8 +30,8 @@ const HOST: &str = "127.0.0.1";
 /// it is loaded.
 const HEALTH: &str = "/health";
 /// sd-server's readiness endpoint, its index, the one route but the
-/// `OPTIONS` preflight it answers without the key. It answers before any weight is read: the first
-/// request loads them.
+/// `OPTIONS` preflight it answers without the key. Under `--eager-load` it
+/// listens only once every weight is read.
 const SD_INDEX: &str = "/";
 /// The route whisper-server transcribes on, OpenAI's, which the gateway
 /// forwards under its own path.
@@ -503,8 +503,8 @@ fn whisper_server(inventory: &Inventory, model: &Model, text: Text) -> Vec<Vec<S
     lines
 }
 
-/// sd-server's arguments: loopback and `${PORT}`, its weights read whole at
-/// the first request rather than each on its first use, the key from the
+/// sd-server's arguments: loopback and `${PORT}`, its weights read whole
+/// before it listens, the key from the
 /// file `api_key`, without which the server does not start; then the
 /// model's files and the kind's default flags overlaid with its own.
 fn sd_server(inventory: &Inventory, model: &Model, text: Text, api_key: &Path) -> Vec<Vec<String>> {

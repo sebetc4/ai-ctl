@@ -75,8 +75,9 @@ without showing it:
 tr -d '\n' < ~/.local/state/ai-ctl/api-key | wl-copy
 ```
 
-When the key changes, paste it again in all five. Never type it into the login prompt a browser
-shows for llama-swap's own web page ([stack.md §7](stack.md#7-client-configuration)).
+When the key changes, paste it again in all five. Never type it into a login prompt a browser
+shows for the gateway, llama-swap's web UI signing in by a form of its own
+([stack.md §7](stack.md#7-client-configuration)).
 
 ---
 

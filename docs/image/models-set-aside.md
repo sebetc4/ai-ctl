@@ -30,7 +30,7 @@ on four 5 s clips seen blind on 2026-12-07.
 | MiniMax-H3 FL2VA | text, a first or last frame | — | — | its distillation, HyperFlow H3 Flash FL2VA, served: rank 1.75 at 74 s a clip, against 2.5 at 280 s |
 
 Each was measured at stable-diffusion.cpp `master-1203-da1c031`, but Ideogram 4.6 dev, at
-`master-1257-9496c7b`. The release builds `master-1278-f5917dd`
+`master-1257-9496c7b`. ai-ctl serves `master-1278-f5917dd`
 ([stable-diffusion-cpp.md §1](stable-diffusion-cpp.md#1-build)), on which none of them is measured.
 
 ## 2. Files and Entries

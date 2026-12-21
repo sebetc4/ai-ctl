@@ -22,7 +22,7 @@ security pass over them.
 **Speech and images done.** The audio-image-backends roadmap, completed
 on 2026-10-30, added three servers built natively and served by the gateway behind its key:
 whisper.cpp and audio.cpp for speech-to-text and text-to-speech, voice cloning included, and
-stable-diffusion.cpp to make and edit images. The image-video-models roadmap benched 16 image
+stable-diffusion.cpp to make and edit images. The image-video-models roadmap benched 17 image
 models and kept eight, each for its uses, and added three that make videos. The shipped inventory
 serves 20 models on four backends, used from OpenWebUI and the agents' client.
 
@@ -172,8 +172,8 @@ other, whatever release is current. It downloads the release's Linux x86_64 arch
 `curl` (HTTPS only), checks its SHA-256 against the digest ai-ctl carries for it, unpacks the
 `llama-swap` binary, runs it (`-version` must name the release), installs it and points the
 `current` link at it. Nothing is installed when a step fails. The pinned release installed already
-becomes current again without a download, its digest not checked again, and one installation runs
-at a time.
+becomes current again without a download when its directory records the pinned digest, and is
+downloaded and checked again otherwise; one installation runs at a time.
 
 ```text
 ~/.local/share/ai-ctl/
