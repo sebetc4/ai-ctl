@@ -324,7 +324,7 @@
       "id": "M36",
       "kind": "an ensure forced true",
       "file": "src/application/bench.rs",
-      "text": "            backend.kind == BackendKind::LlamaServer,",
+      "text": "            matches!(backend.kind, BackendKind::LlamaServer | BackendKind::Basalt),",
       "replacement": "            true,",
       "test": "application::bench::tests::a_model_of_another_server_than_llama_server_is_refused_before_any_request",
       "review": "2026-11-04-audio-image-backends",
@@ -1589,6 +1589,16 @@
       "test": "infrastructure::server_api::tests::basalts_counters_before_a_first_draft_are_zero",
       "review": "2026-12-21-basalt-adoption-phase-4",
       "finding": 10
+    },
+    {
+      "id": "M171",
+      "kind": "a match arm giving another engine's value",
+      "file": "src/application/bench.rs",
+      "text": "BackendKind::Basalt => BASALT_FREE,",
+      "replacement": "BackendKind::Basalt => FREE,",
+      "test": "application::bench::tests::on_basalt_the_plan_leaves_the_tokens_its_engine_keeps_free",
+      "review": "2026-12-21-basalt-adoption-phase-4",
+      "finding": 3
     }
   ]
 }

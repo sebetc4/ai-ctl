@@ -83,6 +83,10 @@ pub const OVERHEAD_GENERATE: u32 = 16;
 /// `tools/server/server-context.cpp`): a prompt that leaves room for the
 /// tokens to generate and no more may get one fewer.
 pub const FREE: u32 = 1;
+/// The same on Basalt, whose engine refuses or cuts a request whose prompt
+/// and tokens to generate leave fewer (`CTX_SLACK` in `serve/prompt.py`,
+/// v0.8.0).
+pub const BASALT_FREE: u32 = 8;
 
 /// A context depth at which generation is measured.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,13 +163,14 @@ pub enum PlanError {
 
 impl Plan {
     /// The default plan for a model whose context holds `ctx_size` tokens,
-    /// each measure made `repeat` times. Every request leaves [`FREE`]
+    /// each measure made `repeat` times. Every request leaves `free`
     /// tokens of the context free beyond those it generates. The prefill
     /// prompt shrinks to the context's limit when it does not fit; a
     /// session among `scenarios` that does not fit is an error, each of its
     /// later turns adding `turn_extra` tokens (see [`SessionPlan::peak`]).
     pub fn new(
         ctx_size: u32,
+        free: u32,
         repeat: u32,
         scenarios: &[Scenario],
         turn_extra: u32,
@@ -173,16 +178,16 @@ impl Plan {
         if repeat == 0 {
             return Err(PlanError::NoRepetition);
         }
-        let limit = ctx_size.saturating_sub(GENERATE + FREE);
+        let limit = ctx_size.saturating_sub(GENERATE + free);
         if limit == 0 {
             return Err(PlanError::ContextTooSmall {
                 scenario: Scenario::Depth,
-                needed: u64::from(GENERATE + FREE) + 1,
+                needed: u64::from(GENERATE + free) + 1,
                 ctx_size,
             });
         }
         let session = SessionPlan::DEFAULT;
-        let needed = session.peak(GENERATE, turn_extra) + u64::from(FREE);
+        let needed = session.peak(GENERATE, turn_extra) + u64::from(free);
         if scenarios.contains(&Scenario::Session) && needed > u64::from(ctx_size) {
             return Err(PlanError::ContextTooSmall {
                 scenario: Scenario::Session,
@@ -194,7 +199,7 @@ impl Plan {
             repeat,
             generate: GENERATE,
             depths: depths(limit),
-            prefill: PREFILL.min(ctx_size - PREFILL_GENERATE - FREE),
+            prefill: PREFILL.min(ctx_size - PREFILL_GENERATE - free),
             session,
             overhead: OVERHEAD_REQUESTS,
         })
@@ -967,7 +972,7 @@ pub mod testing {
 
     /// The 27B measured twice in each scenario.
     pub fn run() -> Run {
-        let plan = Plan::new(98_304, 2, &Scenario::ALL, 0).unwrap();
+        let plan = Plan::new(98_304, FREE, 2, &Scenario::ALL, 0).unwrap();
         let depth = |tokens, at_limit, ttft| DepthResult {
             depth: Depth { tokens, at_limit },
             fill: sample(0, u64::from(tokens), u64::from(tokens) / 2, 512, 8_000),
@@ -1140,7 +1145,7 @@ mod tests {
     fn depths_reach_the_limit_of_the_context() {
         // The 27B: 98304 tokens of context, less the 512 to generate and one
         // left free.
-        let plan = Plan::new(98_304, REPEAT, &Scenario::ALL, 0).unwrap();
+        let plan = Plan::new(98_304, FREE, REPEAT, &Scenario::ALL, 0).unwrap();
         let depths: Vec<(u32, bool)> = plan.depths.iter().map(|d| (d.tokens, d.at_limit)).collect();
         assert_eq!(
             depths,
@@ -1155,7 +1160,7 @@ mod tests {
 
     #[test]
     fn a_depth_beyond_the_limit_is_skipped() {
-        let depths: Vec<u32> = Plan::new(32_768, 1, &Scenario::ALL, 0)
+        let depths: Vec<u32> = Plan::new(32_768, FREE, 1, &Scenario::ALL, 0)
             .unwrap()
             .depths
             .iter()
@@ -1163,7 +1168,7 @@ mod tests {
             .collect();
         assert_eq!(depths, [8_192, 32_255]);
         // A standard depth equal to the limit is measured once, as the limit.
-        let at_limit = Plan::new(65_536 + GENERATE + FREE, 1, &Scenario::ALL, 0)
+        let at_limit = Plan::new(65_536 + GENERATE + FREE, FREE, 1, &Scenario::ALL, 0)
             .unwrap()
             .depths;
         assert_eq!(at_limit.len(), 3);
@@ -1179,18 +1184,22 @@ mod tests {
     #[test]
     fn the_prefill_prompt_shrinks_to_a_small_context() {
         assert_eq!(
-            Plan::new(98_304, 1, &Scenario::ALL, 0).unwrap().prefill,
+            Plan::new(98_304, FREE, 1, &Scenario::ALL, 0)
+                .unwrap()
+                .prefill,
             PREFILL
         );
         assert_eq!(
-            Plan::new(32_768, 1, &Scenario::ALL, 0).unwrap().prefill,
+            Plan::new(32_768, FREE, 1, &Scenario::ALL, 0)
+                .unwrap()
+                .prefill,
             32_766
         );
     }
 
     #[test]
     fn the_default_plan_measures_each_scenario_five_times() {
-        let plan = Plan::new(131_072, REPEAT, &Scenario::ALL, 0).unwrap();
+        let plan = Plan::new(131_072, FREE, REPEAT, &Scenario::ALL, 0).unwrap();
         assert_eq!(plan.repeat, 5);
         assert_eq!(plan.generate, GENERATE);
         assert_eq!(plan.session, SessionPlan::DEFAULT);
@@ -1216,9 +1225,9 @@ mod tests {
     fn a_session_needs_its_peak_and_a_free_token() {
         // 8192 + 9 turns of 1024 and 63 + 10 replies of 512, and one free.
         let session = [Scenario::Session];
-        assert!(Plan::new(23_096, 1, &session, 63).is_ok());
+        assert!(Plan::new(23_096, FREE, 1, &session, 63).is_ok());
         assert_eq!(
-            Plan::new(23_095, 1, &session, 63),
+            Plan::new(23_095, FREE, 1, &session, 63),
             Err(PlanError::ContextTooSmall {
                 scenario: Scenario::Session,
                 needed: 23_096,
@@ -1230,7 +1239,7 @@ mod tests {
     #[test]
     fn a_session_left_out_needs_no_room_in_the_context() {
         let others = [Scenario::Depth, Scenario::Prefill, Scenario::Overhead];
-        let plan = Plan::new(16_384, 1, &others, 63).unwrap();
+        let plan = Plan::new(16_384, FREE, 1, &others, 63).unwrap();
         assert_eq!(plan.depths.last().unwrap().tokens, 16_384 - GENERATE - FREE);
         assert_eq!(plan.session, SessionPlan::DEFAULT);
     }
@@ -1238,18 +1247,18 @@ mod tests {
     #[test]
     fn a_plan_that_does_not_fit_is_refused() {
         assert_eq!(
-            Plan::new(98_304, 0, &Scenario::ALL, 0),
+            Plan::new(98_304, FREE, 0, &Scenario::ALL, 0),
             Err(PlanError::NoRepetition)
         );
         assert_eq!(
-            Plan::new(GENERATE, 1, &Scenario::ALL, 0),
+            Plan::new(GENERATE, FREE, 1, &Scenario::ALL, 0),
             Err(PlanError::ContextTooSmall {
                 scenario: Scenario::Depth,
                 needed: u64::from(GENERATE + FREE) + 1,
                 ctx_size: GENERATE
             })
         );
-        let error = Plan::new(16_384, 1, &Scenario::ALL, 0).unwrap_err();
+        let error = Plan::new(16_384, FREE, 1, &Scenario::ALL, 0).unwrap_err();
         assert_eq!(
             error.to_string(),
             "the session scenario needs a context of 22529 tokens; the model's holds 16384"
@@ -1443,7 +1452,7 @@ mod tests {
             model: "m".into(),
             setup: testing::setup(),
             n_ctx: 98_304,
-            plan: Plan::new(98_304, 1, &Scenario::ALL, 0).unwrap(),
+            plan: Plan::new(98_304, FREE, 1, &Scenario::ALL, 0).unwrap(),
             depths: Vec::new(),
             prefill: None,
             session: None,

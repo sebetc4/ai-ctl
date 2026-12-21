@@ -21,9 +21,9 @@ use crate::application::ports::{
     Monitoring, PowerProbe, Reply, RunStore,
 };
 use crate::domain::bench::{
-    Depth, DepthResult, DraftCheck, Drafts, Machine, Message, OVERHEAD_GENERATE, OverheadResult,
-    PREFILL_GENERATE, Plan, PrefillResult, Run, Sample, Scenario, SessionResult, Setup, Source,
-    SpecCounters,
+    BASALT_FREE, Depth, DepthResult, DraftCheck, Drafts, FREE, Machine, Message, OVERHEAD_GENERATE,
+    OverheadResult, PREFILL_GENERATE, Plan, PrefillResult, Run, Sample, Scenario, SessionResult,
+    Setup, Source, SpecCounters,
 };
 use crate::domain::inventory::{BackendKind, BackendSource, check_id};
 use crate::domain::machine::Gpu;
@@ -193,7 +193,11 @@ impl Bench<'_> {
         } else {
             0
         };
-        let plan = Plan::new(n_ctx, options.repeat, &options.scenarios, turn_extra)?;
+        let free = match engine {
+            BackendKind::Basalt => BASALT_FREE,
+            _ => FREE,
+        };
+        let plan = Plan::new(n_ctx, free, options.repeat, &options.scenarios, turn_extra)?;
         // Read before the run, so a model without one fails at once.
         let direct = runs(Scenario::Overhead)
             .then(|| self.direct(listen, model))
@@ -1212,6 +1216,18 @@ mod tests {
     }
 
     #[test]
+    fn on_basalt_the_plan_leaves_the_tokens_its_engine_keeps_free() {
+        let mut world = World::basalt();
+        world.server.ctx_size = Some(147_456);
+        let run = world.run(&[Scenario::Depth]).0.unwrap();
+        assert_eq!(run.depths.last().unwrap().depth.tokens, 147_456 - 512 - 8);
+
+        world.server.ctx_size = Some(32_768);
+        let run = world.run(&[Scenario::Prefill]).0.unwrap();
+        assert_eq!(run.plan.prefill, 32_768 - 1 - 8);
+    }
+
+    #[test]
     fn a_session_is_planned_on_the_tokens_its_last_turn_sends() {
         // The fake's turn adds 63 tokens besides its code and the reply.
         let mut world = World::new();
@@ -1236,7 +1252,10 @@ mod tests {
         let run = run.unwrap();
         assert_eq!((run.started, run.model.as_str()), (started(), MODEL));
         assert_eq!(run.n_ctx, 98_304);
-        assert_eq!(run.plan, Plan::new(98_304, 2, &Scenario::ALL, 0).unwrap());
+        assert_eq!(
+            run.plan,
+            Plan::new(98_304, FREE, 2, &Scenario::ALL, 0).unwrap()
+        );
         assert_eq!(run.depths.len(), 4);
         assert_eq!(run.prefill.unwrap().samples.len(), 2);
         assert_eq!(run.session.unwrap().sessions.len(), 2);
@@ -1262,7 +1281,7 @@ mod tests {
                 },
                 Event::Planned {
                     n_ctx: 98_304,
-                    plan: Plan::new(98_304, 2, &Scenario::ALL, 0).unwrap()
+                    plan: Plan::new(98_304, FREE, 2, &Scenario::ALL, 0).unwrap()
                 },
                 Event::Measured {
                     step: Step::WarmUp,
