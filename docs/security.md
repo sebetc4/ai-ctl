@@ -443,7 +443,11 @@ a user needs it.
   guards, so that the gateway sees the model busy for the whole of a video; the held request
   takes one of the server's threads, and its client's leaving cancels the job. Its
   `z-image-parts.patch` loads Z-Image's attention weights as their publisher splits them, in
-  three parts where the loader read the first alone.
+  three parts where the loader read the first alone. Its recipe builds it with `SD_OPENSSL` off:
+  since #2632, in `master-1257`, a request holding the key can make `sd-server` download over
+  HTTPS the model files a DGL script names, and without OpenSSL it answers 501, "this server was
+  built without HTTPS download support" (`examples/server/routes_dgl.cpp`), so that ai-ctl's
+  gateway fetches no model, as it neither downloads nor verifies one (below).
 - audio.cpp's `api-key.patch` does the same for `audiocpp_server`
   ([audio-cpp.md §4](audio/audio-cpp.md#4-the-key)), at the top of the dispatch both its runtimes
   share, `GET /health` exempt. The server ran a `text/plain` `POST`, which a page sends without a

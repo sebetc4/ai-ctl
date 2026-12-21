@@ -235,7 +235,8 @@ pub const WHISPER_CPP: Recipe = Recipe {
 /// Of its submodules, only its fork of ggml is needed, with the CUTLASS its
 /// CUDA kernels are built with, in `thirdparty/`. WebP and
 /// WebM are off, and the web frontend, which `pnpm install` would fetch at
-/// build time, is not built. Its patches bind as llama-server does, refusing
+/// build time, is not built. OpenSSL is off, so that the server refuses to
+/// download the files a DGL script names (#2632). Its patches bind as llama-server does, refusing
 /// a port another server listens on; let a request wait for its job's result,
 /// which the gateway would otherwise stop for another model's; and load
 /// Z-Image's weights as their publisher splits them. The server takes the
@@ -265,6 +266,7 @@ pub const STABLE_DIFFUSION_CPP: Recipe = Recipe {
         ("SD_SERVER_BUILD_FRONTEND", "OFF"),
         ("SD_WEBP", "OFF"),
         ("SD_WEBM", "OFF"),
+        ("SD_OPENSSL", "OFF"),
     ],
     release_flags: &[],
     target: "sd-server",
@@ -441,7 +443,8 @@ mod tests {
             sd.repository,
             "https://github.com/leejet/stable-diffusion.cpp.git"
         );
-        // Without the frontend off, the build runs `pnpm install`.
+        // Without the frontend off, the build runs `pnpm install`; without
+        // OpenSSL off, the server downloads what a DGL script names (#2632).
         assert_eq!(
             sd.cmake_flags,
             [
@@ -450,6 +453,7 @@ mod tests {
                 ("SD_SERVER_BUILD_FRONTEND", "OFF"),
                 ("SD_WEBP", "OFF"),
                 ("SD_WEBM", "OFF"),
+                ("SD_OPENSSL", "OFF"),
             ]
         );
         let audio = recipe("audio.cpp").unwrap();

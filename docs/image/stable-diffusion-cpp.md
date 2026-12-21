@@ -34,14 +34,13 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
   patches applied, into a 131.1 MB `sd-server` whose `--version` prints
   `stable-diffusion.cpp version master-1257-9496c7b+, commit 9496c7b`. The recipe builds the releases
   from `master-1213` on, `reuse-address.patch` applying to the bind #2540 brought, checked at
-  `master-1218`, `master-1223` and `master-1257` (2026-12-18): `master-1203-da1c031` cannot be built
-  again, and stays accepted by `doctor` and `up` while it is installed, the recipe asking no patch it
-  lacks; `ai-ctl build use stable-diffusion.cpp master-1203-da1c031` goes back to it. A build of a
-  release before it lacks `wait-for-job.patch` and `z-image-parts.patch`, and `ai-ctl up` refuses it.
-  Since #2632, in `master-1257`, a request holding the key can make `sd-server` download the model
-  files a DGL script declares, over HTTPS, which `SD_OPENSSL` builds by default
-  (`examples/server/routes_dgl.cpp:117-124`, `:395-473`): to weigh in
-  [security.md §7](../security.md#7-what-ai-ctl-runs) before the gateway serves such a build by default.
+  `master-1218`, `master-1223` and `master-1257` (2026-12-18), and `master-1278` (2026-12-21):
+  `master-1203-da1c031` cannot be built again. The recipe builds with `SD_OPENSSL` off: since #2632,
+  in `master-1257`, a request holding the key can make `sd-server` download the model files a DGL
+  script declares, over HTTPS (`examples/server/routes_dgl.cpp:117-124`, `:395-473`), and without
+  OpenSSL it answers 501 ([security.md §7](../security.md#7-what-ai-ctl-runs)). Every build made
+  before that option, OpenSSL linked, is off the recipe, and `doctor` and `up` refuse it: `ai-ctl build
+  stable-diffusion.cpp` builds the newest release in its place.
 - **Submodules.** There are four:
   - `ggml` comes from `https://github.com/leejet/ggml.git`, a fork, on its branch `sd.cpp`
     (`dc998771`, 2026-10-17, ggml 0.27.0);
@@ -108,11 +107,14 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
   the start ("CUDA0 free 23798 MiB, budget 23286 MiB"): on the GPU first, then in RAM, then on
   disk. Here everything went to `CUDA0`. On a GPU that already holds a backend, the log and
   `--help` say it would place weights in RAM instead of failing; not probed.
-- **The weights load at the first job.** At `master-1203` the server listens before it reads a
-  weight, `--eager-load` given or not: "ready" holds no weight, the first request carries the
-  load, which its job reports as its `loading` stage, and the VRAM llama-swap sees after the
-  start is not the model's. With `--eager-load`, that first job reads every weight into its
-  place at once; without it, each weight is read on its first use, during the generation. Up to
+- **The weights load before the server listens.** Since `master-1277` (#2672), under
+  `--eager-load` the server reads every weight before it listens: `master-1278` read Z-Image
+  Turbo's three files in 2.1 s and answered `GET /` 2.4 s after its start, holding then 256 MiB of
+  VRAM, its weights in RAM under `--offload-to-cpu` until the generation (probed on 2026-12-21).
+  At `master-1203` it listened before it read a weight, `--eager-load` given or not: "ready" held
+  no weight, the first request carried the load, which its job reported as its `loading` stage,
+  and the VRAM llama-swap saw after the start was not the model's; with `--eager-load` that first
+  job read every weight at once, without it each weight on its first use. Up to
   `master-1098`, `--eager-load` loaded the weights before the server listened. [models.md](models.md) gives
   each model's load.
 - **Routes** (`examples/server/main.cpp`, `examples/server/routes_openai.cpp`):
@@ -182,8 +184,8 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
   `<sd_cpp_extra_args>{…}</sd_cpp_extra_args>`, JSON read by
   `SDGenerationParams::from_json_str` (`examples/common/common.cpp`). It sets `width`, `height`
   and `batch_count` with no bound, and `ad_model`, a model path on the host.
-- **Readiness.** At `master-1203` the server listens at once, and `GET /` answers 200 without
-  the key while no weight is read (above). Up to `master-1098` the context was built before
+- **Readiness.** `GET /` answers 200 without the key once the server listens, after its weights
+  since `master-1277` (above); at `master-1203` it listened at once, no weight read. Up to `master-1098` the context was built before
   `listen`, so nothing answered while it loaded; then `GET /v1/models` answered 200
   `{"data":[{"id":"sd-cpp-local",…}]}`. SIGTERM ends it with 143: it installs no handler.
 - **A port it cannot bind ends it with 1** since `master-1213` (#2540, the Unix socket): `main.cpp`

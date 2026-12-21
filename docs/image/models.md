@@ -118,8 +118,8 @@ checked, at the commits of the table that ends the section:
   goes in double quotes.
 - **Parentheses.** sd.cpp reads `( )` and `[ ]` in a prompt as attention weights for every family
   but MiniMax-H3's and Ideogram 4's (`src/conditioning/llm_conditioner.cpp` at
-  `master-1203-da1c031`, read on 2026-12-10): a client escapes literal ones, `\(`, and leaves
-  Ideogram 4's JSON caption as it is.
+  `master-1203-da1c031`, read on 2026-12-10): a client escapes literal ones, `\(`, which sd.cpp
+  decodes since `master-1225` (#2585), and leaves Ideogram 4's JSON caption as it is.
 - **Rewriters.** FLUX.3 Image Klein, ERNIE-Image Turbo and Qwen-Image 2.1 Turbo each have a prompt
   rewriter their publisher runs before the model, and Ideogram 4 the instructions that write its
   caption; sd.cpp runs none of them: a client that wants what the bench judged (§1) runs it first,

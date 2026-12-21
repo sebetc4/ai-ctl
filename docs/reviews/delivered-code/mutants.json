@@ -1179,6 +1179,16 @@
       "test": "domain::gateway_config::tests::the_yaml_writes_each_option_on_its_own_line",
       "review": "2026-12-21-release-0-4-2",
       "finding": 3
+    },
+    {
+      "id": "M130",
+      "kind": "an option removed",
+      "file": "src/domain/recipe.rs",
+      "text": "        (\"SD_OPENSSL\", \"OFF\"),\n    ],\n    release_flags: &[],\n    target: \"sd-server\",",
+      "replacement": "    ],\n    release_flags: &[],\n    target: \"sd-server\",",
+      "test": "domain::recipe::tests::each_new_recipe_keeps_the_repository_and_options_it_is_built_with",
+      "review": "2026-12-21-release-0-4-2",
+      "finding": 14
     }
   ]
 }
