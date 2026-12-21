@@ -1569,6 +1569,26 @@
       "test": "application::lifecycle::tests::up_starts_the_gateway_and_returns_once_it_answers",
       "review": "2026-12-20-basalt-adoption-phase-3",
       "finding": 12
+    },
+    {
+      "id": "M169",
+      "kind": "a counter read from another count",
+      "file": "src/domain/bench.rs",
+      "text": "let accepted: u64 = self.accepted_at.iter().sum();",
+      "replacement": "let accepted: u64 = self.drafts.accepted;",
+      "test": "domain::bench::tests::the_tokens_per_step_count_the_drafts_accepted_at_each_position",
+      "review": "2026-12-21-basalt-adoption-phase-4",
+      "finding": 2
+    },
+    {
+      "id": "M170",
+      "kind": "a default removed",
+      "file": "src/infrastructure/server_api.rs",
+      "text": "Steps::OfferedAt(_) => Some(0),",
+      "replacement": "Steps::OfferedAt(_) => None,",
+      "test": "infrastructure::server_api::tests::basalts_counters_before_a_first_draft_are_zero",
+      "review": "2026-12-21-basalt-adoption-phase-4",
+      "finding": 10
     }
   ]
 }

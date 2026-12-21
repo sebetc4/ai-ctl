@@ -77,6 +77,13 @@ decided on 2026-12-20 (roadmap `basalt-adoption`) on probes of both models throu
   aside: reading the calls from the stream and sending them back, whose rendering by the template
   is unproven to give the model's own tokens.
 
+Its counts of drafts disagree with one another (v0.8.0). The totals of `/metrics`,
+`basalt_draft_tokens_total` and `basalt_draft_tokens_accepted_total`, and the drafts of each
+request's `timings` leave out part of a run's: over the runs of 2026-12-20, the accepted total holds
+65 to 71 % of what its counters by position add up to, and those agree with the tokens the replies
+hold. The tokens per decoding step are counted by position, on both engines. The share of drafts
+accepted rests on the totals: on Basalt, it is not to be compared with llama.cpp's.
+
 ## Reading the GPU
 
 The GPU's readings keep NVML's clock-event reasons whole. On this machine (driver 615.78.08,

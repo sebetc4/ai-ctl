@@ -361,9 +361,11 @@ impl SpecCounters {
     }
 
     /// Tokens each step produced: the one it decoded and the drafts it
-    /// accepted.
+    /// accepted, counted by position as the steps are: Basalt's total of
+    /// accepted drafts leaves out part of a run's (v0.8.0).
     pub fn tokens_per_step(&self) -> Option<f64> {
-        (self.steps > 0).then(|| 1.0 + self.drafts.accepted as f64 / self.steps as f64)
+        let accepted: u64 = self.accepted_at.iter().sum();
+        (self.steps > 0).then(|| 1.0 + accepted as f64 / self.steps as f64)
     }
 }
 
@@ -1321,6 +1323,22 @@ mod tests {
             steps,
             accepted_at: accepted_at.to_vec(),
         }
+    }
+
+    #[test]
+    fn the_tokens_per_step_count_the_drafts_accepted_at_each_position() {
+        // The 27B on Basalt v0.8.0, whose total of accepted drafts is short
+        // of its counters by position (run 20261220T201410Z).
+        let run = counters(
+            26_377,
+            15_878,
+            5_486,
+            &[
+                4_225, 3_397, 2_677, 2_215, 1_721, 1_476, 1_212, 909, 858, 737, 687, 634, 600, 555,
+                509,
+            ],
+        );
+        assert_eq!(format!("{:.2}", run.tokens_per_step().unwrap()), "5.09");
     }
 
     #[test]

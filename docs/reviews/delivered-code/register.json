@@ -229,6 +229,26 @@
       "review": "2026-12-20-basalt-adoption-phase-3",
       "finding": 27,
       "reason": "older than the phase and outside its scope, below the floor: its local fix, a process-wide RwLock around tests/cli.rs's spawns of ai-ctl and its scripts' writes, as command::exclusive keeps, waits in the register"
+    },
+    {
+      "fingerprint": "refactoring | src/infrastructure/server_api.rs | UpstreamApi::call, UpstreamApi::post + impl ModelServer for UpstreamApi",
+      "axis": "refactoring",
+      "effect": "none",
+      "title": "each method of UpstreamApi writes its endpoint twice, in the request and in the parse error's context",
+      "state": "kept",
+      "review": "2026-12-21-basalt-adoption-phase-4",
+      "finding": 17,
+      "reason": "its own fix is none: the shared form was tried and costs about as many lines as it saves"
+    },
+    {
+      "fingerprint": "dead and legacy code | src/domain/gateway_config.rs | KEEPS_ALIVE_FROM, opens_one_connection_per_request + tests::llama_server_keeps_the_connections_it_advertises_from_llama_cpp_v1_1_0",
+      "axis": "dead and legacy code",
+      "effect": "none",
+      "title": "the version test on native builds serves only releases older than the one ai-ctl builds by default",
+      "state": "kept",
+      "review": "2026-12-21-basalt-adoption-phase-4",
+      "finding": 18,
+      "reason": "its own fix is none: the branch reads a behaviour of llama.cpp that a build --ref of an older release still brings, not an earlier ai-ctl's"
     }
   ]
 }

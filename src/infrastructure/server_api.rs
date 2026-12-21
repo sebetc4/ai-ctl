@@ -188,7 +188,12 @@ const BASALT: SpecNames = SpecNames {
 impl SpecNames {
     /// The counters under these names in `text`; `None` when it lacks one.
     fn read(&self, text: &str) -> Result<Option<SpecCounters>> {
-        let (mut drafted, mut accepted, mut steps) = (None, None, None);
+        let (mut drafted, mut accepted) = (None, None);
+        let mut steps = match self.steps {
+            Steps::Total(_) => None,
+            // No position is listed before a first draft.
+            Steps::OfferedAt(_) => Some(0),
+        };
         let mut accepted_at = BTreeMap::new();
         for line in text.lines().filter(|line| !line.starts_with('#')) {
             let Some((series, value)) = line.rsplit_once(' ') else {
@@ -387,6 +392,16 @@ basalt_draft_position_accepted_total{model_name=\"m\",position=\"3\"} 2
                 format!("malformed metric {line:?}")
             );
         }
+    }
+
+    #[test]
+    fn basalts_counters_before_a_first_draft_are_zero() {
+        let text = "\
+basalt_draft_tokens_total{model_name=\"m\"} 0
+basalt_draft_tokens_accepted_total{model_name=\"m\"} 0
+";
+        let counters = parse_spec_counters(text).map_err(|err| err.to_string());
+        assert_eq!(counters, Ok(SpecCounters::default()));
     }
 
     #[test]
