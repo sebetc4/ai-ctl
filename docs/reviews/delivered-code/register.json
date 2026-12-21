@@ -219,6 +219,16 @@
       "review": "2026-12-21-image-video-models-phase-3",
       "finding": 10,
       "reason": "the user, 2026-12-21, at the review's hard cases: the test would take some 110 KB of stable-diffusion.cpp's sources as fixtures, captured again at each rebase, and cannot see a new release's drift; phase 4's release builds stable-diffusion.cpp on the recipe, the proof that its patches apply"
+    },
+    {
+      "fingerprint": "the CLI's contract | README.md + docs/commands.md | top level",
+      "axis": "the CLI's contract",
+      "effect": "misleading",
+      "title": "README's state listing leaves out the activity store, and commands.md's files table leaves out the error it keeps",
+      "state": "rejected",
+      "review": "2026-12-21-release-0-4-2",
+      "finding": 12,
+      "reason": "the verifier: README's tree is a selection, rejected already as the register's 2026-12-21-image-video-models-phase-3 finding 8; commands.md's row links to the store's one place, docs/gpu/llama-swap.md, which says what a line keeps"
     }
   ]
 }

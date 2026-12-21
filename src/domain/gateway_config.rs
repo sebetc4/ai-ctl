@@ -664,13 +664,9 @@ impl GatewayConfig {
              # `ai-ctl up` writes it again: change the inventory instead.\n\n",
         );
         out.push_str(LOG_TO_STDOUT);
-        for line in API_KEYS_REASON {
-            let _ = writeln!(out, "# {line}");
-        }
+        write_comment(&mut out, "", API_KEYS_REASON);
         let _ = writeln!(out, "apiKeys: [{}]\n", quoted(&key_macro()));
-        for line in ACTIVITY_STORE_REASON {
-            let _ = writeln!(out, "# {line}");
-        }
+        write_comment(&mut out, "", ACTIVITY_STORE_REASON);
         let _ = writeln!(out, "store:\n  path: {}\n", quoted(&self.activity_store));
         if self.models.is_empty() {
             out.push_str("models: {}\n");
@@ -685,9 +681,7 @@ impl GatewayConfig {
         }
         if self.runs_jobs {
             out.push('\n');
-            for line in IGNORED_PATHS_REASON {
-                let _ = writeln!(out, "# {line}");
-            }
+            write_comment(&mut out, "", IGNORED_PATHS_REASON);
             out.push_str("upstream:\n  ignorePaths:\n");
             for path in IGNORED_PATHS {
                 let _ = writeln!(out, "    - {}", quoted(path));
@@ -747,9 +741,7 @@ fn write_model(out: &mut String, model: &ModelEntry) {
         let _ = writeln!(out, "    ttl: {ttl}");
     }
     if model.disable_keep_alives {
-        for line in KEEP_ALIVE_REASON {
-            let _ = writeln!(out, "    # {line}");
-        }
+        write_comment(out, "    ", KEEP_ALIVE_REASON);
         out.push_str("    disableKeepAlives: true\n");
     }
     if let Some(capabilities) = &model.capabilities {
@@ -814,6 +806,13 @@ fn write_routing(out: &mut String, pool: Pool) {
 
 /// A YAML double-quoted scalar. The text holds no control character and no
 /// line separator.
+/// Writes `lines` as YAML comments, each after `indent`.
+fn write_comment(out: &mut String, indent: &str, lines: &[&str]) {
+    for line in lines {
+        let _ = writeln!(out, "{indent}# {line}");
+    }
+}
+
 fn quoted(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
@@ -1321,15 +1320,17 @@ mod tests {
     }
 
     fn generated_with(
-        (parts, runtimes): (InventoryParts, BTreeMap<String, Runtime>),
+        inventory: (InventoryParts, BTreeMap<String, Runtime>),
     ) -> Result<GatewayConfig, Vec<ConfigError>> {
-        generate(
-            &Inventory::new(parts).unwrap(),
-            &runtimes,
-            GPU_MIB,
-            server_files(),
-        )
-        .map_err(|invalid| invalid.0)
+        generated_in(inventory, server_files())
+    }
+
+    fn generated_in(
+        (parts, runtimes): (InventoryParts, BTreeMap<String, Runtime>),
+        files: ServerFiles,
+    ) -> Result<GatewayConfig, Vec<ConfigError>> {
+        generate(&Inventory::new(parts).unwrap(), &runtimes, GPU_MIB, files)
+            .map_err(|invalid| invalid.0)
     }
 
     #[test]
@@ -1632,18 +1633,14 @@ mod tests {
             [ConfigError::ControlCharacter { model, .. }] if model == "qwen3-tts-q8"
         ));
         // And the gateway's directory through `--config`, for each model.
-        let (parts, runtimes) = audio_and_image();
-        let refused = generate(
-            &Inventory::new(parts).unwrap(),
-            &runtimes,
-            GPU_MIB,
+        let refused = generated_in(
+            audio_and_image(),
             ServerFiles {
                 dir: Path::new("/state/${x}"),
                 ..server_files()
             },
         )
-        .unwrap_err()
-        .0;
+        .unwrap_err();
         assert!(
             matches!(
                 &refused[..],
@@ -1661,17 +1658,15 @@ mod tests {
     fn a_gateway_directory_the_yaml_cannot_hold_is_refused_for_the_activity_store() {
         use std::os::unix::ffi::OsStrExt;
         let refusals = |dir: &Path| -> Vec<String> {
-            generate(
-                &Inventory::new(parts()).unwrap(),
-                &runtimes(),
-                GPU_MIB,
+            generated_in(
+                (parts(), runtimes()),
                 ServerFiles {
                     dir,
                     ..server_files()
                 },
             )
             .map_or_else(
-                |invalid| invalid.0.iter().map(ToString::to_string).collect(),
+                |errors| errors.iter().map(ToString::to_string).collect(),
                 |_| Vec::new(),
             )
         };
@@ -1701,10 +1696,8 @@ mod tests {
 
     #[test]
     fn the_activity_store_of_a_gateway_directory_holding_quotes_is_escaped() {
-        let yaml = generate(
-            &Inventory::new(parts()).unwrap(),
-            &runtimes(),
-            GPU_MIB,
+        let yaml = generated_in(
+            (parts(), runtimes()),
             ServerFiles {
                 dir: Path::new(r#"/home/me/AI "state" \x"#),
                 ..server_files()
@@ -1724,17 +1717,13 @@ mod tests {
         // The key file reaches the configuration through `--api-key-file`,
         // for the sd-server model alone.
         let generated = |api_key: &Path| {
-            let (parts, runtimes) = audio_and_image();
-            generate(
-                &Inventory::new(parts).unwrap(),
-                &runtimes,
-                GPU_MIB,
+            generated_in(
+                audio_and_image(),
                 ServerFiles {
                     api_key,
                     ..server_files()
                 },
             )
-            .map_err(|invalid| invalid.0)
         };
         assert_eq!(
             generated(Path::new("/state/${x}/api-key")),
