@@ -36,8 +36,8 @@ vram_margin_mib = 1024
 # editor, the virtual machines. A model's own RAM is its ram_mib, the
 # anonymous and shared memory it holds at its peak, page cache left out: a
 # model starts only when the RAM available beyond the reserve holds it.
-# The chat and speech models' were measured on 2026-12-20, the image and
-# video models' on 2026-12-21 (docs/gpu/ram.md).
+# The speech models' and the 27B's on llama.cpp were measured on
+# 2026-12-20, the others' on 2026-12-21 (docs/gpu/ram.md).
 ram_reserve_mib = 8192
 
 
@@ -167,8 +167,8 @@ source = { build = "basalt" }
 # The 27B on Basalt: its QUASAR NVFP4 pack with its DFlash 2 drafter,
 # whole on the card. 154 tok/s at 8K where llama.cpp gives 79
 # (docs/bench-results.md). vram_mib its peak while it reads a 2048x2048
-# image at the end of a conversation of 140K tokens, Basalt v0.8.0
-# (2026-12-20): above the pool, it runs alone.
+# image at the end of a conversation of 140K tokens, Basalt v0.10.0
+# (2026-12-21): above the pool, it runs alone.
 [[models]]
 id = "qwen3.8-27b-basalt"
 backend = "basalt-native"
@@ -177,8 +177,8 @@ dir = "llm/qwen3.8-27b/basalt"
 # 144K tokens, so that an image finds its encoder's 1,651 MiB beside a
 # whole conversation: at 160K it was refused past about 148K (2026-12-20).
 ctx_size = 147456
-vram_mib = 23889
-ram_mib = 8805
+vram_mib = 23893
+ram_mib = 8896
 # The gateway stops it after 30 minutes idle; the next request restarts it.
 ttl = 1800
 # Loaded when the gateway starts.
@@ -194,8 +194,8 @@ reasoning-effort = "medium"
 
 # Qwen4-35B-A3B on Basalt: its NVFP4 pack, the experts read from the file
 # rather than copied into RAM, 320 tok/s at 8K. It has no fallback (the
-# user's decision, 2026-12-17). vram_mib read on 2026-12-20 at this context
-# filled, Basalt v0.8.0, above the pool: it runs alone. Its effort levels are
+# user's decision, 2026-12-17). vram_mib read on 2026-12-21 at this context
+# filled, Basalt v0.10.0, above the pool: it runs alone. Its effort levels are
 # xhigh, high, low and off, "high" by default.
 [[models]]
 id = "qwen4-35b-a3b-basalt"
@@ -203,8 +203,8 @@ backend = "basalt-native"
 repo = "jesdga/Qwen4-35B-A3B-Basalt"
 dir = "llm/qwen4-35b-a3b/basalt"
 ctx_size = 524288
-vram_mib = 23420
-ram_mib = 14035
+vram_mib = 23413
+ram_mib = 8125
 ttl = 1800
 
 [models.files]

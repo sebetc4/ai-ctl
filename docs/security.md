@@ -76,7 +76,7 @@ the user, which can read everything ai-ctl reads.
   `~/.local/state/ai-ctl/gateway/audiocpp/`, in a directory only the user can read.
 - **Basalt**, `basalt serve`, on the same address and ports, from ai-ctl's build only: it requires
   the key by an option of its own, which ai-ctl gives the key file (§3), on `/v1/*` by its help at
-  v0.8.0. ai-ctl passes the loopback address and `--image-remote-only`, so that a request, which
+  v0.10.0. ai-ctl passes the loopback address and `--image-remote-only`, so that a request, which
   through the gateway comes from this machine, names no file of it, but under the folders and
   hosts the inventory opens with `image-dir` and `image-url-host`. It reserves the flags that would
   move the server or open it: `host`, `port`, `web-host` and `web-port`, a second listener; `config`,
@@ -84,17 +84,18 @@ the user, which can read everything ai-ctl reads.
   models, which llama-swap does, `lazy`, `idle-unload`, `idle-sleep`, `model-cache-mib` and
   `max-loaded-models`; `mock-engine`; and `engine-bin`, the engine `basalt serve` gives its server,
   the build's. A flag written with `=` is refused, Basalt's parser reading `--api-key=k` as
-  `--api-key k`. On v0.8.0, probed on 2026-12-19 on its port, without the key: its page `/`, its
+  `--api-key k`. On v0.8.0, probed on 2026-12-19 on its port, without the
+  key, and on v0.10.0 on 2026-12-21 for its main routes, which answered alike: its page `/`, its
   monitor's page `/api-monitor`, `/docs`, `/redoc` and `/openapi.json` answer 200, static files that
   hold no data; `/health` and `/api/health` answer 200 with the model's name, its context and
   whether it reads images; `/api/extra/version` answers 200 with the version of the KoboldCpp
   API it speaks. Its web page's script, styles and icons under `/web/` and its fonts under
   `/fonts/` are served without the key too, static files, and an `OPTIONS` on a route it serves
   answers 204, a preflight that grants nothing without the key, its CORS headers given on `/v1/*`
-  to a listed origin alone (`serve/handler.py` at v0.8.0, read, not probed). Every other route
+  to a listed origin alone (`serve/handler.py` at v0.10.0, read, not probed). Every other route
   answers 401, or 404 when it has no handler: the APIs of OpenAI, Anthropic and KoboldCpp,
   `/status`, `/metrics`, `/props`, `/slots`, its logs, its monitor's data, and the loading,
-  unloading and sleep of its model.
+  unloading, pause and sleep of its model.
 
 Loopback keeps the network out, not the machine's other users: every local process reaches it.
 
@@ -485,9 +486,10 @@ releases, of the certificates and of the cache reach it, the digests checked all
 Nothing of it is updated between two builds: a package's fix reaches this machine with the Basalt
 release that pins it, and `basalt serve` refuses to start on a version other than the pinned one.
 
-**Pillow 12.3.0, which Basalt v0.8.0 pins, has an open advisory**, GHSA-78g4-xqwv-q3g8, rated high:
+**Pillow 12.3.0, which Basalt v0.10.0 pins, has an open advisory**, GHSA-78g4-xqwv-q3g8, rated high:
 its wheels, from 11.1.0 to before 13.0.0, hold an OpenJPEG whose JPEG 2000 decoder writes past a
-buffer. Read in v0.8.0's code on 2026-12-17: an image sent as such is never decoded as JPEG 2000,
+buffer. Read in v0.8.0's code on 2026-12-17, its image formats again in
+v0.10.0's on 2026-12-21: an image sent as such is never decoded as JPEG 2000,
 which the server leaves out of the formats it accepts, but a page of a PDF may hold one, which
 `pypdf` hands to that decoder when the server reads the page as a scan. It takes a client that holds
 the key and sends a document made for it, such as a file an agent was given to read; the decoder
@@ -658,7 +660,8 @@ and the configuration directory keep the umask's mode: they hold no secret.
   phase 3).
 - llama-swap v284's `internal/server/auth.go`, `ui_auth.go` and route table, read on 2026-12-19,
   and the probes that day of its routes, of the UI's session and of Basalt v0.8.0's routes on its
-  port (roadmap `basalt-adoption`, phase 2).
+  port (roadmap `basalt-adoption`, phase 2); Basalt v0.10.0's main routes, probed on 2026-12-21
+  (the same roadmap, phase 5).
 - Phase 2 of roadmap `image-video-models`, 2026-12-07: `sd-server`'s own key probed on the build
   ai-ctl made of `master-1203-da1c031`, and its DGL jobs read in that release's source, then
   probed.

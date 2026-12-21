@@ -368,7 +368,7 @@ The JSON document, with the gateway running:
   "ram": {
     "available_mib": 37204,
     "reserve_mib": 8192,
-    "models": [{ "id": "qwen3.8-27b-basalt", "ram_mib": 8805, "held_mib": 5837 }],
+    "models": [{ "id": "qwen3.8-27b-basalt", "ram_mib": 8896, "held_mib": 5837 }],
     "earlyoom": "acts"
   }
 }

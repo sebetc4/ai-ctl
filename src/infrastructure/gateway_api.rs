@@ -151,11 +151,11 @@ mod tests {
     /// Basalt's `/health` once its model is loaded, while it loads, and
     /// once it refused to load it.
     const BASALT_READY: &[u8] =
-        include_bytes!("../../tests/fixtures/basalt-0.8.0-health-ready.http");
+        include_bytes!("../../tests/fixtures/basalt-0.10.0-health-ready.http");
     const BASALT_LOADING: &[u8] =
-        include_bytes!("../../tests/fixtures/basalt-0.8.0-health-loading.http");
+        include_bytes!("../../tests/fixtures/basalt-0.10.0-health-loading.http");
     const BASALT_REFUSED: &[u8] =
-        include_bytes!("../../tests/fixtures/basalt-0.8.0-health-load-refused.http");
+        include_bytes!("../../tests/fixtures/basalt-0.10.0-health-load-refused.http");
     /// What `up` gives a health check.
     const CHECK: Duration = Duration::from_millis(500);
 

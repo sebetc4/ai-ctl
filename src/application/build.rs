@@ -1696,7 +1696,7 @@ mod tests {
         world.programs.doctor = printed(
             false,
             "",
-            include_str!("../../tests/fixtures/basalt-0.8.0-doctor-no-gpu.txt"),
+            include_str!("../../tests/fixtures/basalt-0.10.0-doctor-no-gpu.txt"),
         );
         let text = message(world.build(None, false).0);
         // The GPU's line is the second of seven.

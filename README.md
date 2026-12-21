@@ -142,7 +142,7 @@ build becomes the current one, but the gateway runs on the build it started with
   builds/llama.cpp/v1.0.0/         llama-server, build.json, build.log
   builds/llama.cpp/current -> v1.0.0
   builds/whisper.cpp/v1.9.5/       whisper-server, build.json, build.log, patches/
-  builds/basalt/v0.8.0/            bin/basalt, serve/, data/, tools/, docs/, python/, build.json, build.log
+  builds/basalt/v0.10.0/           bin/basalt, serve/, data/, tools/, docs/, python/, build.json, build.log
 ```
 
 `build.json` records the commit, the CUDA toolkit, the compiler, every CMake option but ccache's launchers, the patches

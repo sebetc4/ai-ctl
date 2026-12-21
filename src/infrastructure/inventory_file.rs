@@ -414,7 +414,7 @@ mod tests {
         let main = &inventory.models()[0];
         assert_eq!(main.backend, "basalt-native");
         assert_eq!(main.ctx_size, Some(147456));
-        assert_eq!(main.vram_mib, 23889);
+        assert_eq!(main.vram_mib, 23893);
         assert!(main.preload);
         assert_eq!(
             inventory.model_dir(main),
@@ -430,7 +430,7 @@ mod tests {
         let qwen4 = &inventory.models()[1];
         assert!(!qwen4.preload);
         assert_eq!(qwen4.ctx_size, Some(524288));
-        assert_eq!(qwen4.vram_mib, 23420);
+        assert_eq!(qwen4.vram_mib, 23413);
         assert_eq!(qwen4.flags["mmap-experts"], FlagValue::Bool(true));
 
         // The 27B on llama.cpp, should Basalt fail.

@@ -54,7 +54,7 @@ be another request's.
 ## Basalt
 
 Basalt is measured with the same scenarios and the same prompts, through the same routes, but reads
-neither `cache_prompt` nor `ignore_eos` (v0.8.0), which its requests leave out. Two things differ,
+neither `cache_prompt` nor `ignore_eos` (v0.10.0), which its requests leave out. Two things differ,
 decided on 2026-12-20 (roadmap `basalt-adoption`) on probes of both models through the gateway.
 
 - **A fresh prompt.** Basalt takes a prompt from its cache only when it continues a conversation it
@@ -68,25 +68,29 @@ decided on 2026-12-20 (roadmap `basalt-adoption`) on probes of both models throu
   aside: a first line of its own on each fresh prompt, which would send the two engines different
   prompts; llama-server's quarter as the request before, whose 10K tokens would park within a fresh
   40K prompt's measure.
-- **A reply's end.** Basalt has no `ignore_eos`, and refuses a `logit_bias` on its end tokens
+- **A reply's end.** Basalt has no `ignore_eos`, and refuses a `logit_bias` on the 27B's end tokens
   ("not supported beside other slots on this model"), its engine running one batch slot even under
-  `max-running = 1`: a reply ends where the model ends it, and its decode is measured on the tokens it
-  generated, which each sample records. On the bench's prompts, many stop before the 512 tokens
-  asked. Basalt also parses a tool call out of a reply's text, though the
-  request offers no tools, and the session sends back the reply's content and reasoning alone: the
-  turn after a reply that made one reads that reply again, which its `timings.cache_n` shows. Set
-  aside: reading the calls from the stream and sending them back, whose rendering by the template
-  is unproven to give the model's own tokens.
+  `max-running = 1`; v0.10.0 takes one on Qwen4-35B-A3B, which the bench leaves out so that both
+  models are measured alike: a reply ends where the model ends it, and its decode is measured on the
+  tokens it generated, which each sample records. On the bench's prompts, many stop before the 512
+  tokens asked. On the 27B, Basalt also parses a tool call out of a reply's text, though the request
+  offers no tools, where Qwen4-35B-A3B's stays text on v0.10.0, and the session sends back the
+  reply's content and reasoning alone: the turn after a reply that made one reads that reply again,
+  which its `timings.cache_n` shows. Set aside: reading the calls from the stream and sending them
+  back, whose rendering by the template is unproven to give the model's own tokens. A session's
+  replies follow its first ones: over six seeds on the 27B, some sessions kept to 10 to 40 tokens a
+  reply and others to about 300, on v0.8.0 as on v0.10.0 (probe of 2026-12-21). Two runs' sessions
+  compare on their TTFT, not on their replies.
 
 Its engine also refuses a request whose prompt and tokens to generate leave fewer than 8 tokens of
-the context free (`CTX_SLACK` in `serve/prompt.py`, v0.8.0), where llama-server needs 1: on
+the context free (`CTX_SLACK` in `serve/prompt.py`, v0.10.0), where llama-server needs 1: on
 Basalt, the depth at the context's limit, and the prefill prompt on a context too small for 40K,
 are 7 tokens shorter.
 
-Its counts of drafts disagree with one another (v0.8.0). The totals of `/metrics`,
+Its counts of drafts disagree with one another (v0.10.0). The totals of `/metrics`,
 `basalt_draft_tokens_total` and `basalt_draft_tokens_accepted_total`, and the drafts of each
-request's `timings` leave out part of a run's: over the runs of 2026-12-20, the accepted total holds
-62 to 71 % of what its counters by position add up to, and those agree with the tokens the replies
+request's `timings` leave out part of a run's: over the runs of 2026-12-21, the accepted total holds
+46 and 51 % of what its counters by position add up to, and those agree with the tokens the replies
 hold. The tokens per decoding step are counted by position, on both engines. The share of drafts
 accepted rests on the totals: on Basalt, it is not to be compared with llama.cpp's.
 

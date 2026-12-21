@@ -44,7 +44,7 @@ fn runtimes(inventory: &Inventory) -> BTreeMap<String, Runtime> {
                         "whisper.cpp" => "v1.9.5",
                         "stable-diffusion.cpp" => "master-1024-77b72a2",
                         "audio.cpp" => "v0.9.3",
-                        "basalt" => "v0.8.0",
+                        "basalt" => "v0.10.0",
                         other => panic!("no build of {other}"),
                     };
                     let recipe = recipe(project).expect("a shipped project");

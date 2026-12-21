@@ -85,7 +85,7 @@ pub const OVERHEAD_GENERATE: u32 = 16;
 pub const FREE: u32 = 1;
 /// The same on Basalt, whose engine refuses or cuts a request whose prompt
 /// and tokens to generate leave fewer (`CTX_SLACK` in `serve/prompt.py`,
-/// v0.8.0).
+/// v0.10.0).
 pub const BASALT_FREE: u32 = 8;
 
 /// A context depth at which generation is measured.
@@ -367,7 +367,7 @@ impl SpecCounters {
 
     /// Tokens each step produced: the one it decoded and the drafts it
     /// accepted, counted by position as the steps are: Basalt's total of
-    /// accepted drafts leaves out part of a run's (v0.8.0).
+    /// accepted drafts leaves out part of a run's (v0.10.0).
     pub fn tokens_per_step(&self) -> Option<f64> {
         let accepted: u64 = self.accepted_at.iter().sum();
         (self.steps > 0).then(|| 1.0 + accepted as f64 / self.steps as f64)

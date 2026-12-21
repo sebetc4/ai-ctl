@@ -378,7 +378,7 @@ mod tests {
 
     #[test]
     fn a_reply_from_basalt_gives_its_timings_before_its_usage() {
-        let basalt = include_bytes!("../../tests/fixtures/basalt-0.8.0-chat-stream.http");
+        let basalt = include_bytes!("../../tests/fixtures/basalt-0.10.0-chat-stream.http");
         let sample = reply_to(basalt).unwrap().sample;
         let server = sample.server.unwrap();
         assert_eq!(

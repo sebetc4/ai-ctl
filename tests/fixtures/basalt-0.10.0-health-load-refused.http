@@ -1,0 +1,7 @@
+HTTP/1.0 200 OK
+Server: BaseHTTP/0.6 Python/3.13.12
+Date: Mon, 21 Dec 2026 21:38:27 GMT
+Content-Type: application/json
+Content-Length: 198
+
+{"status": "ok", "max_context": 163840, "model": "qwen3.8-27b-basalt-refused", "images": true, "api_key": true, "loaded": false, "loading": false, "service": "basalt", "percent": null, "swap": null}

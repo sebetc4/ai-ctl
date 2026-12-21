@@ -956,7 +956,7 @@ fn check_flags(
     }
 }
 
-/// Whether a Basalt `vision` reads images, read as Basalt v0.8.0's
+/// Whether a Basalt `vision` reads images, read as Basalt v0.10.0's
 /// `vision_mode` reads it, trimmed and lowercased; `None` for a value no
 /// build ai-ctl makes can run: a bare `--vision`, which Basalt refuses at
 /// its start, and the sidecar modes, `cpu` and a GPU number, which need a

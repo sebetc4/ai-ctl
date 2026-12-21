@@ -273,10 +273,10 @@ mod tests {
     /// `Hello`.
     const TEMPLATE: &[u8] =
         include_bytes!("../../tests/fixtures/llama-server-b11538-apply-template.http");
-    const BASALT_PROPS: &[u8] = include_bytes!("../../tests/fixtures/basalt-0.8.0-props.http");
+    const BASALT_PROPS: &[u8] = include_bytes!("../../tests/fixtures/basalt-0.10.0-props.http");
     /// The template of a user message, `hi`.
     const BASALT_TEMPLATE: &[u8] =
-        include_bytes!("../../tests/fixtures/basalt-0.8.0-apply-template.http");
+        include_bytes!("../../tests/fixtures/basalt-0.10.0-apply-template.http");
     /// `<|im_start|>user\nHello<|im_end|>`, special tokens parsed.
     const TOKENS: &[u8] = include_bytes!("../../tests/fixtures/llama-server-b11538-tokenize.http");
     /// After a bench run of one repetition, MTP drafting two tokens.
@@ -284,13 +284,13 @@ mod tests {
     /// The text of the tokens of `fn main() { println!("héllo — ×"); }`,
     /// on llama.cpp v1.2.0 and on Basalt.
     const TEXT: &[u8] = include_bytes!("../../tests/fixtures/llama-server-v1.2.0-detokenize.http");
-    const BASALT_TEXT: &[u8] = include_bytes!("../../tests/fixtures/basalt-0.8.0-detokenize.http");
-    /// Basalt's `hi`, and its metrics after one request, drafts of up to
-    /// seven tokens.
-    const BASALT_TOKENS: &[u8] = include_bytes!("../../tests/fixtures/basalt-0.8.0-tokenize.http");
-    const BASALT_METRICS: &[u8] = include_bytes!("../../tests/fixtures/basalt-0.8.0-metrics.http");
+    const BASALT_TEXT: &[u8] = include_bytes!("../../tests/fixtures/basalt-0.10.0-detokenize.http");
+    /// Basalt's `Hello world`, and its metrics after two requests, drafts of
+    /// up to seven tokens.
+    const BASALT_TOKENS: &[u8] = include_bytes!("../../tests/fixtures/basalt-0.10.0-tokenize.http");
+    const BASALT_METRICS: &[u8] = include_bytes!("../../tests/fixtures/basalt-0.10.0-metrics.http");
     const BASALT_CACHE_CLEAR: &[u8] =
-        include_bytes!("../../tests/fixtures/basalt-0.8.0-cache-clear.http");
+        include_bytes!("../../tests/fixtures/basalt-0.10.0-cache-clear.http");
     /// The ids both engines cut `fn main() { println!("héllo — ×"); }` into.
     const IDS: [u32; 13] = [
         8556, 1822, 363, 313, 13356, 16715, 71, 17951, 379, 1892, 23985, 4876, 333,
@@ -363,11 +363,11 @@ mod tests {
             counters,
             SpecCounters {
                 drafts: Drafts {
-                    proposed: 53,
-                    accepted: 44
+                    proposed: 67,
+                    accepted: 51
                 },
-                steps: 8,
-                accepted_at: vec![8, 8, 7, 6, 6, 5, 4],
+                steps: 10,
+                accepted_at: vec![10, 10, 8, 7, 7, 5, 4],
             }
         );
     }

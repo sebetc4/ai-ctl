@@ -49,7 +49,7 @@ What follows from it:
   ([stack.md §7](../stack.md#7-client-configuration)).
 - **A resident process exists**, holding no VRAM: llama-swap, between `ai-ctl up` and
   `ai-ctl down`.
-- **Most switches are swaps.** The chat models need 20876 to 23889 MiB, the image and video models
+- **Most switches are swaps.** The chat models need 20876 to 23893 MiB, the image and video models
   19031 to 23937 MiB ([below](#the-backends)): each chat model and every image and video model but
   Z-Image Turbo run
   alone, and the speech models share the GPU with one another. A sentence read
@@ -65,7 +65,7 @@ backends, each with one model or more; each model's `vram_mib` is its peak measu
 
 | Domain | Backend | What it is | GPU notes |
 |---|---|---|---|
-| LLM | Basalt (`basalt serve`), [llm/basalt.md](../llm/basalt.md) | Its own NVFP4 packs, a CUDA engine under a Python server; OpenAI and Anthropic APIs; `qwen3.8-27b-basalt` and `qwen4-35b-a3b-basalt` | 23889 and 23420 MiB, measured on 2026-12-20 at v0.8.0, their contexts filled, the 27B reading an image: each runs alone |
+| LLM | Basalt (`basalt serve`), [llm/basalt.md](../llm/basalt.md) | Its own NVFP4 packs, a CUDA engine under a Python server; OpenAI and Anthropic APIs; `qwen3.8-27b-basalt` and `qwen4-35b-a3b-basalt` | 23893 and 23413 MiB, measured on 2026-12-21 at v0.10.0, their contexts filled, the 27B reading an image: each runs alone |
 | LLM | llama.cpp (`llama-server`), [llm/llama-cpp.md](../llm/llama-cpp.md) | GGUF inference, OpenAI and Anthropic APIs; `qwen3.8-27b-llama`, the 27B should Basalt fail | 20876 MiB for the 27B, measured on 2026-12-20 at v1.2.0: it runs alone |
 | Speech-to-text | whisper.cpp (`whisper-server`), [audio/whisper-cpp.md](../audio/whisper-cpp.md) | ggml; `/v1/audio/transcriptions` | 2213 and 3895 MiB for large-v3-turbo and large-v3 |
 | Speech, all tasks | audio.cpp (`audiocpp_server`), [audio/audio-cpp.md](../audio/audio-cpp.md) | ggml; TTS, voice cloning, ASR (110+ model families); `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/tasks/run` | 5550 MiB for Qwen3-ASR, 5530 to 12610 MiB for the five TTS models, measured on 2026-11-16 at v0.9.5 built with CUDA 13.5, the cloning ones with the voice library's longest reference, 38.56 s |
@@ -139,7 +139,7 @@ of `capabilities-status-and-updates`).
   it, llama-server refuses no prompt shorter than the window (`n_ctx_slot` in
   `tools/server/server-context.cpp`). Basalt's window is its whole `ctx_size`: its slots share one
   pool of KV cells, which always holds one conversation of the whole context (`--max-running` in
-  `basalt serve --help` at v0.8.0).
+  `basalt serve --help` at v0.10.0).
 - **`tools` for every llama-server and Basalt model.** Every chat model the inventory serves calls tools, for
   OpenCode ([stack.md §7.2](../stack.md#72-opencode)). A model that cannot, such as an embedding
   model, gets a field of its own in the inventory when one enters it.
@@ -258,7 +258,7 @@ The models' ports, read in v263's source (`internal/config/macros.go`) and probe
 - **A port another server left in TIME-WAIT binds.** A backend that llama-swap stops closes its
   connections first, which leaves TIME-WAIT sockets on its port for 60 s. Every server ai-ctl
   runs binds with `SO_REUSEADDR`: `llama-server`, `audiocpp_server` and Basalt by their own code
-  (audio.cpp's `app/server/http.cpp` at `v0.9.3`, Basalt's `serve/handler.py` at v0.8.0),
+  (audio.cpp's `app/server/http.cpp` at `v0.9.3`, Basalt's `serve/handler.py` at v0.10.0),
   `whisper-server` and `sd-server` by ai-ctl's
   `reuse-address.patch`
   ([security.md §7](../security.md#build-sources)). Each but Basalt, not probed, started on

@@ -1,7 +1,7 @@
 basalt doctor: the NVIDIA driver 620.85.02 (CUDA 13.5)
 basalt doctor: GPU 0 RTX 5090 Laptop GPU (12.0)
 basalt doctor: cuBLAS 13.11.0 (/usr/local/cuda-13.5/lib64/libcublas.so.13)
-basalt doctor: RAM: 62 GiB total, 44 GiB available
-basalt doctor: Python 3.13.12 (/opt/basalt/.venv/bin/python) with the packages uv.lock pins
+basalt doctor: RAM: 62 GiB total, 33 GiB available
+basalt doctor: Python 3.13.12 (/opt/basalt/python/bin/python3) with the packages uv.lock pins
 basalt doctor: port 0 on 127.0.0.1 is free
 basalt doctor: no problems found

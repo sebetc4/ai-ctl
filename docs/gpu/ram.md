@@ -58,7 +58,7 @@ The client gets llama-swap's HTTP 500, `upstream command exited prematurely`, wh
 reason. The gateway's log does (`ai-ctl logs`):
 
 ```text
-error: model `qwen4-35b-a3b-basalt` needs 14035 MiB of RAM and 9416 MiB are left for it: 17608 MiB are available, less the 8192 MiB kept for the rest of the machine (ram_reserve_mib)
+error: model `qwen4-35b-a3b-basalt` needs 8125 MiB of RAM and 7416 MiB are left for it: 15608 MiB are available, less the 8192 MiB kept for the rest of the machine (ram_reserve_mib)
 ```
 
 The next request tries again. llama-swap makes room before it runs a model's command: when the refused
@@ -121,13 +121,13 @@ what it holds: it lists the models the guard checked and started in a scope.
 A chat model keeps its past conversations in RAM: one long prompt does not reach its peak. Each was given
 conversations that fill its context, each new, until two in a row added less than 64 MiB.
 
-Measured on 2026-12-20, each model alone, through the gateway and the guard, its scope read every 50 ms;
-Basalt v0.8.0, llama.cpp v1.2.0, whisper.cpp v1.9.5, audio.cpp v0.9.5:
+Measured on 2026-12-20, the Basalt models on 2026-12-21, each model alone, through the gateway and the
+guard, its scope read every 50 ms; Basalt v0.10.0, llama.cpp v1.2.0, whisper.cpp v1.9.5, audio.cpp v0.9.5:
 
 | Model | `ram_mib` | What took it there |
 |---|---|---|
-| `qwen3.8-27b-basalt` | 8805 | Four conversations of 161K tokens at a context of 163,840, above its 147,456 since, flat at 8730 from the second, then an image |
-| `qwen4-35b-a3b-basalt` | 14035 | Nine conversations of 521K tokens, flat from the seventh, then a 2048×2048 image |
+| `qwen3.8-27b-basalt` | 8896 | Four conversations of 144K tokens, flat at 8415 from the second, then a 2048×2048 image |
+| `qwen4-35b-a3b-basalt` | 8125 | Nine conversations of 521K tokens, flat at 7967 from the third, then a 2048×2048 image; on v0.8.0 it climbed to 14035 |
 | `qwen3.8-27b-llama` | 18784 | Eight conversations of 95K tokens, its 16 GiB prompt cache full at the fifth, then a 2048×2048 image |
 | `whisper-large-v3-turbo`, `whisper-large-v3` | 768, 769 | 30 minutes of audio, twice |
 | `qwen3-asr-1.7b` | 1255 | The same |

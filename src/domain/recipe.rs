@@ -583,7 +583,7 @@ mod tests {
     #[test]
     fn basalts_smoke_test_passes_beside_a_running_gateway() {
         let recipe = recipe("basalt").expect("basalt is shipped");
-        let doctor = include_str!("../../tests/fixtures/basalt-0.8.0-doctor.txt");
+        let doctor = include_str!("../../tests/fixtures/basalt-0.10.0-doctor.txt");
         assert!(doctor.contains(recipe.smoke_test.prints));
         // On the build's own Python; `doctor` refuses a port another program
         // holds, 8080 by default, which is the gateway's.

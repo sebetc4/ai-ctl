@@ -29,8 +29,8 @@ ui:
 models:
   "qwen3.8-27b-basalt":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model qwen3.8-27b-basalt --ram-mib 8805 --reserve-mib 8192 --
-      /home/user/.local/share/ai-ctl/builds/basalt/v0.8.0/bin/basalt
+      /home/user/.local/bin/ai-ctl guard --model qwen3.8-27b-basalt --ram-mib 8896 --reserve-mib 8192 --
+      /home/user/.local/share/ai-ctl/builds/basalt/v0.10.0/bin/basalt
       serve
       --python python/bin/python3
       --host 127.0.0.1
@@ -58,15 +58,15 @@ models:
       out: ["text"]
       tools: true
       context: 147456
-    # Its budget of 23889 MiB exceeds the pool's 23051: it takes all of it,
+    # Its budget of 23893 MiB exceeds the pool's 23051: it takes all of it,
     # and runs alone.
     capacities:
       vram: 23051
-    evict_cost: 23889
+    evict_cost: 23893
   "qwen4-35b-a3b-basalt":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model qwen4-35b-a3b-basalt --ram-mib 14035 --reserve-mib 8192 --
-      /home/user/.local/share/ai-ctl/builds/basalt/v0.8.0/bin/basalt
+      /home/user/.local/bin/ai-ctl guard --model qwen4-35b-a3b-basalt --ram-mib 8125 --reserve-mib 8192 --
+      /home/user/.local/share/ai-ctl/builds/basalt/v0.10.0/bin/basalt
       serve
       --python python/bin/python3
       --host 127.0.0.1
@@ -94,11 +94,11 @@ models:
       out: ["text"]
       tools: true
       context: 524288
-    # Its budget of 23420 MiB exceeds the pool's 23051: it takes all of it,
+    # Its budget of 23413 MiB exceeds the pool's 23051: it takes all of it,
     # and runs alone.
     capacities:
       vram: 23051
-    evict_cost: 23420
+    evict_cost: 23413
   "qwen3.8-27b-llama":
     cmd: |
       /home/user/.local/bin/ai-ctl guard --model qwen3.8-27b-llama --ram-mib 18784 --reserve-mib 8192 --container --

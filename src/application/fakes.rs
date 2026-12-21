@@ -322,7 +322,7 @@ impl PythonEnvironment for FakePython {
 
 /// A llama-server build answering `--version` and `--list-devices` as
 /// b11538 does on this machine, `--help` as whisper-server v1.9.5 does, and
-/// `doctor` as Basalt v0.8.0 does; with `run_fails`, it cannot be run, nor
+/// `doctor` as Basalt v0.10.0 does; with `run_fails`, it cannot be run, nor
 /// can the program `fails_on` names.
 pub struct FakePrograms {
     pub version: ProgramOutput,
@@ -356,7 +356,7 @@ impl Default for FakePrograms {
             doctor: printed(
                 true,
                 "",
-                include_str!("../../tests/fixtures/basalt-0.8.0-doctor.txt"),
+                include_str!("../../tests/fixtures/basalt-0.10.0-doctor.txt"),
             ),
             run_fails: false,
             fails_on: None,

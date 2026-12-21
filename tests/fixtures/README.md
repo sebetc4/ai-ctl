@@ -251,25 +251,24 @@ the `audio-image-backends` roadmap.
 
 ## Basalt
 
-Captured on 2026-12-17 from a hand build of Basalt `v0.8.0`, commit `bb70ebecd4`, for `qwen4exp` and `qwen35`, nvcc 13.5 and
-g++ 16.2.1, on the packs of Qwen4-35B-A3B (`--kv nvfp4 --max-context 524288 --mmap-experts`) and Qwen3.8-27B (`--kv int8`). Each
-server ran with `--health-loading 503 --image-remote-only --vision dynamic --max-running 1` and a key; each `.http` is
-`curl -i --http1.0` on its port. The recipe and its smoke test read `basalt-git-tag-list.txt`, `basalt-0.8.0-doctor.txt` and
-`basalt-0.8.0-doctor-no-gpu.txt`, `src/infrastructure/gateway_api.rs` the three answers of `/health`,
+Captured on 2026-12-21 from the build `ai-ctl build basalt` made of Basalt `v0.10.0`, as the gateway runs the shipped
+inventory's models: Qwen4-35B-A3B unless a row says otherwise. Each `.http` is `curl -i --http1.0` on the model's own port, with the
+gateway's key. The recipe and its smoke test read `basalt-git-tag-list.txt`, `basalt-0.10.0-doctor.txt` and
+`basalt-0.10.0-doctor-no-gpu.txt`, `src/infrastructure/gateway_api.rs` the three answers of `/health`,
 `src/infrastructure/server_api.rs` those of `/props`, `/apply-template`, `/tokenize`, `/detokenize`, `/metrics` and
-`/v1/cache/clear`, `src/infrastructure/chat_api.rs` the streamed reply. Report: phase 0's, `phase-0-probes-and-decisions-report.md`, of the `basalt-adoption` roadmap, and for the last two
-rows phase 4's, `phase-4-measures-and-endurance-report.md`.
+`/v1/cache/clear`, `src/infrastructure/chat_api.rs` the streamed reply. Report: roadmap `basalt-adoption`:
+`phase-5-release-report.md`.
 
 | Fixture | Captured from |
 |---|---|
-| `basalt-git-tag-list.txt` | `git tag --list` in a clone of `jesdga95/basalt`, three test builds among its 24 tags |
-| `basalt-0.8.0-doctor.txt` | `basalt doctor --port 0`, on stderr, the source tree's path replaced with `/opt/basalt` |
-| `basalt-0.8.0-doctor-no-gpu.txt` | `CUDA_VISIBLE_DEVICES=-1 basalt doctor --port 0`, which exits 1, on stderr, the Python's path replaced as above; on 2026-12-17 |
-| `basalt-0.8.0-health-loading.http`, `-health-ready.http` | `GET /health` while the model loads, then once loaded |
-| `basalt-0.8.0-health-load-refused.http` | `GET /health` of a server whose load was refused for its context: 200 |
-| `basalt-0.8.0-chat-stream.http` | A streamed chat request with its usage |
-| `basalt-0.8.0-props.http` | `GET /props` |
-| `basalt-0.8.0-metrics.http` | `GET /metrics?format=prometheus` after one request |
-| `basalt-0.8.0-tokenize.http`, `-apply-template.http` | `POST /tokenize` with `with_pieces`, which Basalt ignores, and `POST /apply-template` |
-| `basalt-0.8.0-detokenize.http` | On 2026-12-20, from the build `ai-ctl build basalt` made of `v0.8.0`, through `/upstream/qwen3.8-27b-basalt/` as the gateway's inventory runs it: `POST /detokenize` of the 13 ids of `fn main() { println!("héllo — ×"); }` |
-| `basalt-0.8.0-cache-clear.http` | The same day and server: `POST /v1/cache/clear`, nothing parked |
+| `basalt-git-tag-list.txt` | `git tag --list` in a clone of `jesdga95/basalt` on 2026-12-17, `v0.8.0` its newest release, three test builds among its 24 tags |
+| `basalt-0.10.0-doctor.txt` | `basalt doctor --python python/bin/python3 --port 0`, on stderr, the build's path replaced with `/opt/basalt` |
+| `basalt-0.10.0-doctor-no-gpu.txt` | The same under `CUDA_VISIBLE_DEVICES=-1`, which exits 1 |
+| `basalt-0.10.0-health-loading.http`, `-health-ready.http` | `GET /health` while the model loads, then once loaded |
+| `basalt-0.10.0-health-load-refused.http` | `GET /health` of the 27B in `--kv int8` at 163,840 tokens, whose load is refused: 200 |
+| `basalt-0.10.0-chat-stream.http` | A streamed chat request with its usage |
+| `basalt-0.10.0-props.http` | `GET /props` |
+| `basalt-0.10.0-metrics.http` | `GET /metrics?format=prometheus` after two requests |
+| `basalt-0.10.0-tokenize.http`, `-apply-template.http` | `POST /tokenize` of `Hello world` with `with_pieces`, which Basalt ignores, and `POST /apply-template` |
+| `basalt-0.10.0-detokenize.http` | On the 27B, `POST /detokenize` of the 13 ids of `fn main() { println!("héllo — ×"); }` |
+| `basalt-0.10.0-cache-clear.http` | On the 27B, `POST /v1/cache/clear`, nothing parked |

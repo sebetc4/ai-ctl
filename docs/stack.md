@@ -107,7 +107,7 @@ against vLLM and SGLang, its native build or image, arguments and settings.
 | Vision | Yes, its tower inside the pack, on the GPU | Yes, its tower inside the pack, on the GPU | Yes, `mmproj-F16` (~0.9 GB, kept on the CPU) |
 | Native context | 262K | 1M | 262K |
 
-The architectures and the packs' contents are Basalt's guides of the two models at v0.8.0.
+The architectures and the packs' contents are Basalt's guides of the two models at v0.10.0.
 
 **Vision.** On Basalt the tower reads an image on the GPU in VRAM it borrows for it ([llm/basalt.md](llm/basalt.md#1-the-engine)): on
 2026-12-19, through the gateway, the 27B read a picture in 1.2 s on Basalt and in 23.2 s on
@@ -217,7 +217,7 @@ better accuracy at the same size), then on 2026-11-11, UD3.1, the file the inven
   same files at `main` that day: each SHA-256 equal to the Hub's. The 27B's template is Qwen's
   (`Qwen/Qwen3.8-27B` at `37561816`) without its `generation` block, which marks the training mask:
   the text rendered is the same, with no link and nothing outside ASCII. Qwen4-35B-A3B's pack
-  carries none: Basalt v0.8.0 renders its prompts with `serve/models/qwen4_encoding.py`, Qwen's own
+  carries none: Basalt v0.10.0 renders its prompts with `serve/models/qwen4_encoding.py`, Qwen's own
   `encoding_qwen4.py` (`Qwen/Qwen4-35B-A3B` at `c93e56b8`) whose encoder is unchanged, only its
   methods that make tokens taken out. The 27B's UD3.1 file, `unsloth/Qwen3.8-27B-GGUF` at
   `4af51b35`: its SHA-256 equal to the Hub's on 2026-12-07, and its template the same bytes as the
@@ -252,7 +252,7 @@ better accuracy at the same size), then on 2026-11-11, UD3.1, the file the inven
 
 llama-server defaults to "precise code", by the inventory's `[defaults.llama-server]`. Basalt takes
 the checkpoint's `generation_config.json`: temperature 1.0, top-p 0.95, top-k 20 for
-Qwen4-35B-A3B (Basalt's guide at v0.8.0). Clients override per request.
+Qwen4-35B-A3B (Basalt's guide at v0.10.0). Clients override per request.
 
 ---
 
@@ -287,8 +287,8 @@ gateway shares, 23019 MiB here (§6.4):
 
 | Model | Context | `vram_mib` | Measured |
 |---|---|---|---|
-| `qwen3.8-27b-basalt` | 147,456 | 23889 | On 2026-12-20, Basalt v0.8.0, while it read a 2048×2048 image at the end of a conversation of 140K tokens, 1,507 MiB above its peak at the context's limit without one: past the pool, which it takes whole, 154 MiB left of the GPU's 24043 |
-| `qwen4-35b-a3b-basalt` | 524,288 | 23420 | On 2026-12-20, Basalt v0.8.0, the context filled to its limit; an image read at the end of a conversation of 517K tokens raised nothing: past the pool, which it takes whole |
+| `qwen3.8-27b-basalt` | 147,456 | 23893 | On 2026-12-21, Basalt v0.10.0, while it read a 2048×2048 image at the end of a conversation of 140K tokens, 1,513 MiB above its peak at the context's limit without one: past the pool, which it takes whole, 150 MiB left of the GPU's 24043 |
+| `qwen4-35b-a3b-basalt` | 524,288 | 23413 | On 2026-12-21, Basalt v0.10.0, the context filled to its limit; an image read at the end of a conversation of 517K tokens raised nothing: past the pool, which it takes whole |
 | `qwen3.8-27b-llama` | 98,304 | 20876 | On 2026-12-20, llama.cpp v1.2.0 ([llm/llama-cpp.md §5](llm/llama-cpp.md#5-the-27bs-vram-budget)), an image read on the CPU raising nothing: 2143 MiB left, too few for any other model |
 
 Each was read by `ai-ctl bench run` and by a 2048×2048 image asked at the end of a conversation that
@@ -300,7 +300,7 @@ pool of KV pages at its start from the VRAM free, and refuses the load when that
 one conversation of the whole context ([llm/basalt.md](llm/basalt.md#1-the-engine)).
 
 Their RAM, `ram_mib`, which the guard checks before each start, was measured apart
-([gpu/ram.md](gpu/ram.md#measuring-a-models-ram)): 8805, 14035 and 18784 MiB.
+([gpu/ram.md](gpu/ram.md#measuring-a-models-ram)): 8896, 8125 and 18784 MiB.
 
 ### 6.3 Model Settings
 
