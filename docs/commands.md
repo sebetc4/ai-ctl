@@ -463,7 +463,11 @@ address, `127.0.0.1:8080` by default, detached in its own process group, then re
 `/health` answers. It prints the address, the release, the PID, the models with `preload = true`
 the gateway loads in the background, and the log's path. A model that did not load that way
 leaves `failed to preload model <id>: not ready` in the log
-([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)). The first `up` creates the API key.
+([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)). A gateway paused before `down`
+comes back paused, its store keeping the pause: the models `up` names do not load, each leaving
+`preload: skipping model <id>: all inference is paused`, or `model inference is paused` for a
+model paused alone, and every request answers 503 until `POST /api/models/resume` or the UI's
+resume. The first `up` creates the API key.
 
 Before starting, `up` pulls the images the models run on, and refuses when:
 

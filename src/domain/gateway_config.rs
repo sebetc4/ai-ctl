@@ -65,8 +65,9 @@ const ACTIVITY_STORE: &str = "activity.sqlite";
 const ACTIVITY_STORE_REASON: &[&str] = &[
     "llama-swap keeps a line a request here, for the language models as for the",
     "image and speech ones: its model, its duration and its tokens, and of a",
-    "failed request the first 500 bytes of its error, which may quote the prompt.",
-    "It holds the last 1000 in memory only otherwise, and loses them when it stops.",
+    "failed request the first 500 bytes of its error, which may quote the prompt;",
+    "and a pause of the models, which a stop no longer ends. It holds the last",
+    "1000 requests in memory only otherwise, and loses them when it stops.",
 ];
 
 /// Why llama-swap answers only a client that holds ai-ctl's API key,
@@ -1878,8 +1879,9 @@ apiKeys: ["${env.AI_CTL_API_KEY}"]
 
 # llama-swap keeps a line a request here, for the language models as for the
 # image and speech ones: its model, its duration and its tokens, and of a
-# failed request the first 500 bytes of its error, which may quote the prompt.
-# It holds the last 1000 in memory only otherwise, and loses them when it stops.
+# failed request the first 500 bytes of its error, which may quote the prompt;
+# and a pause of the models, which a stop no longer ends. It holds the last
+# 1000 requests in memory only otherwise, and loses them when it stops.
 store:
   path: "/state/gateway/files/activity.sqlite"
 

@@ -197,7 +197,10 @@ inventory is missing, a backend in use has no current build or one made without 
 recipe now applies or one of its CMake options at its value, a path or value contains `${`, which llama-swap would read as a macro, the
 inventory's `vram_margin_mib` leaves the models none of the GPU's memory, or the GPU cannot be
 read, since the models are sized to its memory. Each model takes its VRAM budget from one pool,
-which llama-swap's `capacity` router shares among the models it runs together.
+which llama-swap's `capacity` router shares among the models it runs together. llama-swap's
+`-validate` also checks that its activity store's directory, the gateway's, exists and can be
+written: on a machine where no `ai-ctl up` has made it yet, it refuses this configuration
+([docs/commands.md](docs/commands.md#gateway-config)).
 
 ### Run the gateway
 

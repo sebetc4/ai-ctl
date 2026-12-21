@@ -32,9 +32,12 @@ the user, which can read everything ai-ctl reads.
   `/health` and `/wol-health`, the same handler, which tell only whether a gateway runs,
   `/favicon.ico`, the web UI's manifest and two icons, the redirects of `GET /` and `/ui` to
   `/ui/` and of `GET /upstream` to the UI's list of models, the CORS preflight, an `OPTIONS`
-  on any route answered 204 before the key is asked, and since v281 the UI's pages under `/ui/`,
+  on any route answered 204 before the key is asked, since v281 the UI's pages under `/ui/`,
   its sign-in form among them, which hold no data, all the UI shows coming from `/api/` and the
-  model routes: each tells only that a gateway runs, as `/health` does. Probed on v285 on
+  model routes, and the session route `/api/ui/session`: its sign-out, `DELETE`, answered 204 to
+  the gateway's own origin and 403 otherwise, and its sign-in, `POST`, answered 403 before the
+  key is asked when the request is not of the gateway's origin or carries no Bearer key, 429
+  once its attempts run over their limit: each tells only that a gateway runs, as `/health` does. Probed on v285 on
   2026-12-21: `/ui/` and `/ui/login` 200, `/v1/models`, `/running` and `/api/events` 401. Those three redirects and the preflight read in v271's route registrations and
   probed on v271 on 2026-11-12: `GET /` 302, `GET /ui` 308, `GET /upstream` 302,
   `OPTIONS /v1/chat/completions` 204, `/ui/` itself 401 up to v280. Probed again on v270 on 2026-11-07,
