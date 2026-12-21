@@ -1505,6 +1505,44 @@ mod tests {
     }
 
     #[test]
+    fn a_fresh_request_basalt_restores_ends_the_run() {
+        let mut world = World::basalt();
+        // Its clear leaves the parked conversation in place.
+        world.chat.parked = Some(Default::default());
+        let error = world.run(&[Scenario::Prefill]).0.unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "prefill 2 took 40959 tokens of its prompt from the server's cache, where it must \
+             read it whole"
+        );
+    }
+
+    #[test]
+    fn every_fresh_step_served_from_the_cache_ends_the_run() {
+        for (scenario, step) in [
+            (Scenario::Depth, "the fill at 8192 tokens took "),
+            (Scenario::Prefill, "prefill 1 took "),
+            (Scenario::Session, "turn 1 of session 1 took "),
+        ] {
+            let mut world = World::new();
+            world.chat.ignores_cache_prompt = true;
+            let error = world.run(&[scenario]).0.unwrap_err().to_string();
+            assert!(error.starts_with(step), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_clear_basalt_refuses_ends_the_run() {
+        let mut world = World::basalt();
+        world.server.clear_fails = true;
+        let error = world.run(&[Scenario::Prefill]).0.unwrap_err();
+        assert_eq!(
+            format!("{error:#}"),
+            "before prefill 1: answered 504: the engine did not answer"
+        );
+    }
+
+    #[test]
     fn a_fresh_request_served_from_the_cache_ends_the_run() {
         let mut world = World::new();
         world.chat.ignores_cache_prompt = true;

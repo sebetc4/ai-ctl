@@ -377,6 +377,25 @@ mod tests {
     }
 
     #[test]
+    fn a_reply_from_basalt_gives_its_timings_before_its_usage() {
+        let basalt = include_bytes!("../../tests/fixtures/basalt-0.8.0-chat-stream.http");
+        let sample = reply_to(basalt).unwrap().sample;
+        let server = sample.server.unwrap();
+        assert_eq!(
+            (server.cache_n, server.prompt_n, server.predicted_n),
+            (0, 38, 51)
+        );
+        assert_eq!(
+            server.drafts,
+            Some(Drafts {
+                proposed: 53,
+                accepted: 44
+            })
+        );
+        assert_eq!(sample.usage.unwrap().prompt_tokens, 38);
+    }
+
+    #[test]
     fn a_chunked_reply_from_llama_server_reads_alike() {
         let reply = reply_to(DIRECT).unwrap();
         assert_eq!(reply.content, "Hello there, my friend.");

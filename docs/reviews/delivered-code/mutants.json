@@ -1599,6 +1599,56 @@
       "test": "application::bench::tests::on_basalt_the_plan_leaves_the_tokens_its_engine_keeps_free",
       "review": "2026-12-21-basalt-adoption-phase-4",
       "finding": 3
+    },
+    {
+      "id": "M172",
+      "kind": "a guard kept for one engine alone",
+      "file": "src/application/bench.rs",
+      "text": ".filter(|&cached| step.fresh() && cached > 0)",
+      "replacement": ".filter(|&cached| llama_server && step.fresh() && cached > 0)",
+      "test": "application::bench::tests::a_fresh_request_basalt_restores_ends_the_run",
+      "review": "2026-12-21-basalt-adoption-phase-4",
+      "finding": 7
+    },
+    {
+      "id": "M173",
+      "kind": "a guard kept for one step alone",
+      "file": "src/application/bench.rs",
+      "text": ".filter(|&cached| step.fresh() && cached > 0)",
+      "replacement": ".filter(|&cached| matches!(step, Step::Prefill { .. }) && cached > 0)",
+      "test": "application::bench::tests::every_fresh_step_served_from_the_cache_ends_the_run",
+      "review": "2026-12-21-basalt-adoption-phase-4",
+      "finding": 7
+    },
+    {
+      "id": "M174",
+      "kind": "a `?` swallowing its error",
+      "file": "src/application/bench.rs",
+      "text": "                .with_context(|| format!(\"before {step}\"))?;",
+      "replacement": "                .ok();",
+      "test": "application::bench::tests::a_clear_basalt_refuses_ends_the_run",
+      "review": "2026-12-21-basalt-adoption-phase-4",
+      "finding": 8
+    },
+    {
+      "id": "M175",
+      "kind": "a field read only beside another",
+      "file": "src/infrastructure/chat_api.rs",
+      "text": "if let Some(timings) = chunk.timings {",
+      "replacement": "if let Some(timings) = chunk.timings.filter(|_| chunk.usage.is_some()) {",
+      "test": "infrastructure::chat_api::tests::a_reply_from_basalt_gives_its_timings_before_its_usage",
+      "review": "2026-12-21-basalt-adoption-phase-4",
+      "finding": 9
+    },
+    {
+      "id": "M176",
+      "kind": "a client's limit past the context served",
+      "file": "deploy/opencode.json",
+      "text": "\"limit\": { \"context\": 122880, \"output\": 24576 }",
+      "replacement": "\"limit\": { \"context\": 139264, \"output\": 24576 }",
+      "test": "infrastructure::inventory_file::tests::opencodes_limits_fit_the_shipped_contexts",
+      "review": "2026-12-21-basalt-adoption-phase-4",
+      "finding": 11
     }
   ]
 }
