@@ -1129,6 +1129,36 @@
       "test": "domain::gateway_config::tests::a_gateway_directory_the_yaml_cannot_hold_is_refused_for_the_activity_store",
       "review": "2026-12-21-image-video-models-phase-3",
       "finding": 12
+    },
+    {
+      "id": "M125",
+      "kind": "an if guard forced false",
+      "file": "src/application/doctor.rs",
+      "text": ".all(|error| matches!(error, ConfigError::ActivityStorePath(_)))",
+      "replacement": ".all(|_| false)",
+      "test": "application::doctor::tests::an_activity_store_the_state_directory_gives_is_not_sent_to_the_inventory",
+      "review": "2026-12-21-release-0-4-2",
+      "finding": 19
+    },
+    {
+      "id": "M126",
+      "kind": "a match arm removed",
+      "file": "src/domain/text.rs",
+      "text": "'\\u{2028}' | '\\u{2029}' | '\\u{fffe}' | '\\u{ffff}'",
+      "replacement": "'\\u{2028}' | '\\u{2029}'",
+      "test": "domain::gateway_config::tests::a_gateway_directory_the_yaml_cannot_hold_is_refused_for_the_activity_store",
+      "review": "2026-12-21-release-0-4-2",
+      "finding": 7
+    },
+    {
+      "id": "M127",
+      "kind": "a guard loosened",
+      "file": "src/domain/gateway_config.rs",
+      "text": "!path.contains(\"${\")",
+      "replacement": "!path.contains('$')",
+      "test": "domain::gateway_config::tests::a_gateway_directory_holding_a_dollar_braces_a_hash_or_a_percent_is_kept_for_the_activity_store",
+      "review": "2026-12-21-release-0-4-2",
+      "finding": 8
     }
   ]
 }

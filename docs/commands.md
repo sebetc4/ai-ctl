@@ -437,7 +437,8 @@ the release or the recipe's patches, rebased since onto a newer one, no longer a
 a current build that cannot be read, `<ref>` is its id, its commit unreadable with it, and a
 build from a commit needs its full commit there once ai-ctl's clone of the project no longer
 holds the commit; when a path or value contains `${`, which llama-swap would read as a
-macro, or a control character or a line separator, or a path is not UTF-8, when the gateway's directory holds a `?`,
+macro, or a control character, a line separator, U+FFFE or U+FFFF, which llama-swap's YAML
+parser refuses, or a path is not UTF-8, when the gateway's directory holds a `?`,
 where llama-swap's SQLite driver would end the path of its activity store, when the GPU cannot be read, since the models
 are sized to its memory, or when the inventory's `vram_margin_mib` leaves the pool nothing of it. The error lists every value the
 configuration cannot hold, of every model.

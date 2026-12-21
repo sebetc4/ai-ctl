@@ -686,6 +686,8 @@ pub struct FakeGateway {
     pub log_tail_fails: bool,
     pub record_fails: bool,
     pub signal_fails: bool,
+    /// The gateway's directory, [`GATEWAY_DIR`] when unset.
+    pub dir: Option<&'static str>,
 }
 
 /// The fake gateway's directory.
@@ -788,7 +790,10 @@ impl GatewayProcess for FakeGateway {
         Ok(self.config.borrow().clone())
     }
     fn server_files(&self) -> ServerFiles<'_> {
-        server_files()
+        ServerFiles {
+            dir: Path::new(self.dir.unwrap_or(GATEWAY_DIR)),
+            ..server_files()
+        }
     }
 
     fn start(

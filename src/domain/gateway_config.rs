@@ -242,7 +242,8 @@ pub enum ConfigError {
     NoPool { margin_mib: u32, gpu_mib: u64 },
     #[error(
         "llama-swap's activity store cannot be {0:?}: its path must be UTF-8, with no `${{`, \
-         `?`, control character or line separator"
+         `?`, control character or line separator; it lies under XDG_STATE_HOME, or \
+         ~/.local/state when that is unset: set XDG_STATE_HOME to an absolute path without them"
     )]
     ActivityStorePath(PathBuf),
 }
@@ -1679,6 +1680,14 @@ mod tests {
                 "\"/state/a\\u{2028}  evil:/activity.sqlite\"",
             ),
             (
+                "/state/a\u{fffe}b".as_ref(),
+                "\"/state/a\\u{fffe}b/activity.sqlite\"",
+            ),
+            (
+                "/state/a\u{ffff}b".as_ref(),
+                "\"/state/a\\u{ffff}b/activity.sqlite\"",
+            ),
+            (
                 Path::new(std::ffi::OsStr::from_bytes(b"/home/s\xe9b")),
                 "\"/home/s\\xE9b/activity.sqlite\"",
             ),
@@ -1687,11 +1696,31 @@ mod tests {
                 refusals(dir),
                 [format!(
                     "llama-swap's activity store cannot be {shown}: its path must be UTF-8, with no \
-                     `${{`, `?`, control character or line separator"
+                     `${{`, `?`, control character or line separator; it lies under \
+                     XDG_STATE_HOME, or ~/.local/state when that is unset: set XDG_STATE_HOME to \
+                     an absolute path without them"
                 )]
             );
         }
         assert_eq!(refusals(Path::new("/home/me/AI \"state\"")), [""; 0]);
+    }
+
+    #[test]
+    fn a_gateway_directory_holding_a_dollar_braces_a_hash_or_a_percent_is_kept_for_the_activity_store()
+     {
+        let yaml = generated_in(
+            (parts(), runtimes()),
+            ServerFiles {
+                dir: Path::new("/home/a$b{c}#d%3F"),
+                ..server_files()
+            },
+        )
+        .unwrap()
+        .to_yaml();
+        assert!(
+            yaml.contains("store:\n  path: \"/home/a$b{c}#d%3F/activity.sqlite\"\n"),
+            "{yaml}"
+        );
     }
 
     #[test]

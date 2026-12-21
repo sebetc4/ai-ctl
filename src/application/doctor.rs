@@ -11,7 +11,7 @@ use anyhow::Result;
 
 use crate::domain::diagnostics::{Check, Report, Section, Status};
 use crate::domain::gateway::{OLDEST, PINNED, SwapStanding, swap_standing};
-use crate::domain::gateway_config::{GPU_DEVICE, InvalidConfig};
+use crate::domain::gateway_config::{ConfigError, GPU_DEVICE, InvalidConfig};
 use crate::domain::inventory::{Inventory, Model, UnsupportedVersion, built_projects};
 use crate::domain::machine::{CdiSpec, Gpu, GpuProcess, Probed, Tool};
 use crate::domain::recipe::{RECIPES, Recipe, recipe};
@@ -33,6 +33,10 @@ use super::toolchain::{self, fix};
 
 /// The architecture native builds target.
 const BLACKWELL: u32 = 12;
+/// The remedy of an activity store's path the state directory gives, which
+/// no edit of the inventory cures.
+const STATE_HOME_REMEDY: &str =
+    "set XDG_STATE_HOME to an absolute path with no `${`, `?`, control character or line separator";
 /// The device the gateway gives a model's container.
 const CDI_ALL: &str = GPU_DEVICE;
 /// Below this, a process holds a background context: in hybrid graphics the
@@ -259,12 +263,21 @@ impl Doctor<'_> {
                     prepared.listen
                 ),
             ),
-            Err(err) if err.downcast_ref::<InvalidConfig>().is_some() => Check::fail(
-                NAME,
-                format!("{err:#}"),
-                fix(format!("fix {}", self.inventory.location().display())),
-            ),
-            Err(_) => Check::skip(NAME, "needs the inventory, its builds and the GPU"),
+            Err(err) => match err.downcast_ref::<InvalidConfig>() {
+                Some(InvalidConfig(errors))
+                    if errors
+                        .iter()
+                        .all(|error| matches!(error, ConfigError::ActivityStorePath(_))) =>
+                {
+                    Check::fail(NAME, format!("{err:#}"), fix(STATE_HOME_REMEDY))
+                }
+                Some(_) => Check::fail(
+                    NAME,
+                    format!("{err:#}"),
+                    fix(format!("fix {}", self.inventory.location().display())),
+                ),
+                None => Check::skip(NAME, "needs the inventory, its builds and the GPU"),
+            },
         }
     }
 
@@ -3216,6 +3229,22 @@ mod tests {
                 Status::Fail,
                 refusal.as_str(),
                 Some("fix /home/user/.config/ai-ctl/inventory.toml")
+            )
+        );
+    }
+
+    #[test]
+    fn an_activity_store_the_state_directory_gives_is_not_sent_to_the_inventory() {
+        let mut side = GatewaySide::new();
+        side.gateway.dir = Some("/state/a?b/gateway");
+        let report = side.report();
+        let (status, _, remedy) = outcome(check(&report, "Gateway configuration"));
+        assert_eq!(status, Status::Fail);
+        assert_eq!(
+            remedy,
+            Some(
+                "set XDG_STATE_HOME to an absolute path with no `${`, `?`, control character or \
+                 line separator"
             )
         );
     }
