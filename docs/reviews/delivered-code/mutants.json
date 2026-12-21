@@ -1134,8 +1134,8 @@
       "id": "M125",
       "kind": "an if guard forced false",
       "file": "src/application/doctor.rs",
-      "text": "ConfigError::OwnPath { variable, .. } => format!(",
-      "replacement": "ConfigError::OwnPath { variable, .. } if false => format!(",
+      "text": "ConfigError::OwnPath { variable, .. } => own_path_remedy(variable),",
+      "replacement": "ConfigError::OwnPath { variable, .. } if false => own_path_remedy(variable),",
       "test": "application::doctor::tests::an_activity_store_the_state_directory_gives_is_not_sent_to_the_inventory",
       "review": "2026-12-21-release-0-4-2",
       "finding": 19

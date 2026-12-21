@@ -12,7 +12,7 @@ use anyhow::Result;
 use crate::domain::build::{Build, BuildId};
 use crate::domain::diagnostics::{Check, Report, Section, Status};
 use crate::domain::gateway::{OLDEST, PINNED, SwapStanding, swap_standing};
-use crate::domain::gateway_config::{ConfigError, GPU_DEVICE, InvalidConfig};
+use crate::domain::gateway_config::{ConfigError, GPU_DEVICE, InvalidConfig, own_path_remedy};
 use crate::domain::inventory::{Inventory, Model, built_projects};
 use crate::domain::machine::{CdiSpec, Gpu, GpuProcess, Probed, Tool};
 use crate::domain::recipe::{RECIPES, Recipe, recipe};
@@ -264,10 +264,7 @@ impl Doctor<'_> {
                     let mut remedies: Vec<String> = Vec::new();
                     for error in errors {
                         let remedy = match error {
-                            ConfigError::OwnPath { variable, .. } => format!(
-                                "set {variable} to an absolute path with no `${{`, `?`, control \
-                                 character, line separator, U+FFFE or U+FFFF"
-                            ),
+                            ConfigError::OwnPath { variable, .. } => own_path_remedy(variable),
                             _ => format!("fix {}", self.inventory.location().display()),
                         };
                         if !remedies.contains(&remedy) {
@@ -3323,8 +3320,10 @@ mod tests {
         assert_eq!(
             remedy,
             Some(
-                "set XDG_STATE_HOME to an absolute path with no `${`, `?`, control character, \
-                 line separator, U+FFFE or U+FFFF"
+                "move the `ai-ctl` directory under XDG_STATE_HOME, or under its default in the \
+                 home directory when it is unset, into a directory whose absolute path is UTF-8, \
+                 with no `${`, `?`, control character, line separator, U+FFFE or U+FFFF, and set \
+                 XDG_STATE_HOME to that directory"
             )
         );
     }
@@ -3344,8 +3343,10 @@ mod tests {
         side.builds
             .other_currents
             .insert("audio.cpp".into(), v0_9_5);
-        let state = "set XDG_STATE_HOME to an absolute path with no `${`, `?`, control character, \
-                     line separator, U+FFFE or U+FFFF";
+        let state = "move the `ai-ctl` directory under XDG_STATE_HOME, or under its default in \
+                     the home directory when it is unset, into a directory whose absolute path is \
+                     UTF-8, with no `${`, `?`, control character, line separator, U+FFFE or \
+                     U+FFFF, and set XDG_STATE_HOME to that directory";
         let mut parts = with_an_audiocpp_model(&[]);
         side.inventory = stored(parts.clone());
         let refused = side.check("Gateway configuration");

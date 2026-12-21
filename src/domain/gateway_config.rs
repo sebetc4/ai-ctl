@@ -255,10 +255,8 @@ pub enum ConfigError {
     )]
     NoPool { margin_mib: u32, gpu_mib: u64 },
     #[error(
-        "llama-swap's configuration cannot hold {path:?}: it must be UTF-8, with no `${{`, `?`, \
-         control character, line separator, U+FFFE or U+FFFF; it lies under {variable}, or that \
-         directory's default in the home directory when it is unset: set {variable} to an \
-         absolute path without them"
+        "llama-swap's configuration cannot hold {path:?}: {}",
+        own_path_remedy(variable)
     )]
     OwnPath {
         /// The environment variable that moves ai-ctl's directory holding
@@ -266,6 +264,18 @@ pub enum ConfigError {
         variable: &'static str,
         path: PathBuf,
     },
+}
+
+/// How to move ai-ctl's directory under `variable` to a path the
+/// configuration can hold, with the variable: the variable alone would leave
+/// ai-ctl's builds, releases and key behind it.
+pub fn own_path_remedy(variable: &str) -> String {
+    format!(
+        "move the `ai-ctl` directory under {variable}, or under its default in the home directory \
+         when it is unset, into a directory whose absolute path is UTF-8, with no `${{`, `?`, \
+         control character, line separator, U+FFFE or U+FFFF, and set {variable} to that \
+         directory"
+    )
 }
 
 /// Every reason the inventory cannot be written as a configuration, in the
@@ -1756,10 +1766,11 @@ mod tests {
             assert_eq!(
                 refusals(dir),
                 [format!(
-                    "llama-swap's configuration cannot hold {shown}: it must be UTF-8, with no \
-                     `${{`, `?`, control character, line separator, U+FFFE or U+FFFF; it lies under \
-                     XDG_STATE_HOME, or that directory's default in the home directory when it is \
-                     unset: set XDG_STATE_HOME to an absolute path without them"
+                    "llama-swap's configuration cannot hold {shown}: move the `ai-ctl` directory \
+                     under XDG_STATE_HOME, or under its default in the home directory when it is \
+                     unset, into a directory whose absolute path is UTF-8, with no `${{`, `?`, \
+                     control character, line separator, U+FFFE or U+FFFF, and set XDG_STATE_HOME \
+                     to that directory"
                 )]
             );
         }
