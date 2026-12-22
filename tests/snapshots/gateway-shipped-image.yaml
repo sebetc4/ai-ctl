@@ -709,8 +709,3 @@ upstream:
   ignorePaths:
     - "^/sdcpp/v1/jobs/"
     - ".*\\.(js|json|css|png|gif|jpg|jpeg|ico|txt)$"
-
-hooks:
-  on_startup:
-    preload:
-      - "qwen3.8-27b-basalt"

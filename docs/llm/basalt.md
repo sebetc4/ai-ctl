@@ -8,7 +8,7 @@ them (`docs/api.md` at v0.10.0). At 8K it decodes the 27B at 154 tokens a second
 gives 79, and Qwen4-35B-A3B at 320 ([bench-results.md](../bench-results.md)).
 
 ai-ctl builds it, `ai-ctl build basalt`, and the gateway serves the inventory's `basalt` models
-with it: `qwen3.8-27b-basalt`, loaded when the gateway starts, and `qwen4-35b-a3b-basalt`
+with it: `qwen3.8-27b-basalt` and `qwen4-35b-a3b-basalt`
 ([stack.md](../stack.md#decisions), 2026-12-15). This document says how it builds, runs, loads
 and fails, and its arguments and settings behind the gateway. The models and their packs, their
 budgets and the clients are in [stack.md](../stack.md), llama.cpp in [llama-cpp.md](llama-cpp.md),

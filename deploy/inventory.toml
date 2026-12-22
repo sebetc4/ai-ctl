@@ -181,8 +181,6 @@ vram_mib = 23893
 ram_mib = 8896
 # The gateway stops it after 30 minutes idle; the next request restarts it.
 ttl = 1800
-# Loaded when the gateway starts.
-preload = true
 
 [models.files]
 model = "Qwen3.8-27B-QUASAR-NVFP4.basalt"

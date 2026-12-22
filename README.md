@@ -210,8 +210,9 @@ ai-ctl down                 # unload the models and stop llama-swap; returns onc
 `up` writes the generated configuration and starts llama-swap on the inventory's `listen` address,
 `127.0.0.1:8080` by default, detached from the terminal in its own process group, then returns
 once its `/health` answers: llama-swap is the only process left, and it loads a model when a
-request names it, or at once for a model with `preload = true`. Before that, `up` pulls the images
-the models run on, and refuses, among the cases [docs/commands.md](docs/commands.md#up) lists,
+request names it, or at once for a model with `preload = true`, none in the shipped inventory.
+Before that, `up` pulls the images the models run on, and refuses, among the cases
+[docs/commands.md](docs/commands.md#up) lists,
 when a project a model runs on has no current build, when the GPU cannot be read, when the address
 is taken, when a model runs natively and the user's systemd does not answer, as from cron, or when
 processes an earlier gateway left hold GPU memory — a gateway killed with SIGKILL leaves its
@@ -360,7 +361,7 @@ dir = "llm/qwen3.8-27b"            # relative to models_dir
 ctx_size = 98304
 vram_mib = 20876
 ttl = 1800                         # seconds idle before the gateway stops it
-preload = true
+preload = true                     # loaded as the gateway starts, before any request
 
 [models.files]                     # llama-server flag -> file in `dir`
 model = "Qwen3.8-27B-UD-Q4_K_M.gguf"

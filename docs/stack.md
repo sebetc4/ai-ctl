@@ -20,9 +20,9 @@ which `ai-ctl init` installs; that file is the source of truth for every value q
 |---|---|
 | Engine | **Basalt** for Qwen3.8-27B and Qwen4-35B-A3B, **llama.cpp** (`llama-server`) for the 27B as the fallback, one process per model ([Decisions](#decisions)) |
 | Runtime | **Native builds** from source, at each project's releases `vX.Y.Z`: llama.cpp for sm_120a, its official `server-cuda` and `server-cuda13` images as a second runtime, for comparison; Basalt with the Python its server runs on, inside the build ([llm/basalt.md](llm/basalt.md)) |
-| Gateway | **llama-swap**, the single entry point: it starts and stops the backends by the request's `model` field; **ai-ctl** runs it between `up` and `down`, with no unit file and no service; each backend runs in a transient systemd scope, ai-ctl's guard at the head of its command ([gpu/ram.md](gpu/ram.md)) |
+| Gateway | **llama-swap**, the single entry point: it starts and stops the backends by the request's `model` field, none before a request names it ([Decisions](#decisions)); **ai-ctl** runs it between `up` and `down`, with no unit file and no service; each backend runs in a transient systemd scope, ai-ctl's guard at the head of its command ([gpu/ram.md](gpu/ram.md)) |
 | Second engine | **vLLM**, only for a targeted NVFP4 test. **SGLang abandoned** on this machine |
-| Chat models | **Qwen3.8-27B** on Basalt, its QUASAR NVFP4 pack, preloaded; **Qwen4-35B-A3B** on Basalt, its NVFP4 pack; **Qwen3.8-27B** on llama.cpp, GGUF UD-Q4_K_M + MTP head; each under an id of its own |
+| Chat models | **Qwen3.8-27B** on Basalt, its QUASAR NVFP4 pack; **Qwen4-35B-A3B** on Basalt, its NVFP4 pack; **Qwen3.8-27B** on llama.cpp, GGUF UD-Q4_K_M + MTP head; each under an id of its own |
 | Concurrency | **1 slot**: one request at a time, with the whole context |
 | Context | 144K tokens for the 27B on Basalt, an image read at any point ([Decisions](#decisions)), 512K for Qwen4-35B-A3B, both in 4-bit KV; 96K for the 27B on llama.cpp, with MTP |
 | Endpoint | The gateway: `http://127.0.0.1:8080/v1` (OpenAI) and `/v1/messages` (Anthropic) |
@@ -101,7 +101,7 @@ against vLLM and SGLang, its native build or image, arguments and settings.
 | | Qwen3.8-27B, Basalt | Qwen4-35B-A3B, Basalt | Qwen3.8-27B, llama.cpp |
 |---|---|---|---|
 | Id | `qwen3.8-27b-basalt` | `qwen4-35b-a3b-basalt` | `qwen3.8-27b-llama` |
-| Role | The clients' default, loaded when the gateway starts | The fastest, and the longest context; no fallback | The 27B should Basalt fail |
+| Role | The clients' default | The fastest, and the longest context; no fallback | The 27B should Basalt fail |
 | Architecture | Dense 27B, hybrid attention | Mixture of experts, 35B, 3B active: 256 routed experts per layer, 8 per token, and a shared one; hybrid attention | Dense 27B, hybrid attention |
 | Files | QUASAR NVFP4 pack (21.1 GB), its MTP and DFlash 2 drafters inside | NVFP4 pack (34.4 GB), its MTP and DFlash 2 drafters inside | UD-Q4_K_M as re-uploaded on 2026-11-11, UD3.1 (16.6 GB), + MTP Q4_0 (1.37 GB) |
 | Vision | Yes, its tower inside the pack, on the GPU | Yes, its tower inside the pack, on the GPU | Yes, `mmproj-F16` (~0.9 GB, kept on the CPU) |
@@ -466,7 +466,7 @@ For a text task, later:
   answers to the same name (`--alias`);
 - each model's limits, its context and 24,576 tokens of output within its `ctx_size`: 122,880 for
   `qwen3.8-27b-basalt`, 499,712 for `qwen4-35b-a3b-basalt`, 73,728 for `qwen3.8-27b-llama`; the
-  default model and `small_model` `qwen3.8-27b-basalt`, which the gateway loads at its start;
+  default model and `small_model` `qwen3.8-27b-basalt`;
 - `"reasoning": true` and `"interleaved": {"field": "reasoning_content"}` to send the reasoning back
   in the history;
 - **`small_model` pointing at the local model.** Otherwise OpenCode uses a remote model by default
@@ -536,6 +536,24 @@ Basalt's drafts are read there by position ([bench.md](bench.md#basalt)).
 ---
 
 ## Decisions
+
+### 2026-12-22 — No model loaded at the gateway's start
+
+Decided by the user on 2026-12-22, outside a roadmap: the shipped inventory marks no model
+`preload = true`, so that `ai-ctl up` starts llama-swap alone and the first request loads the model
+it names. It shapes §1, §5 and §7.2.
+
+- Set aside: the clients' default, `qwen3.8-27b-basalt`, loaded at the start, though it is the most
+  common use: a first request for another model, such as an image, waits for the 27B to load, then
+  to stop, before its own model starts.
+- Set aside: `ai-ctl up <model>`, which would load a model a few seconds before the first request
+  that names it does.
+- Facts: the 27B on Basalt is ready 5.8 s after its start and gives its VRAM back 1.2 s after a
+  SIGTERM (probes of 2026-12-17 on v0.8.0, roadmap `basalt-adoption`). A request whose model would
+  evict one still loading waits in llama-swap's queue until that load ends (v285's
+  `internal/router/scheduler/fifo.go`, read on 2026-12-22).
+- Facts: the choice costs the first request to the 27B after `up` the wait for its load, as every
+  model's first request after the 30 minutes idle of its `ttl`.
 
 ### 2026-12-21 — The KV in `nvfp4`, set per model
 

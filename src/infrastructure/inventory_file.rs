@@ -410,12 +410,11 @@ mod tests {
         assert_eq!(basalt["fit-max-tokens"], FlagValue::Bool(true));
         assert_eq!(basalt.len(), 4);
 
-        // The 27B on Basalt, loaded at the gateway's start.
+        // The 27B on Basalt.
         let main = &inventory.models()[0];
         assert_eq!(main.backend, "basalt-native");
         assert_eq!(main.ctx_size, Some(147456));
         assert_eq!(main.vram_mib, 23893);
-        assert!(main.preload);
         assert_eq!(
             inventory.model_dir(main),
             PathBuf::from("/data/models/llm/qwen3.8-27b/basalt")
@@ -428,7 +427,6 @@ mod tests {
             )])
         );
         let qwen4 = &inventory.models()[1];
-        assert!(!qwen4.preload);
         assert_eq!(qwen4.ctx_size, Some(524288));
         assert_eq!(qwen4.vram_mib, 23413);
         assert_eq!(qwen4.flags["mmap-experts"], FlagValue::Bool(true));
@@ -439,7 +437,6 @@ mod tests {
         assert_eq!(llama.ctx_size, Some(98304));
         assert_eq!(llama.vram_mib, 20876);
         assert_eq!(llama.ttl, Some(1800));
-        assert!(!llama.preload);
         assert_eq!(
             llama.flags["spec-type"],
             FlagValue::Text("draft-mtp".into())
@@ -462,6 +459,12 @@ mod tests {
     }
 
     #[test]
+    fn the_shipped_inventory_preloads_no_model() {
+        let inventory = shipped("/data/models");
+        assert!(!inventory.models().iter().any(|model| model.preload));
+    }
+
+    #[test]
     fn the_readme_example_is_valid() {
         let readme = include_str!("../../README.md");
         let section = &readme[readme.find("## The Inventory").unwrap()..];
@@ -469,6 +472,7 @@ mod tests {
         let end = start + section[start..].find("```").unwrap();
         let inventory = parse(&section[start..end]).unwrap();
         assert_eq!(inventory.models()[0].id, "qwen3.8-27b-llama");
+        assert!(inventory.models()[0].preload);
         assert_eq!(inventory.backends().len(), 2);
     }
 

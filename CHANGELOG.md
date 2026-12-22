@@ -3,6 +3,7 @@
 ## 0.4.4 — unreleased
 
 - `qwen3.8-27b-llama` reads its model file from `llm/qwen3.8-27b/`, beside its projector and its MTP head, where the shipped inventory of 0.4.3 named a folder `ud3.1/` under it: when the file is missing, the `hf download` command `doctor` gives now names its path on the Hub. An inventory installed by 0.4.3 still reads `ud3.1/`; to move it, run `mv <models_dir>/llm/qwen3.8-27b/ud3.1/Qwen3.8-27B-UD-Q4_K_M.gguf <models_dir>/llm/qwen3.8-27b/`, which replaces the upload before UD3.1 if it is still there, write `model = "Qwen3.8-27B-UD-Q4_K_M.gguf"` in that model's `[models.files]`, then run `ai-ctl down` and `ai-ctl up`.
+- `ai-ctl up` loads no model with the shipped inventory, where it loaded `qwen3.8-27b-basalt`: a first request for another model, such as an image, no longer waits for the 27B to load, then to stop. The first request to the 27B after `up` waits for its load instead, about 6 s, as it did already after 30 minutes idle. `preload = true` stays a key of the inventory, for a model to load as the gateway starts. An inventory installed by an earlier release still has it: remove that line from its model, then run `ai-ctl down` and `ai-ctl up`.
 
 ## 0.4.3 — 2026-12-21
 
