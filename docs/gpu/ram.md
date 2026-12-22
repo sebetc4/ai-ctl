@@ -33,6 +33,21 @@ No process is added between llama-swap and the server: the PID, the signals and 
 llama-swap follows are the server's own. Nothing runs when a model stops; the next start drops the
 records whose process is gone.
 
+### The Reserve
+
+`ram_reserve_mib` is what the desktop, the editor and the virtual machines keep. An eighth of the
+machine's RAM, `MemTotal`, rounded up to the GiB, suits one that also serves as a desktop: `doctor`
+proposes it to an inventory that sets none.
+
+| RAM | `ram_reserve_mib` | `earlyoom` acts, at the most |
+|---|---|---|
+| 16 GiB | 2048 | 1570 MiB available |
+| 32 GiB | 4096 | 3190 |
+| 64 GiB | 8192 | 6370 |
+
+Raise it for a machine whose own programs take more, lower it for one that serves models alone, above
+`earlyoom`'s threshold either way.
+
 ### What Is Checked
 
 | The inventory declares | Checked and limited | In its scope, marked |
@@ -76,7 +91,7 @@ the commands, and warns when it is missing, stopped or waits for the swap:
 
 ```bash
 sudo dnf install earlyoom
-sudo sed -i -E "/^EARLYOOM_ARGS=/{s/(^EARLYOOM_ARGS=\"|[[:space:]])-[mMsS][[:space:]]*[0-9.,]+/\1/g; s/^EARLYOOM_ARGS=\"/&-M 6553600,4194304 -s 100,100 /; s/--avoid '\^\((qemu-\.\*\|code\.\*\|)*/--avoid '^(qemu-.*|code.*|/}" /etc/default/earlyoom
+sudo sed -i -E "/^EARLYOOM_ARGS=/{s/(^EARLYOOM_ARGS=\"|[[:space:]])-[mMsS][[:space:]]*[0-9.,]+/\1/g; s/^EARLYOOM_ARGS=\"/&-m 10,6 -s 100,100 /; s/--avoid '\^\((qemu-\.\*\|code\.\*\|)*/--avoid '^(qemu-.*|code.*|/}" /etc/default/earlyoom
 sudo systemctl enable --now earlyoom
 ```
 
@@ -86,13 +101,13 @@ once however often it runs; the line's other options stay.
 
 | Option | Why |
 |---|---|
-| `-M 6553600,4194304` | Asks a program to stop at 6400 MiB available at the most, and kills it at 4096 at the most. `earlyoom` turns each size into a share of the RAM, 10.05 and 6.43 %, then compares it with what programs can use, `MemAvailable` and `AnonPages`, which is less than the whole: it acted at 5450 MiB on 2026-12-20, 91 % of the RAM used. The reserve, 8192 MiB, is above it, so that a start is refused before a running model is in danger |
+| `-m 10,6` | Asks a program to stop once 10 % of the RAM is available, and kills it at 6 %, on a machine of any size. The share is of what programs can use, `MemAvailable` and `AnonPages`, less than the whole: on a machine of 64 GiB whose programs could take 49,760 MiB, it acts at 4976. The reserve, an eighth of the whole, is above it, so that a start is refused before a running model is in danger |
 | `-s 100,100` | Ignores the swap. Fedora's options act only once its free part is under 10 % too, which is the stall itself |
 | `--avoid '^(qemu-.*\|code.*\|…)$'` | Chooses a virtual machine or VS Code after the rest: `earlyoom` takes 300 from their score, and keeps the last `--avoid` it is given, Fedora's, which the names join. Never `--ignore`, which spares any program of such a name, and any account names its own: one called `codehog` that fills the RAM is left alone (`earlyoom` 1.9.0 in `--dryrun`, 2026-12-21) |
 | `--prefer`, `--avoid`'s other names, `-r 0` | Fedora's own, kept |
 
-Fedora's `-m 4` goes with its `-M`: given both, `earlyoom` acts on the lower (earlyoom(1), 1.9.0), so the
-`sed` takes it out too.
+Fedora's `-m 4` and `-M` both go: given a share and a size, `earlyoom` acts on the lower (earlyoom(1),
+1.9.0).
 
 With no model running, it stops another program at the same threshold, a browser's tab for one. When it
 stops Basalt's engine alone, the request gets a 503 that says so, and the next one starts the engine again

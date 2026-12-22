@@ -476,6 +476,8 @@ pub trait StartRecords {
 
 /// The machine's RAM, and what a model's server holds of it.
 pub trait MachineMemory {
+    /// All the RAM the kernel manages, in MiB.
+    fn total_mib(&self) -> Result<u64>;
     /// What programs can still take without swapping, in MiB.
     fn available_mib(&self) -> Result<u64>;
     /// The anonymous and shared memory, in MiB, of the scope `scope` the

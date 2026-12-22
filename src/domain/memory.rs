@@ -11,6 +11,15 @@ use std::fmt;
 /// that the server is the first program stopped when the RAM runs out.
 pub const FIRST_VICTIM: &str = "1000";
 
+/// The RAM ai-ctl suggests to keep for everything that is not a model, on a
+/// machine of `total_mib`: an eighth, rounded up to the GiB. It stays above
+/// the tenth earlyoom acts at, so that a start is refused before a running
+/// model is in danger.
+pub fn suggested_reserve_mib(total_mib: u64) -> u32 {
+    let gib = total_mib.div_ceil(8 * 1024);
+    u32::try_from(gib * 1024).unwrap_or(u32::MAX)
+}
+
 /// What a start is checked against.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budget {
@@ -139,6 +148,33 @@ mod tests {
             model: model.to_owned(),
             ram_mib,
             held_mib,
+        }
+    }
+
+    #[test]
+    fn the_reserve_suggested_is_an_eighth_of_the_ram_rounded_up_to_the_gib() {
+        // `MemTotal` as machines of 8, 16, 32 and 64 GiB give it.
+        for (total_mib, reserve_mib) in [
+            (7_700, 1024),
+            (8_192, 1024),
+            (8_193, 2048),
+            (15_700, 2048),
+            (31_900, 4096),
+            (63_707, 8192),
+        ] {
+            assert_eq!(suggested_reserve_mib(total_mib), reserve_mib, "{total_mib}");
+        }
+    }
+
+    #[test]
+    fn earlyoom_acts_under_the_reserve_and_both_leave_room_for_a_model() {
+        const EARLYOOM_PERCENT: u64 = 10;
+        const DESKTOP_MIB: u64 = 5120;
+        const MODEL_MIB: u64 = 8192;
+        for total_mib in [15_700, 31_900, 63_707] {
+            let reserve_mib = u64::from(suggested_reserve_mib(total_mib));
+            assert!(reserve_mib * 100 > total_mib * EARLYOOM_PERCENT);
+            assert!(total_mib - DESKTOP_MIB - reserve_mib >= MODEL_MIB);
         }
     }
 

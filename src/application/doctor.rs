@@ -18,6 +18,7 @@ use crate::domain::gateway_config::{
 };
 use crate::domain::inventory::{Inventory, Model, built_projects};
 use crate::domain::machine::{CdiSpec, Gpu, GpuProcess, Probed, Tool};
+use crate::domain::memory::suggested_reserve_mib;
 use crate::domain::recipe::{RECIPES, Recipe, recipe};
 use crate::domain::safetensors;
 
@@ -52,20 +53,17 @@ const VRAM_REMEDY: &str = "run the display on the integrated GPU (hybrid graphic
 const CDI_REMEDY: &str = "sudo systemctl enable --now nvidia-cdi-refresh.path nvidia-cdi-refresh.service   # the toolkit then writes /var/run/cdi/nvidia.yaml at boot and when the kernel modules or nvidia-ctk change";
 const CDI_REFRESH_REMEDY: &str = "sudo systemctl start nvidia-cdi-refresh.service   # writes /var/run/cdi/nvidia.yaml again from the libraries on disk";
 const PROFILE_REMEDY: &str = "busctl set-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile s performance   # or choose Performance in the system menu";
-/// The reserve `doctor` proposes, in MiB: above [`EARLYOOM_OPTIONS`]'s
-/// threshold, so that a start is refused before a running model is in
-/// danger.
-const SUGGESTED_RESERVE: u32 = 8192;
 /// The models a check names before it counts the others.
 const UNCHECKED_SHOWN: usize = 3;
 const EARLYOOM_INSTALL: &str = "sudo dnf install earlyoom";
 /// Takes every threshold out of `EARLYOOM_ARGS`, whatever its value, and puts
-/// ai-ctl's at its head, the other options kept: Fedora's own thresholds wait
-/// for 400 MiB available, and the swap full. VS Code and the virtual machines
+/// ai-ctl's at its head, shares of the RAM that hold on any machine, the other
+/// options kept: Fedora's own thresholds wait for 400 MiB available, and the
+/// swap full. VS Code and the virtual machines
 /// join Fedora's `--avoid`, once however often it runs, since earlyoom keeps
 /// the last `--avoid` alone: chosen after the rest, never exempt by a name
 /// that any account can give its program, as `--ignore` would make them.
-pub(crate) const EARLYOOM_OPTIONS: &str = r#"sudo sed -i -E "/^EARLYOOM_ARGS=/{s/(^EARLYOOM_ARGS=\"|[[:space:]])-[mMsS][[:space:]]*[0-9.,]+/\1/g; s/^EARLYOOM_ARGS=\"/&-M 6553600,4194304 -s 100,100 /; s/--avoid '\^\((qemu-\.\*\|code\.\*\|)*/--avoid '^(qemu-.*|code.*|/}" /etc/default/earlyoom   # acts at 6400 MiB available at the most, whatever the swap; VS Code and the virtual machines join Fedora's --avoid, chosen last"#;
+pub(crate) const EARLYOOM_OPTIONS: &str = r#"sudo sed -i -E "/^EARLYOOM_ARGS=/{s/(^EARLYOOM_ARGS=\"|[[:space:]])-[mMsS][[:space:]]*[0-9.,]+/\1/g; s/^EARLYOOM_ARGS=\"/&-m 10,6 -s 100,100 /; s/--avoid '\^\((qemu-\.\*\|code\.\*\|)*/--avoid '^(qemu-.*|code.*|/}" /etc/default/earlyoom   # acts at 10 % of the RAM available, whatever the swap; VS Code and the virtual machines join Fedora's --avoid, chosen last"#;
 const EARLYOOM_START: &str = "sudo systemctl enable --now earlyoom";
 const EARLYOOM_RESTART: &str = "sudo systemctl restart earlyoom";
 const SWAP_REMEDY: &str = "ai-ctl gateway install";
@@ -450,9 +448,12 @@ impl Doctor<'_> {
                 NAME,
                 "the inventory sets no `ram_reserve_mib`: no start is checked against the RAM, \
                  and no server is limited",
-                fix(format!(
-                    "add `ram_reserve_mib = {SUGGESTED_RESERVE}` under [gateway] in {location}"
-                )),
+                self.memory.total_mib().ok().map(|total_mib| {
+                    format!(
+                        "add `ram_reserve_mib = {}` under [gateway] in {location}",
+                        suggested_reserve_mib(total_mib)
+                    )
+                }),
             );
         };
         let models = inventory.models();
@@ -1240,6 +1241,7 @@ mod tests {
             cdi: FakeCdi::healthy(),
             power: FakePower::healthy(),
             memory: FakeMemory {
+                total: 63_707,
                 available: 45000,
                 ..FakeMemory::default()
             },
@@ -2235,11 +2237,21 @@ mod tests {
             "the inventory sets no `ram_reserve_mib`: no start is checked against the RAM, and \
              no server is limited"
         );
-        let remedy = unset.remedy.unwrap();
+        assert_eq!(
+            unset.remedy.as_deref(),
+            Some(
+                "add `ram_reserve_mib = 8192` under [gateway] in /home/user/.config/ai-ctl/inventory.toml"
+            )
+        );
+        let mut smaller = healthy_host();
+        smaller.memory.total = 15_700;
+        let remedy = ram_check(&smaller, installed(), NAME).remedy.unwrap();
         assert!(
-            remedy.starts_with("add `ram_reserve_mib = 8192` under [gateway] in "),
+            remedy.starts_with("add `ram_reserve_mib = 2048` "),
             "{remedy}"
         );
+        smaller.memory.total_mib_fails = true;
+        assert_eq!(ram_check(&smaller, installed(), NAME).remedy, None);
         let absent = ram_check(&host, FakeStore(Ok(None)), NAME);
         assert_eq!(
             outcome(&absent),

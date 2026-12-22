@@ -951,14 +951,23 @@ pub type Journal = std::rc::Rc<RefCell<Vec<&'static str>>>;
 /// entry.
 #[derive(Default)]
 pub struct FakeMemory {
+    pub total: u64,
     pub available: u64,
     pub held: BTreeMap<(u32, String), u64>,
+    pub total_mib_fails: bool,
     pub available_mib_fails: bool,
     pub held_mib_fails: bool,
     pub journal: Journal,
 }
 
 impl MachineMemory for FakeMemory {
+    fn total_mib(&self) -> Result<u64> {
+        ensure!(
+            !self.total_mib_fails,
+            "cannot read /proc/meminfo: Too many open files (os error 24)"
+        );
+        Ok(self.total)
+    }
     fn available_mib(&self) -> Result<u64> {
         self.journal.borrow_mut().push("available");
         ensure!(

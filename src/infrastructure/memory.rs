@@ -22,6 +22,13 @@ impl SystemMemory {
             groups: "/sys/fs/cgroup".into(),
         }
     }
+
+    fn meminfo(&self, field: &str) -> Result<u64> {
+        let path = self.proc.join("meminfo");
+        let text = std::fs::read_to_string(&path)
+            .with_context(|| format!("cannot read {}", path.display()))?;
+        field_mib(&text, field).with_context(|| format!("{} gives no {field}", path.display()))
+    }
 }
 
 impl Default for SystemMemory {
@@ -31,11 +38,12 @@ impl Default for SystemMemory {
 }
 
 impl MachineMemory for SystemMemory {
+    fn total_mib(&self) -> Result<u64> {
+        self.meminfo("MemTotal")
+    }
+
     fn available_mib(&self) -> Result<u64> {
-        let path = self.proc.join("meminfo");
-        let text = std::fs::read_to_string(&path)
-            .with_context(|| format!("cannot read {}", path.display()))?;
-        available_mib(&text).with_context(|| format!("{} gives no MemAvailable", path.display()))
+        self.meminfo("MemAvailable")
     }
 
     fn held_mib(&self, pid: u32, scope: &str) -> Result<Option<u64>> {
@@ -58,12 +66,11 @@ impl MachineMemory for SystemMemory {
     }
 }
 
-/// `MemAvailable` in `/proc/meminfo`, in whole MiB; the kernel's `kB` are
-/// KiB.
-fn available_mib(meminfo: &str) -> Option<u64> {
+/// `field` of `/proc/meminfo`, in whole MiB; the kernel's `kB` are KiB.
+fn field_mib(meminfo: &str, field: &str) -> Option<u64> {
     let value = meminfo
         .lines()
-        .find_map(|line| line.strip_prefix("MemAvailable:"))?;
+        .find_map(|line| line.strip_prefix(field)?.strip_prefix(':'))?;
     let kib: u64 = value.strip_suffix("kB")?.trim().parse().ok()?;
     Some(kib >> 10)
 }
@@ -119,9 +126,10 @@ mod tests {
     }
 
     #[test]
-    fn the_available_ram_is_read_in_mib() {
+    fn the_machines_ram_is_read_in_mib() {
         let root = tempfile::tempdir().unwrap();
         let memory = memory(root.path());
+        assert_eq!(memory.total_mib().unwrap(), 63707);
         assert_eq!(memory.available_mib().unwrap(), 48521);
 
         fs::write(memory.proc.join("meminfo"), "MemTotal: 1 kB\n").unwrap();

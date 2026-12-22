@@ -1198,7 +1198,7 @@ mod tests {
             let trigger = trigger(&options);
             assert_eq!(
                 (trigger.available.as_str(), trigger.waits_for_swap),
-                ("6400 MiB", false),
+                ("10 %", false),
                 "{args}: {options:?}"
             );
         }
@@ -1206,8 +1206,8 @@ mod tests {
         assert_eq!(
             options,
             [
-                "-M",
-                "6553600,4194304",
+                "-m",
+                "10,6",
                 "-s",
                 "100,100",
                 "-r",
