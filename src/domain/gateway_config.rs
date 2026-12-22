@@ -336,6 +336,21 @@ pub fn own_path_remedy(variable: &str) -> String {
 #[error("{}", joined(.0))]
 pub struct InvalidConfig(pub Vec<ConfigError>);
 
+/// The models of `inventory` that need more than the `gpu_mib` usable MiB of
+/// the GPU, whatever they run on.
+pub fn past_the_card(inventory: &Inventory, gpu_mib: u64) -> Vec<ConfigError> {
+    inventory
+        .models()
+        .iter()
+        .filter(|model| u64::from(model.vram_mib) > gpu_mib)
+        .map(|model| ConfigError::PastTheCard {
+            model: model.id.clone(),
+            vram_mib: model.vram_mib,
+            gpu_mib,
+        })
+        .collect()
+}
+
 /// Generates the configuration of `inventory` for a GPU of `gpu_mib` usable
 /// MiB, each backend running the program `runtimes` gives for its ID. Only
 /// the backends a model uses need one. The files a server reads are where
@@ -351,7 +366,7 @@ pub fn generate(
         gpu_mib,
         margin_mib: inventory.gateway().vram_margin_mib,
     };
-    let errors = RefCell::new(Vec::new());
+    let errors = RefCell::new(past_the_card(inventory, gpu_mib));
     let models = inventory
         .models()
         .iter()
@@ -451,13 +466,6 @@ fn entry(
         model: &model.id,
         errors,
     };
-    if u64::from(model.vram_mib) > pool.gpu_mib {
-        errors.borrow_mut().push(ConfigError::PastTheCard {
-            model: model.id.clone(),
-            vram_mib: model.vram_mib,
-            gpu_mib: pool.gpu_mib,
-        });
-    }
     let id = model.id.clone();
     let kind = backend.kind;
     let (arguments, file) = match kind {

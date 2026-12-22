@@ -860,6 +860,21 @@ mod tests {
     }
 
     #[test]
+    fn an_unversioned_package_does_not_keep_a_toolkit_without_the_card() {
+        let mut host = FakeToolchain::healthy();
+        host.toolkit = Probed::Found(CudaToolkit {
+            compute_capabilities: vec![(7, 5), (8, 6), (8, 9)],
+            ..toolkit(Version::new(12, 6, 85))
+        });
+        host.toolkit_packages = Probed::Found(vec!["cuda-toolkit".into()]);
+        let inspection = inspect(&host, Some(&gpu()), false);
+        assert_eq!(
+            check(&inspection, "Toolkit packages").remedy.as_deref(),
+            Some("1. sudo dnf install cuda-toolkit-13-4\n2. sudo dnf remove cuda-toolkit")
+        );
+    }
+
+    #[test]
     fn a_healthy_machine_settles_the_toolchain() {
         let inspection = inspect(&FakeToolchain::healthy(), Some(&gpu()), false);
         assert!(

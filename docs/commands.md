@@ -232,7 +232,7 @@ It fails when the inventory is missing or invalid, when a backend in use has no 
 one not installed, one that cannot be read or one made without a patch its recipe now applies, one
 of its CMake options at its value or its Python, with `ai-ctl build use <project> <id>` first when a build of the current
 build's release or a later one, or of any release for a build from a commit or with no current
-build, is installed and holds each of them, the newest such release named, then the commands that build it again: `ai-ctl build <project> --ref <ref> --force`, `<ref>` its
+build, is installed, holds each of them and was made for the machine's card, the newest such release named, then the commands that build it again: `ai-ctl build <project> --ref <ref> --force`, `<ref>` its
 release or, for a build from a commit, its full commit, which builds under the release's id once
 a release tags it, or `ai-ctl build <project>` at the newest release when its project withdrew
 the release or the recipe's patches, rebased since onto a newer one, no longer apply to it; for
@@ -246,7 +246,9 @@ are sized to its memory, or when the inventory's `vram_margin_mib` leaves the po
 fails too on what the card cannot run: a model whose `vram_mib` exceeds the GPU's usable memory, a
 model on an engine that does not run on the card, as Basalt on any but an RTX 50, and a current build
 made for another card, with the commands that build it again. The error lists every value the
-configuration cannot hold and every model past the card's memory.
+configuration cannot hold and every model past the card's memory. When a build is missing or
+refused, or an engine does not run on the card, the models past the card's memory are named first,
+alone.
 
 llama-swap's `-validate` also checks that the store's directory exists and can be written: it
 refuses the configuration on a machine where no `ai-ctl up` has made the gateway's directory yet.

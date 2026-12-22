@@ -736,10 +736,15 @@ pub(crate) fn unreadable_remedy(project: &str, id: &BuildId) -> String {
 
 impl Current {
     /// The installed build, or the error that tells how to get one, a build
-    /// of `store` on its recipe first.
-    pub fn installed(self, store: &dyn BuildStore, project: &str) -> Result<Build> {
+    /// of `store` on its recipe that `serves` first.
+    pub fn installed(
+        self,
+        store: &dyn BuildStore,
+        project: &str,
+        serves: &dyn Fn(&Build) -> bool,
+    ) -> Result<Build> {
         let use_first = |current: Option<&BuildId>, remedy: String| match recipe(project) {
-            Some(recipe) => use_first(store, recipe, current, &|_| true, remedy),
+            Some(recipe) => use_first(store, recipe, current, serves, remedy),
             None => remedy,
         };
         let build = format!("`ai-ctl build {project}`");
@@ -835,8 +840,11 @@ pub fn list(
             let replaced_by = "`ai-ctl build use` or `ai-ctl build`";
             let current = current_or_none(store.current(recipe.project), replaced_by, warn);
             if let Some(id) = &current
-                && let Err(err) =
-                    lookup(id.clone(), &builds, &unreadable).installed(store, recipe.project)
+                && let Err(err) = lookup(id.clone(), &builds, &unreadable).installed(
+                    store,
+                    recipe.project,
+                    &|_| true,
+                )
             {
                 warn(format!("{err:#}"));
             }
@@ -1042,7 +1050,9 @@ fn project_standing(
     let build = current(store, recipe.project)
         .and_then(|current| match current {
             Current::None => Ok(None),
-            current => current.installed(store, recipe.project).map(Some),
+            current => current
+                .installed(store, recipe.project, &|_| true)
+                .map(Some),
         })
         .unwrap_or_else(|err| {
             warn(format!("{err:#}"));
@@ -2782,7 +2792,7 @@ mod tests {
             reason: "no build.json".into(),
         };
         assert_eq!(
-            message(unreadable.installed(&FakeBuilds::default(), "llama.cpp")),
+            message(unreadable.installed(&FakeBuilds::default(), "llama.cpp", &|_| true)),
             "the current build of llama.cpp, d628a98f09, cannot be read: no build.json; run \
              `ai-ctl build llama.cpp --ref d628a98f09 --force`, or `ai-ctl build llama.cpp` at \
              the newest release if the project withdrew d628a98f09 or its \
@@ -2795,16 +2805,20 @@ mod tests {
     fn a_current_build_not_installed_tells_how_to_build_one() {
         assert_eq!(
             Current::Installed(b11538())
-                .installed(&FakeBuilds::default(), "llama.cpp")
+                .installed(&FakeBuilds::default(), "llama.cpp", &|_| true)
                 .unwrap(),
             b11538()
         );
         assert_eq!(
-            message(Current::None.installed(&FakeBuilds::default(), "llama.cpp")),
+            message(Current::None.installed(&FakeBuilds::default(), "llama.cpp", &|_| true)),
             "llama.cpp has no current build; run `ai-ctl build llama.cpp`"
         );
         assert_eq!(
-            message(Current::Missing(id("b9")).installed(&FakeBuilds::default(), "llama.cpp")),
+            message(Current::Missing(id("b9")).installed(
+                &FakeBuilds::default(),
+                "llama.cpp",
+                &|_| true
+            )),
             "the current build of llama.cpp, b9, is not installed; run `ai-ctl build llama.cpp`"
         );
         let unreadable = Current::Unreadable {
@@ -2812,7 +2826,7 @@ mod tests {
             reason: "no build.json".into(),
         };
         assert_eq!(
-            message(unreadable.installed(&FakeBuilds::default(), "llama.cpp")),
+            message(unreadable.installed(&FakeBuilds::default(), "llama.cpp", &|_| true)),
             "the current build of llama.cpp, v1.0.0, cannot be read: no build.json; run `ai-ctl \
              build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` at the newest \
              release if the project withdrew v1.0.0 or its \
@@ -2835,7 +2849,7 @@ mod tests {
             reason: "no build.json".into(),
         };
         assert_eq!(
-            message(unreadable.installed(&store, "llama.cpp")),
+            message(unreadable.installed(&store, "llama.cpp", &|_| true)),
             "the current build of llama.cpp, v1.0.0, cannot be read: no build.json; run `ai-ctl \
              build use llama.cpp v1.1.0`, installed and built on its recipe, or `ai-ctl build \
              llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` at the newest release \
@@ -2854,12 +2868,12 @@ mod tests {
             ..FakeBuilds::default()
         };
         assert_eq!(
-            message(Current::Missing(id("v1.0.0")).installed(&store, "llama.cpp")),
+            message(Current::Missing(id("v1.0.0")).installed(&store, "llama.cpp", &|_| true)),
             "the current build of llama.cpp, v1.0.0, is not installed; run `ai-ctl build use \
              llama.cpp v1.1.0`, installed and built on its recipe, or `ai-ctl build llama.cpp`"
         );
         assert_eq!(
-            message(Current::None.installed(&store, "llama.cpp")),
+            message(Current::None.installed(&store, "llama.cpp", &|_| true)),
             "llama.cpp has no current build; run `ai-ctl build use llama.cpp v1.1.0`, installed \
              and built on its recipe, or `ai-ctl build llama.cpp`"
         );

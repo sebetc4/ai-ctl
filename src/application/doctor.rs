@@ -3976,6 +3976,30 @@ mod tests {
     }
 
     #[test]
+    fn a_model_past_the_cards_memory_is_named_before_its_build_is_made() {
+        let mut parts = inventory_parts("/models");
+        parts.models[0].vram_mib = 90000;
+        for builds in [FakeBuilds::default(), FakeBuilds::current_b11538()] {
+            let report = diagnose_builds(
+                Probed::Found(gpu()),
+                &healthy_host(),
+                stored(parts.clone()),
+                &builds,
+                &FakePrograms::default(),
+            );
+            assert_eq!(
+                outcome(check(&report, "Gateway configuration")),
+                (
+                    Status::Fail,
+                    "cannot configure the gateway: model `qwen3.8-27b` needs 90000 MiB \
+                     (vram_mib), more than the GPU's 24075 usable MiB",
+                    Some("fix /home/user/.config/ai-ctl/inventory.toml")
+                )
+            );
+        }
+    }
+
+    #[test]
     fn an_activity_store_the_state_directory_gives_is_not_sent_to_the_inventory() {
         let mut side = GatewaySide::new();
         side.gateway.dir = Some("/state/a?b/gateway");

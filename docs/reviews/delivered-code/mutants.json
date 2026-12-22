@@ -244,8 +244,8 @@
       "id": "M28",
       "kind": "an if let taking its else",
       "file": "src/application/doctor.rs",
-      "text": "        if let Some(unlike) = unlike_recipe(recipe, &build) {",
-      "replacement": "        if let Some(unlike) = None::<String> {",
+      "text": "        if let Some(unlike) = unlike_recipe(recipe, &build).or_else(|| unlike_card(&build)) {",
+      "replacement": "        if let Some(unlike) = unlike_card(&build) {",
       "test": "application::doctor::tests::a_current_build_without_one_of_its_recipes_patches_is_built_again",
       "review": "2026-11-04-audio-image-backends",
       "finding": 3
@@ -254,8 +254,8 @@
       "id": "M29",
       "kind": "an if let taking its else",
       "file": "src/application/gateway_config.rs",
-      "text": "                        if let Some(unlike) = unlike_recipe(recipe, &build) {",
-      "replacement": "                        if let Some(unlike) = None::<String> {",
+      "text": "unlike_recipe(recipe, &build).or_else(|| unlike_card(&build, gpu))",
+      "replacement": "unlike_card(&build, gpu)",
       "test": "application::gateway_config::tests::a_current_build_without_one_of_its_recipes_patches_is_refused",
       "review": "2026-11-04-audio-image-backends",
       "finding": 3
@@ -954,7 +954,7 @@
       "id": "M107",
       "kind": "a sibling path left unguarded",
       "file": "src/application/gateway_config.rs",
-      "text": "rebuild_remedy(project, &build.id, rebuild_reference(&build))",
+      "text": "rebuild_remedy(project, &build.id, rebuild_reference(build))",
       "replacement": "rebuild_remedy(project, &build.id, build.id.as_str())",
       "test": "application::gateway_config::tests::a_current_build_made_from_a_commit_is_built_again_from_its_full_hash",
       "review": "2026-11-25-review-skill-v3-closing-pass",
@@ -1074,7 +1074,7 @@
       "id": "M119",
       "kind": "a match arm removed",
       "file": "src/application/build.rs",
-      "text": "Some(recipe) => use_first(store, recipe, current, &|_| true, remedy),",
+      "text": "Some(recipe) => use_first(store, recipe, current, serves, remedy),",
       "replacement": "Some(_) => remedy,",
       "test": "application::build::tests::a_current_build_that_cannot_be_read_names_a_build_installed_on_its_recipe_first",
       "review": "2026-12-10-release-0-4-1",
@@ -1334,8 +1334,8 @@
       "id": "M146",
       "kind": "a check removed",
       "file": "src/application/doctor.rs",
-      "text": "&passes_its_smoke_test",
-      "replacement": "&|_| true",
+      "text": "                    .is_ok_and(|output| smoke_test_failure(recipe, &output).is_none())\n        };",
+      "replacement": "                    .is_ok()\n        };",
       "test": "application::doctor::tests::a_current_build_that_cannot_serve_names_a_newer_release_installed_on_its_recipe_first",
       "review": "2026-12-21-image-video-models-roadmap-fixes",
       "finding": 1
@@ -1949,6 +1949,76 @@
       "test": "infrastructure::uv::tests::a_python_whose_mark_cannot_be_removed_installs_no_package",
       "review": "2026-12-21-basalt-adoption-roadmap",
       "finding": 11
+    },
+    {
+      "id": "M208",
+      "kind": "a check removed",
+      "file": "src/application/gateway_config.rs",
+      "text": "let serves = |build: &Build| unlike_card(build, gpu).is_none();",
+      "replacement": "let serves = |_: &Build| true;",
+      "test": "application::gateway_config::tests::no_build_made_for_another_card_is_proposed_for_a_current_one_at_fault",
+      "review": "2026-12-22-hardware-agnostic-phase-1",
+      "finding": 2
+    },
+    {
+      "id": "M209",
+      "kind": "an if let taking its else",
+      "file": "src/application/gateway_config.rs",
+      "text": "            if let Some(problem) = recipe.card_problem(gpu).filter(|_| !models.is_empty()) {",
+      "replacement": "            if let Some(problem) = None::<String> {",
+      "test": "application::gateway_config::tests::an_engine_the_card_cannot_run_is_refused_before_its_missing_build",
+      "review": "2026-12-22-hardware-agnostic-phase-1",
+      "finding": 2
+    },
+    {
+      "id": "M210",
+      "kind": "one card for every card",
+      "file": "src/application/gateway_config.rs",
+      "text": ".or_else(|| unlike_card(&build, gpu))",
+      "replacement": ".or_else(|| {\n                                    unlike_card(&build, &Gpu { compute_capability: (12, 0), ..gpu.clone() })\n                                })",
+      "test": "application::gateway_config::tests::a_build_made_for_a_card_other_than_an_rtx_50_serves_it",
+      "review": "2026-12-22-hardware-agnostic-phase-1",
+      "finding": 4
+    },
+    {
+      "id": "M211",
+      "kind": "a list truncated",
+      "file": "src/domain/inventory.rs",
+      "text": "            .map(|model| model.id.as_str())\n            .collect()",
+      "replacement": "            .map(|model| model.id.as_str())\n            .take(1)\n            .collect()",
+      "test": "application::gateway_config::tests::each_model_on_an_engine_the_card_cannot_run_is_named",
+      "review": "2026-12-22-hardware-agnostic-phase-1",
+      "finding": 5
+    },
+    {
+      "id": "M212",
+      "kind": "a guard widened",
+      "file": "src/application/toolchain.rs",
+      "text": "if toolkit_problem(toolkit, setup.gpu).is_none() =>",
+      "replacement": "if matches!(toolkit_problem(toolkit, setup.gpu), None | Some(ToolkitProblem::WithoutCard { .. })) =>",
+      "test": "application::toolchain::tests::an_unversioned_package_does_not_keep_a_toolkit_without_the_card",
+      "review": "2026-12-22-hardware-agnostic-phase-1",
+      "finding": 6
+    },
+    {
+      "id": "M213",
+      "kind": "a comparison loosened",
+      "file": "src/domain/machine.rs",
+      "text": "toolkit.compute_capabilities.contains(&compute_capability)",
+      "replacement": "toolkit.compute_capabilities.iter().any(|&newest| newest >= compute_capability)",
+      "test": "domain::machine::tests::a_toolkit_that_dropped_the_card_is_refused",
+      "review": "2026-12-22-hardware-agnostic-phase-1",
+      "finding": 7
+    },
+    {
+      "id": "M214",
+      "kind": "an if taking its then",
+      "file": "src/application/gateway_config.rs",
+      "text": "            if past.is_empty() {",
+      "replacement": "            if true {",
+      "test": "application::doctor::tests::a_model_past_the_cards_memory_is_named_before_its_build_is_made",
+      "review": "2026-12-22-hardware-agnostic-phase-1",
+      "finding": 27
     }
   ]
 }

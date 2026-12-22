@@ -478,6 +478,19 @@ mod tests {
     }
 
     #[test]
+    fn a_toolkit_that_dropped_the_card_is_refused() {
+        let newer_cards = CudaToolkit {
+            compute_capabilities: vec![(8, 6), (8, 9), (12, 0)],
+            ..toolkit(Version::new(13, 4, 92))
+        };
+        let compute_capability = (7, 5);
+        assert_eq!(
+            toolkit_problem(&newer_cards, Some(&card(compute_capability))),
+            Some(ToolkitProblem::WithoutCard { compute_capability })
+        );
+    }
+
+    #[test]
     fn no_toolkit_is_blamed_for_a_card_too_old() {
         let toolkit = toolkit(Version::new(13, 4, 92));
         assert_eq!(toolkit_problem(&toolkit, Some(&card((6, 1)))), None);
