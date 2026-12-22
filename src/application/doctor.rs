@@ -117,7 +117,12 @@ impl Doctor<'_> {
                 Section::new("GPU and driver", gpu_checks(&gpu, &accounted)),
                 Section::new(
                     "Toolchain",
-                    toolchain::inspect(self.toolchain, gpu.found(), installs_python(&used)).checks,
+                    toolchain::inspect(
+                        self.toolchain,
+                        gpu.found(),
+                        installs_python(&used, gpu.found()),
+                    )
+                    .checks,
                 ),
                 Section::new(
                     "Containers (image backends only)",
@@ -1196,12 +1201,14 @@ fn used_projects(inventory: &Result<Option<Inventory>>) -> Option<BTreeSet<&str>
     ))
 }
 
-/// Whether a build of one of `projects` installs a Python of its own.
-fn installs_python(projects: &Option<BTreeSet<&str>>) -> bool {
+/// Whether a build of one of `projects` that runs on `gpu`'s card, any when
+/// it is unknown, installs a Python of its own.
+fn installs_python(projects: &Option<BTreeSet<&str>>, gpu: Option<&Gpu>) -> bool {
     projects
         .iter()
         .flatten()
         .filter_map(|project| recipe(project))
+        .filter(|recipe| gpu.is_none_or(|gpu| recipe.card_problem(gpu).is_none()))
         .any(|recipe| recipe.runtime.is_some())
 }
 
@@ -1451,9 +1458,9 @@ mod tests {
     #[test]
     fn a_project_run_by_python_alone_asks_for_uv() {
         let runs = |projects: &[&'static str]| Some(projects.iter().copied().collect());
-        assert!(installs_python(&runs(&["llama.cpp", "basalt"])));
-        assert!(!installs_python(&runs(&["llama.cpp", "nope.cpp"])));
-        assert!(!installs_python(&None));
+        assert!(installs_python(&runs(&["llama.cpp", "basalt"]), None));
+        assert!(!installs_python(&runs(&["llama.cpp", "nope.cpp"]), None));
+        assert!(!installs_python(&None, None));
     }
 
     #[test]
@@ -1470,6 +1477,10 @@ mod tests {
             outcome(check(&report, "uv")),
             (Status::Fail, "uv not found", Some("sudo dnf install uv"))
         );
+        // Basalt does not run on the card: no build of it needs uv.
+        let mut parts = inventory_parts("/models");
+        on_basalt(&mut FakeBuilds::current_b11538(), &mut parts);
+        assert!(!has_uv(&diagnose(card((7, 5)), &host, stored(parts))));
     }
 
     #[test]

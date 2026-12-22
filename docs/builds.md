@@ -178,7 +178,8 @@ The running gateway keeps its builds until `ai-ctl down` then `ai-ctl up`.
 A failure stops its project only: a patch that no longer applies, a compile, a smoke test or a
 repository that cannot be read is reported and the next project goes on. A project `behind` or
 `built from a commit` whose newest release is installed already, which `build use` went back from,
-is refused as `build` refuses it, naming `build use`. A project `off its recipe` is built again at
+is refused as `build` refuses it, naming `build use`, or `--force` alone for a build made for
+another card or off its recipe. A project `off its recipe` is built again at
 its own release, never an older one, as `--force` would, so refused while the running gateway
 serves that build, the error naming `ai-ctl down`; past the newest release, whose tag the project
 withdrew and the fetch drops, it fails, naming `ai-ctl build <project>` for the newest release.

@@ -123,17 +123,27 @@ impl Builder<'_> {
             &mut |warning| events(Event::Warning(warning)),
         );
 
+        let gpu = self.gpu.gpu();
+        if let Some(problem) = gpu.found().and_then(|gpu| recipe.card_problem(gpu)) {
+            bail!(problem);
+        }
+
         // A release tag names its build: one in place is refused before the
         // gate and the fetch, which the answer needs neither of.
         if let Some(reference) = request.reference
             && recipe.tags.release(reference).is_some()
             && !request.force
         {
-            self.taken(recipe, &BuildId::parse(reference)?, current.as_ref(), false)?;
+            self.taken(
+                recipe,
+                &BuildId::parse(reference)?,
+                current.as_ref(),
+                gpu.found(),
+                false,
+            )?;
         }
 
         // The gate: `doctor`'s GPU and Toolchain checks.
-        let gpu = self.gpu.gpu();
         let mut refused: Vec<Check> = gpu_checks(&gpu, &[]).into_iter().take(1).collect();
         let inspection = toolchain::inspect(self.toolchain, gpu.found(), recipe.runtime.is_some());
         refused.extend(inspection.checks);
@@ -142,10 +152,6 @@ impl Builder<'_> {
             (Some(toolchain), Some(gpu)) if refused.is_empty() => (toolchain, gpu),
             _ => bail!(refusal(&refused)),
         };
-
-        if let Some(problem) = recipe.card_problem(gpu) {
-            bail!(problem);
-        }
 
         events(Event::Fetching);
         self.sources.fetch(recipe)?;
@@ -164,7 +170,7 @@ impl Builder<'_> {
             commit: checkout.commit.clone(),
         });
 
-        let taken = self.taken(recipe, &id, current.as_ref(), request.force)?;
+        let taken = self.taken(recipe, &id, current.as_ref(), Some(gpu), request.force)?;
 
         // A build again takes the installed one's place under the same path,
         // which a gateway serving it would run from: refused before the
@@ -332,17 +338,20 @@ impl Builder<'_> {
     }
 
     /// Whether the build `id` is installed, or a directory that is not a
-    /// readable build has its name; without `force`, either is refused.
+    /// readable build has its name; without `force`, either is refused, a
+    /// build off `recipe` or unlike `gpu`'s card named as one to build again alone.
     fn taken(
         &self,
         recipe: &Recipe,
         id: &BuildId,
         current: Option<&BuildId>,
+        gpu: Option<&Gpu>,
         force: bool,
     ) -> Result<bool> {
         let (installed, unreadable) = self.store.builds(recipe.project)?;
         let in_the_way = unreadable.iter().find(|entry| names(entry, id));
-        let taken = in_the_way.is_some() || installed.iter().any(|build| build.id == *id);
+        let build = installed.iter().find(|build| build.id == *id);
+        let taken = in_the_way.is_some() || build.is_some();
         if taken && !force {
             let project = recipe.project;
             if let Some(entry) = in_the_way {
@@ -350,6 +359,14 @@ impl Builder<'_> {
                     "{} is not a readable build: {}; `ai-ctl build {project} --ref {id} --force` builds it in its place",
                     entry.dir.display(),
                     entry.reason
+                );
+            }
+            let unlike = build.and_then(|build| {
+                unlike_recipe(recipe, build).or_else(|| gpu.and_then(|gpu| unlike_card(build, gpu)))
+            });
+            if let Some(unlike) = unlike {
+                bail!(
+                    "{project} {unlike}; `ai-ctl build {project} --ref {id} --force` builds it again"
                 );
             }
             if current == Some(id) {
@@ -1614,6 +1631,40 @@ mod tests {
     }
 
     #[test]
+    fn a_release_built_for_another_card_is_only_built_again() {
+        let mut world = World::new();
+        let mut installed = faithful(&LLAMA_CPP, "v1.0.0");
+        installed
+            .cmake_flags
+            .insert(CUDA_ARCHITECTURES.into(), "120a-real".into());
+        world.store.builds.borrow_mut().push(installed);
+        world.gpu = FakeGpu(Probed::Found(Gpu {
+            compute_capability: (7, 5),
+            ..gpu()
+        }));
+        for reference in [None, Some("v1.0.0")] {
+            assert_eq!(
+                message(world.build(reference, false).0),
+                "llama.cpp v1.0.0 was built for the architecture 120a-real, and this machine's \
+                 card is 75-real; `ai-ctl build llama.cpp --ref v1.0.0 --force` builds it again"
+            );
+        }
+        let built = world.build(None, true).0.unwrap();
+        assert_eq!(built.build.cmake_flags[CUDA_ARCHITECTURES], "75-real");
+    }
+
+    #[test]
+    fn a_release_built_off_its_recipe_is_only_built_again() {
+        let world = World::new();
+        let mut installed = faithful(&LLAMA_CPP, "v1.0.0");
+        installed.cmake_flags.remove("LLAMA_USE_PREBUILT_UI");
+        world.store.builds.borrow_mut().push(installed);
+        let refused = message(world.build(None, false).0);
+        assert!(!refused.contains("build use"), "{refused}");
+        assert!(refused.contains("--ref v1.0.0 --force`"), "{refused}");
+    }
+
+    #[test]
     fn a_card_too_old_is_refused_before_the_fetch() {
         let mut world = World::new();
         world.gpu = FakeGpu(Probed::Found(Gpu {
@@ -1662,6 +1713,22 @@ mod tests {
              GeForce RTX 2060, compute 7.5"
         );
         assert!(world.sources.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn basalt_is_refused_on_another_card_before_its_tools_are_asked_for() {
+        let mut world = basalt();
+        world.toolchain.uv = Probed::Missing;
+        world.toolchain.toolkit = Probed::Missing;
+        world.gpu = FakeGpu(Probed::Found(Gpu {
+            compute_capability: (7, 5),
+            ..gpu()
+        }));
+        let refused = message(world.build(None, false).0);
+        assert!(
+            refused.starts_with("basalt runs on the RTX 50 series alone"),
+            "{refused}"
+        );
     }
 
     #[test]

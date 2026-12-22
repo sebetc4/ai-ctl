@@ -60,7 +60,7 @@ problem. `doctor` never installs anything and never runs `sudo`; it prints the c
 | Section | Checks |
 |---|---|
 | GPU and driver | The NVIDIA GPU through NVML (fails without a driver, and on a card older than the RTX 20 series, which CUDA 13 no longer compiles for); the driver and the newest CUDA version it supports; processes other than the gateway's holding more than 64 MiB of VRAM, a sign the display runs on the NVIDIA GPU |
-| Toolchain | `nvcc`, failing on CUDA 13.2, on a toolkit that does not compile for the card, or on one newer than the driver, with the install steps of [docs/toolchain.md](docs/toolchain.md) for the running Fedora release; a warning for an enabled NVIDIA CUDA repository that offers driver packages, and for an unversioned `cuda-toolkit` meta-package; the GCC `nvcc` accepts, read from the toolkit's `crt/host_config.h`, and the one a build would use; CMake 3.18 and git 2.19.2 at least, and `uv` 0.9.30 when a model runs on Basalt |
+| Toolchain | `nvcc`, failing on CUDA 13.2, on a toolkit that does not compile for the card, or on one newer than the driver, with the install steps of [docs/toolchain.md](docs/toolchain.md) for the running Fedora release; a warning for an enabled NVIDIA CUDA repository that offers driver packages, and for an unversioned `cuda-toolkit` meta-package; the GCC `nvcc` accepts, read from the toolkit's `crt/host_config.h`, and the one a build would use; CMake 3.18 and git 2.19.2 at least, and `uv` 0.9.30 when a model runs on Basalt and the card runs it |
 | Containers | Podman, the NVIDIA Container Toolkit, and a CDI specification listing `nvidia.com/gpu=all` that mounts the loaded driver's libraries; warnings only, since only image backends need them |
 | Power | The AC adapter, and the `performance` power profile, read over D-Bus (`power-profiles-daemon` or `tuned-ppd`) |
 | RAM | The RAM available, with a warning within the inventory's `ram_reserve_mib`; what the guard checks a start with, with a warning when the inventory sets no reserve or a model declares no `ram_mib`; the user's systemd, which makes each server's scope (fails when it does not answer, since no model can start); `earlyoom`, which stops a program when another than a model fills the RAM, with a warning and its commands when it is missing, stopped or waits for the swap to fill ([docs/gpu/ram.md](docs/gpu/ram.md)) |
@@ -105,7 +105,8 @@ llama.cpp, its `llama-server` target; whisper.cpp, `whisper-server`; stable-diff
 on. [docs/builds.md](docs/builds.md#build) gives
 each recipe. A build:
 
-1. passes the GPU and Toolchain checks of `doctor`, or is refused with their remedies;
+1. is refused on a card its project does not run on, then passes the GPU and Toolchain checks of
+   `doctor`, or is refused with their remedies;
 2. clones the repository once without file contents (`git clone --filter=blob:none`), or fetches
    it, resolves `latest` to the clone's newest release tag (`vX.Y.Z` for llama.cpp) and checks
    out the commit, with the submodules its recipe names;

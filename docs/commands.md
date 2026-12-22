@@ -142,7 +142,7 @@ Gateway; the
 [README](../README.md#diagnose-the-machine) lists each section's checks. Builds and Inventory
 cover every backend kind: the build of each project a model runs on, and each model's files as
 its server reads them. Toolchain checks `uv` when a model runs on a build of Basalt, the one whose
-making needs it.
+making needs it, and the card runs it.
 
 | Option | Default | Meaning |
 |---|---|---|
