@@ -1,7 +1,7 @@
 # Native Builds
 
-ai-ctl compiles each backend's server from its project's sources, `ai-ctl build`, for the RTX
-5090's architecture, and keeps its builds side by side, one of them current. This document gives
+ai-ctl compiles each backend's server from its project's sources, `ai-ctl build`, for the machine's
+card, and keeps its builds side by side, one of them current. This document gives
 `build` and its subcommands, `outdated`, `update`, `list`, `use` and `prune`, with each project's
 recipe. The conventions every command follows — its output, exit status, environment, files and
 locks — and the other commands are in [commands.md](commands.md); the toolchain a build needs is in
@@ -14,7 +14,7 @@ ai-ctl build [--ref <REF>] [--force] [--jobs <N>] <PROJECT>
 ai-ctl build <outdated|update|list|use|prune> …
 ```
 
-Compiles a project from its sources for the RTX 5090's architecture, `120a-real`, and installs the
+Compiles a project from its sources for the architecture of the machine's card, and installs the
 result as a new build that becomes the current one. The progress goes to stderr, rewritten in
 place on a terminal; the build's id, commit, CUDA toolkit, host compiler and duration to stdout,
 with the patches applied, the Python it installed, the current binary's path and the build it
@@ -29,6 +29,19 @@ replaces.
 | `--ref` | `REF` | `latest` | Git tag, branch or commit to build; `latest` is the newest release tag, in the form the table below gives |
 | `--force` | — | off | Build again a build that is already installed |
 | `--jobs` | `N`, above zero | one per processor | Parallel compile jobs |
+
+The architecture is read from the card's compute capability, which `doctor` shows, and `build.json`
+records it as `CMAKE_CUDA_ARCHITECTURES`:
+
+| Cards | Compute capability | Architecture |
+|---|---|---|
+| RTX 20 | 7.5 | `75-real` |
+| RTX 30 | 8.6 | `86-real` |
+| RTX 40 | 8.9 | `89-real` |
+| RTX 50 | 12.0 | `120a-real` |
+
+`-real` compiles for that architecture alone: a build does not run on a card of another one. The `a`
+adds the instructions specific to sm_120, such as the FP4 tensor cores.
 
 Each project's recipe:
 

@@ -17,7 +17,7 @@ nvcc 13.4.92, g++ 16.2.1 and llama-swap v263.
   releases: `v1.9.3` is marked prerelease and `b4938` is not. A strict `vX.Y.Z` pattern, ordered
   numerically, does.
 - **Options.** The builder's options for llama.cpp (`CMAKE_BUILD_TYPE=Release`, `GGML_CUDA=ON`,
-  `GGML_NATIVE=ON`, `CMAKE_CUDA_ARCHITECTURES=120a-real`, `BUILD_SHARED_LIBS=OFF`, the CUDA and
+  `GGML_NATIVE=ON`, `CMAKE_CUDA_ARCHITECTURES` at the card's architecture, `BUILD_SHARED_LIBS=OFF`, the CUDA and
   host compilers), plus `WHISPER_BUILD_TESTS=OFF` and `WHISPER_BUILD_EXAMPLES=ON`. The server is
   the target `whisper-server` of `examples/server`, added under `WHISPER_BUILD_EXAMPLES`.
   `WHISPER_BUILD_SERVER` is declared but read nowhere. `WHISPER_BUILD_IS_DEV`, on by default,

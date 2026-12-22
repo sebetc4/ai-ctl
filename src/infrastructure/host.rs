@@ -112,14 +112,22 @@ impl ToolchainProbe for SystemHost {
         let Some(nvcc) = self.find_nvcc() else {
             return Probed::Missing;
         };
-        let output = match command::run(&nvcc, &["--version"]) {
-            Ok(output) if output.success => output,
-            Ok(output) => return Probed::Failed(output.failure()),
-            Err(err) => return failed_run(err),
+        let printed = |argument: &str| match command::run(&nvcc, &[argument]) {
+            Ok(output) if output.success => Ok(output.stdout),
+            Ok(output) => Err(Probed::Failed(output.failure())),
+            Err(err) => Err(failed_run(err)),
         };
-        let Some(version) = parse_nvcc_version(&output.stdout) else {
+        let (version, architectures) = match (printed("--version"), printed("--list-gpu-arch")) {
+            (Ok(version), Ok(architectures)) => (version, architectures),
+            (Err(failed), _) | (_, Err(failed)) => return failed,
+        };
+        let Some(version) = parse_nvcc_version(&version) else {
             return Probed::Failed("unexpected `nvcc --version` output".to_owned());
         };
+        let compute_capabilities = parse_gpu_architectures(&architectures);
+        if compute_capabilities.is_empty() {
+            return Probed::Failed("unexpected `nvcc --list-gpu-arch` output".to_owned());
+        }
         // `/usr/local/cuda/bin/nvcc` resolves to `/usr/local/cuda-13.2/bin/nvcc`,
         // whose grandparent is the toolkit root.
         let nvcc = fs::canonicalize(&nvcc).unwrap_or(nvcc);
@@ -130,6 +138,7 @@ impl ToolchainProbe for SystemHost {
         Probed::Found(CudaToolkit {
             version,
             nvcc,
+            compute_capabilities,
             max_gcc_major,
         })
     }
@@ -483,6 +492,19 @@ pub fn parse_nvcc_version(output: &str) -> Option<Version> {
     })
 }
 
+/// The compute capabilities `nvcc --list-gpu-arch` names, one a line:
+/// `compute_75` → 7.5, `compute_120` → 12.0.
+pub fn parse_gpu_architectures(output: &str) -> Vec<(u32, u32)> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let digits = line.trim().strip_prefix("compute_")?;
+            let (major, minor) = digits.split_at_checked(digits.len().checked_sub(1)?)?;
+            Some((major.parse().ok()?, minor.parse().ok()?))
+        })
+        .collect()
+}
+
 /// The `N` of the first `#if __GNUC__ > N` in `crt/host_config.h`: nvcc
 /// rejects any GCC whose major version is above it.
 pub fn parse_max_gcc_major(header: &str) -> Option<u32> {
@@ -718,6 +740,68 @@ mod tests {
     fn nvcc_version_rejects_other_output() {
         assert_eq!(parse_nvcc_version(""), None);
         assert_eq!(parse_nvcc_version("nvcc fatal : No input files"), None);
+    }
+
+    /// What CUDA 13.5 compiles for, as [`parse_gpu_architectures`] reads it.
+    const CUDA_13_5: [(u32, u32); 13] = [
+        (7, 5),
+        (8, 0),
+        (8, 6),
+        (8, 7),
+        (8, 8),
+        (8, 9),
+        (9, 0),
+        (10, 0),
+        (11, 0),
+        (10, 3),
+        (12, 0),
+        (12, 1),
+        (10, 7),
+    ];
+
+    /// An `nvcc` that prints what the captured ones do.
+    fn nvcc_script() -> String {
+        format!(
+            "case \"$1\" in\n--version) cat <<'EOF'\n{}EOF\n;;\n--list-gpu-arch) cat <<'EOF'\n{}EOF\n;;\n*) exit 2 ;;\nesac",
+            fixture("nvcc-13.2.txt"),
+            fixture("nvcc-13.5-list-gpu-arch.txt")
+        )
+    }
+
+    #[test]
+    fn the_cards_of_a_toolkit_come_from_its_architectures() {
+        assert_eq!(
+            parse_gpu_architectures(&fixture("nvcc-13.5-list-gpu-arch.txt")),
+            CUDA_13_5
+        );
+        assert_eq!(
+            parse_gpu_architectures("compute_5\ncompute_120a\nsm_75\ncompute_\n"),
+            []
+        );
+    }
+
+    #[test]
+    fn an_nvcc_that_does_not_name_its_cards_is_a_failed_probe() {
+        for (list, reason) in [
+            (
+                "echo 'nvcc fatal : Unknown option' >&2; exit 1",
+                "nvcc fatal : Unknown option",
+            ),
+            ("echo none", "unexpected `nvcc --list-gpu-arch` output"),
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            script(
+                &root.path().join("nvcc"),
+                &format!(
+                    "if [ \"$1\" = --list-gpu-arch ]; then {list}; else cat <<'EOF'\n{}EOF\nfi",
+                    fixture("nvcc-13.2.txt")
+                ),
+            );
+            let Probed::Failed(found) = scripted(root.path()).cuda_toolkit() else {
+                panic!("a toolkit whose cards are unknown");
+            };
+            assert!(found.contains(reason), "{found}");
+        }
     }
 
     #[test]
@@ -1282,10 +1366,7 @@ mod tests {
         let header = toolkit.join(HOST_CONFIG[0]);
         fs::create_dir_all(header.parent().unwrap()).unwrap();
         fs::write(&header, fixture("host_config-13.2-excerpt.h")).unwrap();
-        script(
-            &toolkit.join("bin/nvcc"),
-            &format!("cat <<'EOF'\n{}EOF", fixture("nvcc-13.2.txt")),
-        );
+        script(&toolkit.join("bin/nvcc"), &nvcc_script());
         std::os::unix::fs::symlink("cuda-13.2", root.path().join("cuda")).unwrap();
         let host = SystemHost {
             path: Some(root.path().join("cuda/bin").into()),
@@ -1296,6 +1377,7 @@ mod tests {
             Probed::Found(CudaToolkit {
                 version: Version::new(13, 2, 86),
                 nvcc: toolkit.join("bin/nvcc"),
+                compute_capabilities: CUDA_13_5.to_vec(),
                 max_gcc_major: Probed::Found(15),
             })
         );
@@ -1307,10 +1389,7 @@ mod tests {
         let local = fs::canonicalize(root.path()).unwrap().join("local");
         let toolkit = local.join("cuda-13.2");
         fs::create_dir_all(toolkit.join("bin")).unwrap();
-        script(
-            &toolkit.join("bin/nvcc"),
-            &format!("cat <<'EOF'\n{}EOF", fixture("nvcc-13.2.txt")),
-        );
+        script(&toolkit.join("bin/nvcc"), &nvcc_script());
         std::os::unix::fs::symlink("cuda-13.2", local.join("cuda")).unwrap();
         fs::create_dir(root.path().join("bin")).unwrap();
         let host = SystemHost {

@@ -40,7 +40,7 @@ pub fn inspect(host: &dyn ToolchainProbe, gpu: Option<&Gpu>, installs_python: bo
         .collect();
     let packages = host.toolkit_packages(&releases);
     let setup = Setup {
-        driver_cuda,
+        gpu,
         fedora: host.fedora_release().found().copied(),
         repositories: repositories.found().map(Vec::as_slice),
         packages: packages.found().map(Vec::as_slice),
@@ -75,7 +75,7 @@ pub fn inspect(host: &dyn ToolchainProbe, gpu: Option<&Gpu>, installs_python: bo
 
 /// What the toolkit remedy depends on.
 struct Setup<'a> {
-    driver_cuda: Option<Version>,
+    gpu: Option<&'a Gpu>,
     fedora: Option<u32>,
     /// `None` when the repositories could not be read.
     repositories: Option<&'a [CudaRepository]>,
@@ -84,9 +84,13 @@ struct Setup<'a> {
 }
 
 impl Setup<'_> {
+    fn driver_cuda(&self) -> Option<Version> {
+        self.gpu.map(|gpu| gpu.cuda_version)
+    }
+
     /// The versioned toolkit package matching the driver.
     fn package(&self) -> String {
-        match self.driver_cuda {
+        match self.driver_cuda() {
             Some(cuda) => toolkit_package(cuda.release()),
             None => "cuda-toolkit-<major>-<minor>".to_owned(),
         }
@@ -108,7 +112,7 @@ impl Setup<'_> {
     /// version, falls back to the driver's (`docs/toolchain.md` §3). Pinning
     /// the link instead leaves it in manual mode: the remedy offers it last.
     fn newer_toolkit_remedy(&self, newer: Version) -> Option<String> {
-        let Some(driver) = self.driver_cuda.filter(|_| !self.driver_is_broken()) else {
+        let Some(driver) = self.driver_cuda().filter(|_| !self.driver_is_broken()) else {
             return self.toolkit_remedy();
         };
         let installed = self.packages.is_some_and(|packages| {
@@ -141,7 +145,7 @@ impl Setup<'_> {
     }
 
     fn driver_is_broken(&self) -> bool {
-        self.driver_cuda
+        self.driver_cuda()
             .is_some_and(|cuda| cuda.release() == BROKEN_TOOLKIT)
     }
 
@@ -215,7 +219,7 @@ fn toolkit_check(toolkit: &Probed<CudaToolkit>, setup: &Setup) -> Check {
     };
 
     let found = format!("{} ({})", toolkit.version, toolkit.nvcc.display());
-    match toolkit_problem(toolkit.version, setup.driver_cuda) {
+    match toolkit_problem(toolkit, setup.gpu) {
         Some(problem @ ToolkitProblem::NewerThanDriver { .. }) => Check::fail(
             NAME,
             format!("{found}: {problem}"),
@@ -310,7 +314,7 @@ fn package_check(
     // Keep the installed toolkit's release when the toolkit check accepts
     // it, or take the driver's.
     let keep = match toolkit.found() {
-        Some(toolkit) if toolkit_problem(toolkit.version, setup.driver_cuda).is_none() => {
+        Some(toolkit) if toolkit_problem(toolkit, setup.gpu).is_none() => {
             toolkit_package(toolkit.version.release())
         }
         _ => setup.package(),
@@ -864,7 +868,12 @@ mod tests {
             inspection.checks
         );
         let toolchain = inspection.toolchain.unwrap();
-        let flags = cmake_flags(&LLAMA_CPP, &toolchain, &BuildId::parse("v1.0.0").unwrap());
+        let flags = cmake_flags(
+            &LLAMA_CPP,
+            &toolchain,
+            gpu().compute_capability,
+            &BuildId::parse("v1.0.0").unwrap(),
+        );
         assert_eq!(
             flags["CMAKE_CUDA_COMPILER"],
             "/usr/local/cuda-13.4/bin/nvcc"
@@ -915,7 +924,12 @@ mod tests {
         let toolchain = inspection.toolchain.unwrap();
         assert_eq!(toolchain.compiler().command, "g++");
         assert_eq!(
-            cmake_flags(&LLAMA_CPP, &toolchain, &BuildId::parse("v1.0.0").unwrap())["CMAKE_C_COMPILER"],
+            cmake_flags(
+                &LLAMA_CPP,
+                &toolchain,
+                gpu().compute_capability,
+                &BuildId::parse("v1.0.0").unwrap()
+            )["CMAKE_C_COMPILER"],
             "/usr/bin/gcc"
         );
     }

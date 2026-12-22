@@ -15,10 +15,14 @@ use super::timestamp::Timestamp;
 
 /// The CMake variable holding the CUDA architectures, `;`-separated.
 pub const CUDA_ARCHITECTURES: &str = "CMAKE_CUDA_ARCHITECTURES";
-/// The architecture native builds compile for: sm_120 with its
+/// The architecture a build compiles for on a card of compute capability
+/// `major.minor`, as device code only (`-real`): from Blackwell on, with its
 /// architecture-specific instructions (the `a`), such as the FP4 tensor
-/// cores, as device code only (`-real`).
-pub const CUDA_ARCHITECTURE: &str = "120a-real";
+/// cores.
+pub fn cuda_architecture((major, minor): (u32, u32)) -> String {
+    let specific = if major >= 12 { "a" } else { "" };
+    format!("{major}{minor}{specific}-real")
+}
 /// Hexadecimal digits of a commit kept in a build id.
 const SHORT_COMMIT: usize = 10;
 const MAX_ID_LEN: usize = 64;
@@ -253,15 +257,16 @@ pub fn c_compiler_beside(cxx: &Path) -> Option<PathBuf> {
     Some(cxx.with_file_name(format!("gcc{suffix}")))
 }
 
-/// Every `-D` option of the build `id`: the recipe's own, its release
-/// options when `id` is a release, then the builder's, which take
-/// precedence. Every compiler is named, so CMake finds neither a
+/// Every `-D` option of the build `id` for a card of `compute_capability`:
+/// the recipe's own, its release options when `id` is a release, then the
+/// builder's, which take precedence. Every compiler is named, so CMake finds neither a
 /// compiler cache's wrapper nor another toolkit on the `PATH`; the compile
 /// step still launches them through ccache when it is installed, which only
 /// speeds up a rebuild and is no option of the build.
 pub fn cmake_flags(
     recipe: &Recipe,
     toolchain: &Toolchain,
+    compute_capability: (u32, u32),
     id: &BuildId,
 ) -> BTreeMap<String, String> {
     // `Toolchain::new` refused paths that are not UTF-8.
@@ -290,7 +295,7 @@ pub fn cmake_flags(
         ("GGML_CUDA", "ON".to_owned()),
         // CPU code tuned for this machine, the only one the build runs on.
         ("GGML_NATIVE", "ON".to_owned()),
-        (CUDA_ARCHITECTURES, CUDA_ARCHITECTURE.to_owned()),
+        (CUDA_ARCHITECTURES, cuda_architecture(compute_capability)),
         ("CMAKE_CUDA_COMPILER", path(&toolchain.nvcc)),
         ("CMAKE_C_COMPILER", path(&toolchain.c_compiler)),
         ("CMAKE_CXX_COMPILER", path(&toolchain.compiler.path)),
@@ -311,6 +316,7 @@ mod tests {
     use crate::domain::recipe::{LLAMA_CPP, STABLE_DIFFUSION_CPP, WHISPER_CPP};
 
     const COMMIT: &str = "79e2e74eb11022c1ba2e438df7f0ca2d4c10f8b6";
+    const BLACKWELL: (u32, u32) = (12, 0);
 
     #[test]
     fn release_tags_and_short_commits_are_build_ids() {
@@ -440,8 +446,13 @@ mod tests {
     }
 
     #[test]
-    fn cmake_flags_name_every_compiler_and_the_blackwell_architecture() {
-        let flags = cmake_flags(&LLAMA_CPP, &toolchain("/usr/bin/g++-15"), &commit_id());
+    fn cmake_flags_name_every_compiler_and_the_cards_architecture() {
+        let flags = cmake_flags(
+            &LLAMA_CPP,
+            &toolchain("/usr/bin/g++-15"),
+            BLACKWELL,
+            &commit_id(),
+        );
         let expected = [
             ("BUILD_SHARED_LIBS", "OFF"),
             ("CMAKE_BUILD_TYPE", "Release"),
@@ -469,12 +480,28 @@ mod tests {
     }
 
     #[test]
+    fn each_generation_of_cards_has_its_architecture() {
+        for (card, compute_capability, architecture) in [
+            ("RTX 20", (7, 5), "75-real"),
+            ("RTX 30", (8, 6), "86-real"),
+            ("RTX 40", (8, 9), "89-real"),
+            ("RTX 50", (12, 0), "120a-real"),
+        ] {
+            assert_eq!(
+                cuda_architecture(compute_capability),
+                architecture,
+                "{card}"
+            );
+        }
+    }
+
+    #[test]
     fn the_builder_options_win_over_the_recipe() {
         let recipe = Recipe {
             cmake_flags: &[("GGML_CUDA", "OFF"), ("WHISPER_BUILD_TESTS", "OFF")],
             ..LLAMA_CPP
         };
-        let flags = cmake_flags(&recipe, &toolchain("/usr/bin/g++"), &commit_id());
+        let flags = cmake_flags(&recipe, &toolchain("/usr/bin/g++"), BLACKWELL, &commit_id());
         assert_eq!(flags["GGML_CUDA"], "ON");
         assert_eq!(flags["WHISPER_BUILD_TESTS"], "OFF");
     }
@@ -486,7 +513,7 @@ mod tests {
         // recipe.
         for recipe in crate::domain::recipe::RECIPES {
             for id in [commit_id(), release_id(recipe)] {
-                let flags = cmake_flags(recipe, &toolchain("/usr/bin/g++"), &id);
+                let flags = cmake_flags(recipe, &toolchain("/usr/bin/g++"), BLACKWELL, &id);
                 for (name, value) in recipe.cmake_flags {
                     assert_eq!(
                         flags.get(*name).map(String::as_str),
@@ -517,7 +544,7 @@ mod tests {
         // which glibc reads as the working directory; ai-ctl installs the
         // build tree's binary, never `cmake --install`.
         for recipe in crate::domain::recipe::RECIPES {
-            let flags = cmake_flags(recipe, &toolchain("/usr/bin/g++"), &commit_id());
+            let flags = cmake_flags(recipe, &toolchain("/usr/bin/g++"), BLACKWELL, &commit_id());
             for name in [
                 "CMAKE_BUILD_WITH_INSTALL_RPATH",
                 "CMAKE_INSTALL_RPATH_USE_LINK_PATH",
@@ -540,17 +567,22 @@ mod tests {
     #[test]
     fn a_release_alone_takes_its_recipes_release_options() {
         let release = BuildId::parse("v1.0.0").unwrap();
-        let flags = cmake_flags(&LLAMA_CPP, &toolchain("/usr/bin/g++"), &release);
+        let flags = cmake_flags(&LLAMA_CPP, &toolchain("/usr/bin/g++"), BLACKWELL, &release);
         assert_eq!(flags["LLAMA_BUILD_IS_DEV"], "OFF");
         assert_eq!(flags["LLAMA_USE_PREBUILT_UI"], "OFF");
-        let flags = cmake_flags(&LLAMA_CPP, &toolchain("/usr/bin/g++"), &commit_id());
+        let flags = cmake_flags(
+            &LLAMA_CPP,
+            &toolchain("/usr/bin/g++"),
+            BLACKWELL,
+            &commit_id(),
+        );
         assert_eq!(flags.get("LLAMA_BUILD_IS_DEV"), None);
         // The builder's options win over them too.
         let recipe = Recipe {
             release_flags: &[("GGML_NATIVE", "OFF")],
             ..LLAMA_CPP
         };
-        let flags = cmake_flags(&recipe, &toolchain("/usr/bin/g++"), &release);
+        let flags = cmake_flags(&recipe, &toolchain("/usr/bin/g++"), BLACKWELL, &release);
         assert_eq!(flags["GGML_NATIVE"], "ON");
     }
 

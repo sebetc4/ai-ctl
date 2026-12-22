@@ -137,8 +137,8 @@ impl Builder<'_> {
         let inspection = toolchain::inspect(self.toolchain, gpu.found(), recipe.runtime.is_some());
         refused.extend(inspection.checks);
         refused.retain(|check| check.status == Status::Fail);
-        let toolchain = match inspection.toolchain {
-            Some(toolchain) if refused.is_empty() => toolchain,
+        let (toolchain, gpu) = match (inspection.toolchain, gpu.found()) {
+            (Some(toolchain), Some(gpu)) if refused.is_empty() => (toolchain, gpu),
             _ => bail!(refusal(&refused)),
         };
 
@@ -176,7 +176,7 @@ impl Builder<'_> {
 
         self.refuse_lacking(recipe, &checkout, &id)?;
         self.apply_patches(recipe, &checkout, &id, events)?;
-        let flags = cmake_flags(recipe, &toolchain, &id);
+        let flags = cmake_flags(recipe, &toolchain, gpu.compute_capability, &id);
         let job = CompileJob {
             project: recipe.project,
             source: &checkout.dir,
@@ -1124,7 +1124,7 @@ mod tests {
     use crate::application::ports::{Compiled, Liveness, Staged};
     use crate::domain::build::CUDA_ARCHITECTURES;
     use crate::domain::inventory::{Backend, BackendKind, BackendSource, Inventory};
-    use crate::domain::machine::{Probed, Version};
+    use crate::domain::machine::{Gpu, Probed, Version};
     use crate::domain::recipe::{
         AUDIO_CPP, Artifact, BASALT, LLAMA_CPP, Patch, STABLE_DIFFUSION_CPP, SmokeTest, WHISPER_CPP,
     };
@@ -1572,6 +1572,33 @@ mod tests {
                 Event::Testing,
             ]
         );
+    }
+
+    #[test]
+    fn a_build_is_made_for_the_card_of_the_machine() {
+        let mut world = World::new();
+        world.gpu = FakeGpu(Probed::Found(Gpu {
+            compute_capability: (7, 5),
+            ..gpu()
+        }));
+        let built = world.build(None, false).0.unwrap();
+        assert_eq!(built.build.cmake_flags[CUDA_ARCHITECTURES], "75-real");
+    }
+
+    #[test]
+    fn a_card_too_old_is_refused_before_the_fetch() {
+        let mut world = World::new();
+        world.gpu = FakeGpu(Probed::Found(Gpu {
+            compute_capability: (6, 1),
+            ..gpu()
+        }));
+        let refused = message(world.build(None, false).0);
+        assert!(refused.starts_with(REFUSED), "{refused}");
+        assert!(
+            refused.contains("older than the RTX 20 series"),
+            "{refused}"
+        );
+        assert!(world.sources.calls.borrow().is_empty());
     }
 
     /// A world building Basalt, whose newest release is `v0.8.0`.

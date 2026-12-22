@@ -17,7 +17,7 @@ use crate::domain::gateway_config::{
     ConfigError, GPU_DEVICE, InvalidConfig, PROGRAM_REMEDY, own_path_remedy,
 };
 use crate::domain::inventory::{Inventory, Model, built_projects};
-use crate::domain::machine::{CdiSpec, Gpu, GpuProcess, Probed, Tool};
+use crate::domain::machine::{CdiSpec, Gpu, GpuProcess, OLDEST_CARD, Probed, Tool};
 use crate::domain::recipe::{RECIPES, Recipe, recipe};
 use crate::domain::safetensors;
 
@@ -37,8 +37,6 @@ use super::ports::{
 use super::ram;
 use super::toolchain::{self, fix};
 
-/// The architecture native builds target.
-const BLACKWELL: u32 = 12;
 /// The device the gateway gives a model's container.
 const CDI_ALL: &str = GPU_DEVICE;
 /// Below this, a process holds a background context: in hybrid graphics the
@@ -981,12 +979,16 @@ fn gpu_check(gpu: &Gpu) -> Check {
         gpu.name,
         gib(gpu.memory_total)
     );
-    if major == BLACKWELL {
+    if gpu.compute_capability >= OLDEST_CARD {
         Check::ok("GPU", detail)
     } else {
-        Check::warn(
+        Check::fail(
             "GPU",
-            format!("{detail}; native builds target sm_120a (Blackwell)"),
+            format!(
+                "{detail}: CUDA 13 no longer compiles for a card older than the RTX 20 series, \
+                 compute {}.{}",
+                OLDEST_CARD.0, OLDEST_CARD.1
+            ),
             None,
         )
     }
@@ -1186,7 +1188,7 @@ mod tests {
         AudiocppFields, Backend, BackendKind, BackendSource, FlagValue, Gateway, InventoryParts,
         UnsupportedVersion,
     };
-    use crate::domain::machine::Version;
+    use crate::domain::machine::{CudaToolkit, Version};
 
     /// The host's probes, which doctor reads all of.
     struct Host {
@@ -2312,12 +2314,39 @@ mod tests {
         assert_eq!(check(&report, "Idle VRAM").status, Status::Ok);
     }
 
+    fn card(compute_capability: (u32, u32)) -> Probed<Gpu> {
+        Probed::Found(Gpu {
+            compute_capability,
+            ..gpu()
+        })
+    }
+
     #[test]
-    fn a_gpu_other_than_blackwell_is_a_warning() {
-        let mut ada = gpu();
-        ada.compute_capability = (8, 9);
-        let report = diagnose(Probed::Found(ada), &healthy_host(), installed());
-        assert_eq!(check(&report, "GPU").status, Status::Warn);
+    fn every_card_from_the_rtx_20_series_on_passes() {
+        for compute_capability in [(7, 5), (8, 6), (8, 9), (12, 0), (13, 0)] {
+            let report = diagnose(card(compute_capability), &healthy_host(), installed());
+            assert_eq!(
+                check(&report, "GPU").status,
+                Status::Ok,
+                "{compute_capability:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_card_cuda_13_no_longer_compiles_for_fails() {
+        for (compute_capability, shown) in [((7, 0), "7.0"), ((6, 1), "6.1")] {
+            let report = diagnose(card(compute_capability), &healthy_host(), installed());
+            let gpu = check(&report, "GPU");
+            assert_eq!(gpu.status, Status::Fail);
+            assert_eq!(
+                gpu.detail,
+                format!(
+                    "NVIDIA GeForce RTX 5090 Laptop GPU, compute {shown}, 23.9 GiB: CUDA 13 no longer \
+                     compiles for a card older than the RTX 20 series, compute 7.5"
+                )
+            );
+        }
     }
 
     #[test]
@@ -2402,11 +2431,28 @@ mod tests {
     }
 
     #[test]
-    fn a_toolkit_without_blackwell_support_fails() {
+    fn a_toolkit_is_judged_for_the_card_of_the_machine() {
         let mut host = healthy_host();
-        host.toolchain.toolkit = Probed::Found(toolkit(Version::new(12, 6, 85)));
-        let report = diagnose(Probed::Found(gpu()), &host, installed());
-        assert_eq!(check(&report, "CUDA toolkit").status, Status::Fail);
+        host.toolchain.toolkit = Probed::Found(CudaToolkit {
+            compute_capabilities: vec![(7, 5), (8, 6), (8, 9)],
+            ..toolkit(Version::new(12, 6, 85))
+        });
+        let report = diagnose(card((12, 0)), &host, installed());
+        let cuda = check(&report, "CUDA toolkit");
+        assert_eq!(cuda.status, Status::Fail);
+        assert_eq!(
+            cuda.detail,
+            "12.6.85 (/usr/local/cuda-12.6/bin/nvcc): it does not compile for this card, compute 12.0"
+        );
+        assert!(
+            cuda.remedy
+                .as_deref()
+                .unwrap()
+                .contains("sudo dnf install cuda-toolkit-13-4"),
+            "{cuda:?}"
+        );
+        let report = diagnose(card((7, 5)), &host, installed());
+        assert_eq!(check(&report, "CUDA toolkit").status, Status::Ok);
     }
 
     #[test]

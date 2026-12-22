@@ -270,7 +270,8 @@ pub fn gpu() -> Gpu {
     }
 }
 
-/// A toolkit under `/usr/local/cuda-<major>.<minor>` that accepts GCC 15.
+/// A toolkit under `/usr/local/cuda-<major>.<minor>` that compiles for the
+/// cards of CUDA 13 and accepts GCC 15.
 pub fn toolkit(version: Version) -> CudaToolkit {
     CudaToolkit {
         version,
@@ -279,6 +280,7 @@ pub fn toolkit(version: Version) -> CudaToolkit {
             version.major, version.minor
         )
         .into(),
+        compute_capabilities: vec![(7, 5), (8, 0), (8, 6), (8, 9), (9, 0), (12, 0)],
         max_gcc_major: Probed::Found(15),
     }
 }

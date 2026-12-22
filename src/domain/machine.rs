@@ -68,6 +68,10 @@ impl<T> Probed<T> {
     }
 }
 
+/// The compute capability of the oldest cards ai-ctl builds for, the RTX 20
+/// series: CUDA 13 compiles for none older.
+pub const OLDEST_CARD: (u32, u32) = (7, 5);
+
 /// The NVIDIA GPU and its driver. Memory is in bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Gpu {
@@ -107,6 +111,8 @@ pub struct GpuProcess {
 pub struct CudaToolkit {
     pub version: Version,
     pub nvcc: PathBuf,
+    /// The compute capabilities `nvcc` compiles for.
+    pub compute_capabilities: Vec<(u32, u32)>,
     /// Newest GCC major version `nvcc` accepts, read from the toolkit's
     /// `crt/host_config.h`.
     pub max_gcc_major: Probed<u32>,
@@ -115,8 +121,6 @@ pub struct CudaToolkit {
 /// CUDA 13.2 is reported to produce wrong output in llama.cpp builds
 /// (llama.cpp issue #21255); see `docs/toolchain.md` §1.
 pub const BROKEN_TOOLKIT: (u32, u32) = (13, 2);
-/// ggml adds the `120a-real` architecture from CUDA 12.8 on.
-pub const MIN_TOOLKIT: (u32, u32) = (12, 8);
 
 /// Why a CUDA toolkit cannot build the backends on this machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -127,12 +131,8 @@ pub enum ToolkitProblem {
         BROKEN_TOOLKIT.1
     )]
     Broken,
-    #[error(
-        "building for sm_120a needs CUDA {}.{} or newer",
-        MIN_TOOLKIT.0,
-        MIN_TOOLKIT.1
-    )]
-    TooOld,
+    #[error("it does not compile for this card, compute {}.{}", compute_capability.0, compute_capability.1)]
+    WithoutCard { compute_capability: (u32, u32) },
     #[error(
         "newer than CUDA {}.{}, the newest the driver supports",
         driver.major,
@@ -142,22 +142,23 @@ pub enum ToolkitProblem {
 }
 
 /// The toolkit rule `doctor` and the build gate share: CUDA 13.2 is
-/// refused, 12.8 is the minimum, and the toolkit cannot be newer than the
-/// driver's CUDA version. An unknown driver is not compared.
-pub fn toolkit_problem(toolkit: Version, driver_cuda: Option<Version>) -> Option<ToolkitProblem> {
-    let release = toolkit.release();
+/// refused, and the toolkit cannot be newer than the CUDA version of `gpu`'s
+/// driver, and compiles for that card. An unknown card is not compared, nor
+/// one older than [`OLDEST_CARD`], which no toolkit makes up for.
+pub fn toolkit_problem(toolkit: &CudaToolkit, gpu: Option<&Gpu>) -> Option<ToolkitProblem> {
+    let release = toolkit.version.release();
     if release == BROKEN_TOOLKIT {
         return Some(ToolkitProblem::Broken);
     }
-    if release < MIN_TOOLKIT {
-        return Some(ToolkitProblem::TooOld);
+    let gpu = gpu?;
+    let driver = gpu.cuda_version;
+    if release > driver.release() {
+        return Some(ToolkitProblem::NewerThanDriver { driver });
     }
-    match driver_cuda {
-        Some(driver) if release > driver.release() => {
-            Some(ToolkitProblem::NewerThanDriver { driver })
-        }
-        _ => None,
-    }
+    let compute_capability = gpu.compute_capability;
+    let compiles = toolkit.compute_capabilities.contains(&compute_capability);
+    (!compiles && compute_capability >= OLDEST_CARD)
+        .then_some(ToolkitProblem::WithoutCard { compute_capability })
 }
 
 /// The packages of NVIDIA's CUDA repository that make up a driver, which
@@ -421,33 +422,78 @@ mod tests {
         assert_eq!(pick_host_compiler(&[], 15), None);
     }
 
-    #[test]
-    fn cuda_13_2_is_refused_whatever_the_driver() {
-        let driver = Some(Version::new(13, 4, 0));
-        assert_eq!(
-            toolkit_problem(Version::new(13, 2, 86), driver),
-            Some(ToolkitProblem::Broken)
-        );
-        assert_eq!(
-            toolkit_problem(Version::new(13, 2, 0), None),
-            Some(ToolkitProblem::Broken)
-        );
+    /// A card of `compute_capability` under a driver of CUDA 13.4.
+    fn card(compute_capability: (u32, u32)) -> Gpu {
+        Gpu {
+            name: "NVIDIA GeForce".into(),
+            compute_capability,
+            memory_total: 0,
+            memory_reserved: 0,
+            memory_used: 0,
+            driver_version: "615.71.09".into(),
+            cuda_version: Version::new(13, 4, 0),
+            processes: vec![],
+        }
+    }
+
+    /// A toolkit that compiles for the RTX 20 to 50.
+    fn toolkit(version: Version) -> CudaToolkit {
+        CudaToolkit {
+            version,
+            nvcc: "/usr/local/cuda/bin/nvcc".into(),
+            compute_capabilities: vec![(7, 5), (8, 6), (8, 9), (12, 0)],
+            max_gcc_major: Probed::Missing,
+        }
     }
 
     #[test]
-    fn a_toolkit_older_than_12_8_is_refused() {
+    fn cuda_13_2_is_refused_whatever_the_driver() {
+        for gpu in [Some(&card((12, 0))), None] {
+            assert_eq!(
+                toolkit_problem(&toolkit(Version::new(13, 2, 86)), gpu),
+                Some(ToolkitProblem::Broken)
+            );
+        }
+    }
+
+    #[test]
+    fn a_toolkit_that_does_not_compile_for_the_card_is_refused() {
+        // CUDA 12.6 compiles for an RTX 20, and came before the RTX 50.
+        let cuda_12_6 = CudaToolkit {
+            compute_capabilities: vec![(6, 1), (7, 5), (8, 6), (8, 9)],
+            ..toolkit(Version::new(12, 6, 85))
+        };
+        let compute_capability = (12, 0);
+        let problem = toolkit_problem(&cuda_12_6, Some(&card(compute_capability)));
         assert_eq!(
-            toolkit_problem(Version::new(12, 6, 85), Some(Version::new(13, 4, 0))),
-            Some(ToolkitProblem::TooOld)
+            problem,
+            Some(ToolkitProblem::WithoutCard { compute_capability })
         );
-        assert_eq!(toolkit_problem(Version::new(12, 8, 0), None), None);
+        assert_eq!(
+            problem.unwrap().to_string(),
+            "it does not compile for this card, compute 12.0"
+        );
+        assert_eq!(toolkit_problem(&cuda_12_6, Some(&card((7, 5)))), None);
+        assert_eq!(toolkit_problem(&cuda_12_6, None), None);
+    }
+
+    #[test]
+    fn no_toolkit_is_blamed_for_a_card_too_old() {
+        let toolkit = toolkit(Version::new(13, 4, 92));
+        assert_eq!(toolkit_problem(&toolkit, Some(&card((6, 1)))), None);
+        assert_eq!(toolkit_problem(&toolkit, Some(&card((7, 0)))), None);
     }
 
     #[test]
     fn a_toolkit_newer_than_the_driver_is_refused() {
         let driver = Version::new(13, 4, 0);
+        // Its removal comes before the card it no longer compiles for.
+        let newer = CudaToolkit {
+            compute_capabilities: vec![],
+            ..toolkit(Version::new(13, 5, 10))
+        };
         assert_eq!(
-            toolkit_problem(Version::new(13, 5, 10), Some(driver)),
+            toolkit_problem(&newer, Some(&card((12, 0)))),
             Some(ToolkitProblem::NewerThanDriver { driver })
         );
         assert_eq!(
@@ -458,11 +504,15 @@ mod tests {
 
     #[test]
     fn a_toolkit_up_to_the_driver_is_accepted() {
-        let driver = Some(Version::new(13, 4, 0));
-        assert_eq!(toolkit_problem(Version::new(13, 4, 92), driver), None);
-        assert_eq!(toolkit_problem(Version::new(13, 3, 0), driver), None);
+        let gpu = card((12, 0));
+        for version in [Version::new(13, 4, 92), Version::new(13, 3, 0)] {
+            assert_eq!(toolkit_problem(&toolkit(version), Some(&gpu)), None);
+        }
         // An unknown driver is not compared.
-        assert_eq!(toolkit_problem(Version::new(13, 9, 0), None), None);
+        assert_eq!(
+            toolkit_problem(&toolkit(Version::new(13, 9, 0)), None),
+            None
+        );
     }
 
     #[test]
