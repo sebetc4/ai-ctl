@@ -7,13 +7,14 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 
 use crate::domain::build::{
-    Build, BuildId, CommitId, Standing, cmake_flags, newest_first, standing, to_prune,
+    Build, BuildId, CUDA_ARCHITECTURES, CommitId, Standing, cmake_flags, cuda_architecture,
+    newest_first, standing, to_prune,
 };
 use crate::domain::diagnostics::{Check, Status};
 use crate::domain::gateway::{PINNED, Release, SwapStanding, swap_standing};
 use crate::domain::gateway_config::starts_program;
 use crate::domain::inventory::built_projects;
-use crate::domain::machine::Version;
+use crate::domain::machine::{Gpu, Version};
 use crate::domain::recipe::{PatchRefused, RECIPES, Recipe, Runtime, cuda_devices, recipe};
 use crate::domain::timestamp::Timestamp;
 
@@ -141,6 +142,10 @@ impl Builder<'_> {
             (Some(toolchain), Some(gpu)) if refused.is_empty() => (toolchain, gpu),
             _ => bail!(refusal(&refused)),
         };
+
+        if let Some(problem) = recipe.card_problem(gpu) {
+            bail!(problem);
+        }
 
         events(Event::Fetching);
         self.sources.fetch(recipe)?;
@@ -564,6 +569,20 @@ pub(super) fn unlike_recipe(recipe: &Recipe, build: &Build) -> Option<String> {
     }
     (!differences.is_empty())
         .then(|| format!("{} was built {}", build.id, differences.join(", and ")))
+}
+
+/// Why `build` does not run on `gpu`'s card, `None` when it was made for its
+/// architecture. Neither its smoke test nor its device listing tells: they
+/// run no kernel.
+pub(super) fn unlike_card(build: &Build, gpu: &Gpu) -> Option<String> {
+    let card = cuda_architecture(gpu.compute_capability);
+    let built = build.cmake_flags.get(CUDA_ARCHITECTURES)?;
+    (*built != card).then(|| {
+        format!(
+            "{} was built for the architecture {built}, and this machine's card is {card}",
+            build.id
+        )
+    })
 }
 
 /// What is wrong with the output of the recipe's smoke test, if anything:
@@ -1122,7 +1141,6 @@ mod tests {
     };
     use crate::application::gateway_config::Configurator;
     use crate::application::ports::{Compiled, Liveness, Staged};
-    use crate::domain::build::CUDA_ARCHITECTURES;
     use crate::domain::inventory::{Backend, BackendKind, BackendSource, Inventory};
     use crate::domain::machine::{Gpu, Probed, Version};
     use crate::domain::recipe::{
@@ -1618,6 +1636,43 @@ mod tests {
             }
         }
         world
+    }
+
+    #[test]
+    fn basalt_is_refused_on_another_card_before_the_fetch() {
+        let mut world = basalt();
+        world.gpu = FakeGpu(Probed::Found(Gpu {
+            name: "NVIDIA GeForce RTX 2060".into(),
+            compute_capability: (7, 5),
+            ..gpu()
+        }));
+        assert_eq!(
+            message(world.build(None, false).0),
+            "basalt runs on the RTX 50 series alone, compute 12.0, and this machine's card is NVIDIA \
+             GeForce RTX 2060, compute 7.5"
+        );
+        assert!(world.sources.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_build_is_told_from_one_made_for_another_card() {
+        let made_for = |architecture: Option<&str>| {
+            let mut build = b11538();
+            let architecture = architecture.map(str::to_owned);
+            build
+                .cmake_flags
+                .extend(architecture.map(|built| (CUDA_ARCHITECTURES.to_owned(), built)));
+            build
+        };
+        assert_eq!(unlike_card(&made_for(Some("120a-real")), &gpu()), None);
+        assert_eq!(
+            unlike_card(&made_for(Some("75-real")), &gpu()).as_deref(),
+            Some(
+                "b11538 was built for the architecture 75-real, and this machine's card is 120a-real"
+            )
+        );
+        // A record that names none, which `ai-ctl build` never writes.
+        assert_eq!(unlike_card(&made_for(None), &gpu()), None);
     }
 
     #[test]

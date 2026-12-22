@@ -40,8 +40,13 @@ records it as `CMAKE_CUDA_ARCHITECTURES`:
 | RTX 40 | 8.9 | `89-real` |
 | RTX 50 | 12.0 | `120a-real` |
 
-`-real` compiles for that architecture alone: a build does not run on a card of another one. The `a`
-adds the instructions specific to sm_120, such as the FP4 tensor cores.
+`-real` compiles for that architecture alone: a build does not run on a card of another one, and
+`doctor`, `up` and `gateway config` refuse it there, with the commands that build it again, since its
+smoke test passes all the same. The `a` adds the instructions specific to sm_120, such as the FP4
+tensor cores.
+
+llama.cpp, whisper.cpp, stable-diffusion.cpp and audio.cpp run on each of these cards; Basalt runs on
+the RTX 50 series alone, and `build` refuses it on another card, before any download.
 
 Each project's recipe:
 

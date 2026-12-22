@@ -242,8 +242,11 @@ holds the commit; when a path or value contains `${`, which llama-swap would rea
 macro, or a control character, a line separator, U+FFFE or U+FFFF, which llama-swap's YAML
 parser refuses, or a path is not UTF-8, when the gateway's directory holds a `?`,
 where llama-swap's SQLite driver would end the path of its activity store, when the GPU cannot be read, since the models
-are sized to its memory, or when the inventory's `vram_margin_mib` leaves the pool nothing of it. The error lists every value the
-configuration cannot hold, of every model.
+are sized to its memory, or when the inventory's `vram_margin_mib` leaves the pool nothing of it. It
+fails too on what the card cannot run: a model whose `vram_mib` exceeds the GPU's usable memory, a
+model on an engine that does not run on the card, as Basalt on any but an RTX 50, and a current build
+made for another card, with the commands that build it again. The error lists every value the
+configuration cannot hold and every model past the card's memory.
 
 llama-swap's `-validate` also checks that the store's directory exists and can be written: it
 refuses the configuration on a machine where no `ai-ctl up` has made the gateway's directory yet.

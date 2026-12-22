@@ -13,9 +13,11 @@ use crate::domain::build::Build;
 use crate::domain::gateway_config::{self, GatewayConfig, Runtime, ServerFiles};
 use crate::domain::inventory::{Backend, BackendSource, Inventory, UnsupportedVersion};
 use crate::domain::machine::{Gpu, Probed};
+use crate::domain::recipe::Recipe;
 
 use super::build::{
-    current, known_recipe, rebuild_reference, rebuild_remedy, unlike_recipe, use_remedy,
+    current, known_recipe, rebuild_reference, rebuild_remedy, unlike_card, unlike_recipe,
+    use_remedy,
 };
 use super::ports::{BuildStore, GpuProbe, InventoryStore, found_gpu};
 
@@ -107,13 +109,13 @@ impl Configurator<'_> {
     /// on them never loads NVML.
     pub fn prepare(&self) -> Result<Prepared> {
         let resolved = self.resolve()?;
-        size(resolved, &self.gpu.gpu(), self.server_files)
+        self.size(resolved, &self.gpu.gpu())
     }
 
     /// [`Self::prepare`], on a reading of the GPU the caller has taken.
     pub fn prepare_on(&self, gpu: &Probed<Gpu>) -> Result<Prepared> {
         let resolved = self.resolve()?;
-        size(resolved, gpu, self.server_files)
+        self.size(resolved, gpu)
     }
 
     /// The installed inventory, and the runtime of every backend a model
@@ -153,13 +155,7 @@ impl Configurator<'_> {
                         let build =
                             current(self.builds, project)?.installed(self.builds, project)?;
                         if let Some(unlike) = unlike_recipe(recipe, &build) {
-                            let using = use_remedy(self.builds, recipe, Some(&build.id), &|_| true)
-                                .map(|using| format!("run {using}, or "))
-                                .unwrap_or_default();
-                            bail!(
-                                "{project} {unlike}; {using}build it again with {}",
-                                rebuild_remedy(project, &build.id, rebuild_reference(&build))
-                            );
+                            return Err(self.unfit(recipe, &build, &unlike, &|_| true));
                         }
                         entry.insert(build)
                     }
@@ -174,33 +170,79 @@ impl Configurator<'_> {
             BackendSource::Image(reference) => Ok(Runtime::Image(reference.clone())),
         }
     }
+
+    /// The error of `build`, the current one of `recipe`'s project, which
+    /// `fault` keeps from serving: a build installed that `serves` first,
+    /// then how to build it again.
+    fn unfit(
+        &self,
+        recipe: &Recipe,
+        build: &Build,
+        fault: &str,
+        serves: &dyn Fn(&Build) -> bool,
+    ) -> anyhow::Error {
+        let project = recipe.project;
+        let using = use_remedy(self.builds, recipe, Some(&build.id), serves)
+            .map(|using| format!("run {using}, or "))
+            .unwrap_or_default();
+        anyhow!(
+            "{project} {fault}; {using}build it again with {}",
+            rebuild_remedy(project, &build.id, rebuild_reference(build))
+        )
+    }
+
+    /// The configuration of what `resolved` holds, sized to `gpu`, whose card
+    /// runs each of its builds.
+    fn size(&self, resolved: Resolved, gpu: &Probed<Gpu>) -> Result<Prepared> {
+        let Resolved {
+            inventory,
+            runtimes,
+            builds,
+        } = resolved;
+        let gpu = found_gpu(gpu).context("cannot size the models to the GPU's memory")?;
+        for (project, build) in &builds {
+            let recipe = known_recipe(project)?;
+            if let Some(problem) = recipe.card_problem(gpu) {
+                bail!(
+                    "{problem}: {} cannot run; {}",
+                    inventory.models_on(project).join(", "),
+                    other_backend_remedy(self.inventory.location())
+                );
+            }
+            if let Some(unlike) = unlike_card(build, gpu) {
+                return Err(self.unfit(recipe, build, &unlike, &|other| {
+                    unlike_card(other, gpu).is_none()
+                }));
+            }
+        }
+        let config =
+            gateway_config::generate(&inventory, &runtimes, gpu.usable_mib(), self.server_files)
+                .context("cannot configure the gateway")?;
+        let images: BTreeSet<&String> = runtimes
+            .values()
+            .filter_map(|runtime| match runtime {
+                Runtime::Image(image) => Some(image),
+                Runtime::Native { .. } => None,
+            })
+            .collect();
+        Ok(Prepared {
+            listen: inventory.gateway().listen,
+            images: images.into_iter().cloned().collect(),
+            config,
+            inventory,
+            builds,
+            gpu: gpu.clone(),
+        })
+    }
 }
 
-/// The configuration of what `resolved` holds, sized to `gpu`.
-fn size(resolved: Resolved, gpu: &Probed<Gpu>, server_files: ServerFiles) -> Result<Prepared> {
-    let Resolved {
-        inventory,
-        runtimes,
-        builds,
-    } = resolved;
-    let gpu = found_gpu(gpu).context("cannot size the models to the GPU's memory")?;
-    let config = gateway_config::generate(&inventory, &runtimes, gpu.usable_mib(), server_files)
-        .context("cannot configure the gateway")?;
-    let images: BTreeSet<&String> = runtimes
-        .values()
-        .filter_map(|runtime| match runtime {
-            Runtime::Image(image) => Some(image),
-            Runtime::Native { .. } => None,
-        })
-        .collect();
-    Ok(Prepared {
-        listen: inventory.gateway().listen,
-        images: images.into_iter().cloned().collect(),
-        config,
-        inventory,
-        builds,
-        gpu: gpu.clone(),
-    })
+/// What to do with the models of the inventory at `location` whose project
+/// does not run on the card.
+pub(super) fn other_backend_remedy(location: &Path) -> String {
+    format!(
+        "give them another backend in {}, or remove them",
+        location.display()
+    )
 }
 
 #[cfg(test)]
@@ -210,7 +252,7 @@ mod tests {
         FakeBuilds, FakeGpu, FakeInventory, LoadFailure, ScriptedGpu, b11538, gpu, inventory,
         inventory_parts, v1_0_0,
     };
-    use crate::domain::build::BuildId;
+    use crate::domain::build::{BuildId, CUDA_ARCHITECTURES};
     use crate::domain::inventory::BackendKind;
 
     fn generate(inventory: FakeInventory, builds: &FakeBuilds) -> Result<GatewayConfig> {
@@ -713,6 +755,70 @@ mod tests {
              `ai-ctl build llama.cpp --ref d628a98f0912345678901234567890abcdef0123 --force`, \
              or `ai-ctl build llama.cpp` at the newest release if the project withdrew \
              d628a98f09 or its recipe's patches no longer apply to it"
+        );
+    }
+
+    /// `build`, made for the architecture `architecture`.
+    fn made_for(architecture: &str, build: Build) -> Build {
+        let mut cmake_flags = build.cmake_flags.clone();
+        cmake_flags.insert(CUDA_ARCHITECTURES.into(), architecture.into());
+        Build {
+            cmake_flags,
+            ..build
+        }
+    }
+
+    #[test]
+    fn a_current_build_made_for_another_card_is_refused() {
+        let v1_1_0 = Build {
+            id: BuildId::parse("v1.1.0").unwrap(),
+            ..v1_0_0()
+        };
+        let v1_2_0 = Build {
+            id: BuildId::parse("v1.2.0").unwrap(),
+            ..v1_0_0()
+        };
+        // The newest installed was made for another card too.
+        let builds = |others: Vec<Build>| FakeBuilds {
+            builds: [vec![made_for("75-real", v1_0_0())], others].concat(),
+            ..FakeBuilds::current_v1_0_0()
+        };
+        let store = || FakeInventory(Ok(Some(inventory("/models"))));
+        let rebuild = "`ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` at the \
+                       newest release if the project withdrew v1.0.0 or its recipe's patches no \
+                       longer apply to it";
+        let fault = "llama.cpp v1.0.0 was built for the architecture 75-real, and this machine's card is \
+                     120a-real";
+        assert_eq!(
+            message(generate(store(), &builds(vec![]))),
+            format!("{fault}; build it again with {rebuild}")
+        );
+        let others = vec![made_for("120a-real", v1_1_0), made_for("75-real", v1_2_0)];
+        assert_eq!(
+            message(generate(store(), &builds(others))),
+            format!(
+                "{fault}; run `ai-ctl build use llama.cpp v1.1.0`, installed and built on its \
+                 recipe, or build it again with {rebuild}"
+            )
+        );
+    }
+
+    #[test]
+    fn a_model_on_an_engine_the_card_cannot_run_is_refused() {
+        let mut builds = FakeBuilds::current_b11538();
+        let mut parts = inventory_parts("/models");
+        crate::application::fakes::on_basalt(&mut builds, &mut parts);
+        let store = FakeInventory(Ok(Some(Inventory::new(parts).unwrap())));
+        let rtx_2060 = Gpu {
+            name: "NVIDIA GeForce RTX 2060".into(),
+            compute_capability: (7, 5),
+            ..gpu()
+        };
+        assert_eq!(
+            message(on_gpu(store, &builds, Probed::Found(rtx_2060))),
+            "basalt runs on the RTX 50 series alone, compute 12.0, and this machine's card is NVIDIA \
+             GeForce RTX 2060, compute 7.5: qwen3.8-27b cannot run; give them another backend in \
+             /home/user/.config/ai-ctl/inventory.toml, or remove them"
         );
     }
 

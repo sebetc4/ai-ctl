@@ -22,10 +22,10 @@ use crate::domain::recipe::{RECIPES, Recipe, recipe};
 use crate::domain::safetensors;
 
 use super::build::{
-    self, Current, rebuild_reference, rebuild_remedy, smoke_test_failure, unlike_recipe,
-    unreadable_remedy, use_first,
+    self, Current, rebuild_reference, rebuild_remedy, smoke_test_failure, unlike_card,
+    unlike_recipe, unreadable_remedy, use_first,
 };
-use super::gateway_config::{Configurator, INIT_REMEDY, version_remedy};
+use super::gateway_config::{Configurator, INIT_REMEDY, other_backend_remedy, version_remedy};
 use super::lifecycle::{
     self, Configuration, Event, Inspection, Inspector, Serving, kill_command, models_list, named,
 };
@@ -48,7 +48,7 @@ const POWER_PROFILE: &str = "performance";
 const DRIVER_REMEDY: &str =
     "sudo dnf install akmod-nvidia xorg-x11-drv-nvidia-cuda   # from RPM Fusion, then reboot";
 const DRIVER_FAILED_REMEDY: &str = "run `nvidia-smi`; after a driver update, reboot (with Secure Boot, enroll the akmod's MOK key)";
-const VRAM_REMEDY: &str = "run the display on the integrated GPU (hybrid graphics) and close other GPU programs, so the models get the whole VRAM";
+const VRAM_REMEDY: &str = "run the display on the integrated GPU (hybrid graphics) and close other GPU programs, so the models get the whole VRAM; with no integrated GPU, raise `vram_margin_mib` by what the display holds, and keep the `vram_mib` of a model that runs alone under what is left";
 const CDI_REMEDY: &str = "sudo systemctl enable --now nvidia-cdi-refresh.path nvidia-cdi-refresh.service   # the toolkit then writes /var/run/cdi/nvidia.yaml at boot and when the kernel modules or nvidia-ctk change";
 const CDI_REFRESH_REMEDY: &str = "sudo systemctl start nvidia-cdi-refresh.service   # writes /var/run/cdi/nvidia.yaml again from the libraries on disk";
 const PROFILE_REMEDY: &str = "busctl set-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile s performance   # or choose Performance in the system menu";
@@ -125,7 +125,14 @@ impl Doctor<'_> {
                 ),
                 Section::new("Power", self.power_checks()),
                 Section::new("RAM", ram),
-                Section::new("Builds", self.build_checks(&used)),
+                Section::new(
+                    "Builds",
+                    self.build_checks(
+                        &used,
+                        inventory.as_ref().ok().and_then(Option::as_ref),
+                        gpu.found(),
+                    ),
+                ),
                 Section::new("Inventory", self.inventory_checks(inventory)),
                 Section::new("Gateway", gateway),
             ],
@@ -541,12 +548,20 @@ impl Doctor<'_> {
 
     /// Each project's current build runs. A project a model runs on needs
     /// one; the others are reported when they have one.
-    fn build_checks(&self, used: &Option<BTreeSet<&str>>) -> Vec<Check> {
+    fn build_checks(
+        &self,
+        used: &Option<BTreeSet<&str>>,
+        inventory: Option<&Inventory>,
+        gpu: Option<&Gpu>,
+    ) -> Vec<Check> {
         let mut checks: Vec<Check> = RECIPES
             .iter()
             .map(|recipe| {
+                if let Some(problem) = gpu.and_then(|gpu| recipe.card_problem(gpu)) {
+                    return self.other_card_check(recipe.project, problem, inventory);
+                }
                 let runs = used.as_ref().map(|used| used.contains(recipe.project));
-                self.build_check(recipe, runs)
+                self.build_check(recipe, runs, gpu)
             })
             .collect();
         let unknown = used
@@ -563,9 +578,29 @@ impl Doctor<'_> {
         checks
     }
 
+    /// A project that does not run on the card, for `problem`: the models
+    /// that need it cannot run.
+    fn other_card_check(
+        &self,
+        project: &str,
+        problem: String,
+        inventory: Option<&Inventory>,
+    ) -> Check {
+        let models = inventory.map_or_else(Vec::new, |inventory| inventory.models_on(project));
+        if models.is_empty() {
+            return Check::skip(project, problem);
+        }
+        Check::fail(
+            project,
+            format!("{problem}: {} cannot run", models.join(", ")),
+            fix(other_backend_remedy(self.inventory.location())),
+        )
+    }
+
     /// `used`: whether the inventory runs `recipe`'s project, `None` when it
-    /// could not be read.
-    fn build_check(&self, recipe: &Recipe, used: Option<bool>) -> Check {
+    /// could not be read. The build is judged for `gpu`'s card when it is
+    /// known.
+    fn build_check(&self, recipe: &Recipe, used: Option<bool>, gpu: Option<&Gpu>) -> Check {
         let project = recipe.project;
         let status = if used == Some(true) {
             Status::Fail
@@ -579,16 +614,19 @@ impl Doctor<'_> {
                 _ => Check::warn(project, detail, remedy),
             }
         };
-        let passes_its_smoke_test = |build: &Build| {
+        let unlike_card = |build: &Build| gpu.and_then(|gpu| unlike_card(build, gpu));
+        let serves = |build: &Build| {
             let binary = self
                 .builds
                 .binary(project, &build.id, recipe.installed_path());
-            self.programs
-                .run(&binary, recipe.smoke_test.args)
-                .is_ok_and(|output| smoke_test_failure(recipe, &output).is_none())
+            unlike_card(build).is_none()
+                && self
+                    .programs
+                    .run(&binary, recipe.smoke_test.args)
+                    .is_ok_and(|output| smoke_test_failure(recipe, &output).is_none())
         };
         let use_first = |current: Option<&BuildId>, remedy: String| {
-            use_first(self.builds, recipe, current, &passes_its_smoke_test, remedy)
+            use_first(self.builds, recipe, current, &serves, remedy)
         };
         let build_remedy = format!("`ai-ctl build {project}`");
         let build = match build::current(self.builds, project) {
@@ -626,7 +664,7 @@ impl Doctor<'_> {
                 rebuild_remedy(project, current, rebuild_reference(&build)),
             )
         };
-        if let Some(unlike) = unlike_recipe(recipe, &build) {
+        if let Some(unlike) = unlike_recipe(recipe, &build).or_else(|| unlike_card(&build)) {
             return problem(unlike, rebuild());
         }
         let binary = self
@@ -1182,7 +1220,7 @@ mod tests {
     };
     use crate::application::lifecycle::Lifecycle;
     use crate::application::ports::{Liveness, RunningModel};
-    use crate::domain::build::Build;
+    use crate::domain::build::{Build, CUDA_ARCHITECTURES};
     use crate::domain::diagnostics::Status;
     use crate::domain::inventory::{
         AudiocppFields, Backend, BackendKind, BackendSource, FlagValue, Gateway, InventoryParts,
@@ -1546,6 +1584,106 @@ mod tests {
                  the newest release if the project withdrew v1.9.5 or its \
                  recipe's patches no longer apply to it"
             )
+        );
+    }
+
+    #[test]
+    fn a_current_build_made_for_another_card_is_built_again() {
+        let mut flags = crate::application::fakes::recipe_flags(&crate::domain::recipe::LLAMA_CPP);
+        flags.insert(CUDA_ARCHITECTURES.into(), "120a-real".into());
+        let builds = FakeBuilds {
+            builds: vec![Build {
+                cmake_flags: flags,
+                ..v1_0_0()
+            }],
+            ..FakeBuilds::current_v1_0_0()
+        };
+        let llama_cpp = |gpu| {
+            let host = healthy_host();
+            let programs = FakePrograms::default();
+            let report = diagnose_builds(gpu, &host, installed(), &builds, &programs);
+            check(&report, "llama.cpp").clone()
+        };
+        let other = llama_cpp(card((7, 5)));
+        assert_eq!(other.status, Status::Fail);
+        assert_eq!(
+            other.detail,
+            "v1.0.0 was built for the architecture 120a-real, and this machine's card is 75-real"
+        );
+        assert!(
+            other
+                .remedy
+                .as_deref()
+                .unwrap()
+                .starts_with("`ai-ctl build llama.cpp --ref v1.0.0 --force`"),
+            "{other:?}"
+        );
+        assert_eq!(llama_cpp(card((12, 0))).status, Status::Ok);
+        // An unknown card is not compared.
+        assert_eq!(llama_cpp(Probed::Missing).status, Status::Ok);
+    }
+
+    #[test]
+    fn no_build_made_for_another_card_is_proposed() {
+        let made_for = |id: &str, architecture: &str| {
+            let mut build = v1_0_0();
+            build.id = BuildId::parse(id).unwrap();
+            build
+                .cmake_flags
+                .insert(CUDA_ARCHITECTURES.into(), architecture.into());
+            build
+        };
+        let builds = FakeBuilds {
+            builds: vec![
+                made_for("v1.0.0", "120a-real"),
+                made_for("v1.1.0", "75-real"),
+                made_for("v1.2.0", "120a-real"),
+            ],
+            ..FakeBuilds::current_v1_0_0()
+        };
+        let host = healthy_host();
+        let report = diagnose_builds(
+            card((7, 5)),
+            &host,
+            installed(),
+            &builds,
+            &FakePrograms::default(),
+        );
+        let remedy = check(&report, "llama.cpp").remedy.clone().unwrap();
+        assert!(
+            remedy.starts_with("`ai-ctl build use llama.cpp v1.1.0`"),
+            "{remedy}"
+        );
+    }
+
+    #[test]
+    fn the_models_on_an_engine_the_card_cannot_run_are_named() {
+        let mut builds = FakeBuilds::current_b11538();
+        let mut parts = inventory_parts("/models");
+        on_basalt(&mut builds, &mut parts);
+        let on_basalt = || FakeStore(Ok(Some(Inventory::new(parts.clone()).unwrap())));
+        let basalt = |gpu, store| {
+            let host = healthy_host();
+            let programs = FakePrograms::default();
+            let report = diagnose_builds(gpu, &host, store, &builds, &programs);
+            check(&report, "basalt").clone()
+        };
+        let problem = "basalt runs on the RTX 50 series alone, compute 12.0, and this machine's card is NVIDIA GeForce RTX 5090 Laptop GPU, compute 7.5";
+        assert_eq!(
+            outcome(&basalt(card((7, 5)), on_basalt())),
+            (
+                Status::Fail,
+                format!("{problem}: qwen3.8-27b cannot run").as_str(),
+                Some(
+                    "give them another backend in /home/user/.config/ai-ctl/inventory.toml, or \
+                     remove them"
+                )
+            )
+        );
+        // No model needs it: nothing to do.
+        assert_eq!(
+            outcome(&basalt(card((7, 5)), installed())),
+            (Status::Skip, problem, None)
         );
     }
 
@@ -2371,7 +2509,15 @@ mod tests {
             vram.detail,
             "held by PID 2210 (gnome-shell, 312 MiB), PID 2390 (Xwayland)"
         );
-        assert!(vram.remedy.as_deref().unwrap().contains("integrated GPU"));
+        assert_eq!(
+            vram.remedy.as_deref(),
+            Some(
+                "run the display on the integrated GPU (hybrid graphics) and close other GPU \
+                 programs, so the models get the whole VRAM; with no integrated GPU, raise \
+                 `vram_margin_mib` by what the display holds, and keep the `vram_mib` of a model \
+                 that runs alone under what is left"
+            )
+        );
     }
 
     #[test]

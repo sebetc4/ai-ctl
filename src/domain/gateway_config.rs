@@ -292,6 +292,14 @@ pub enum ConfigError {
     )]
     NoPool { margin_mib: u32, gpu_mib: u64 },
     #[error(
+        "model `{model}` needs {vram_mib} MiB (vram_mib), more than the GPU's {gpu_mib} usable MiB"
+    )]
+    PastTheCard {
+        model: String,
+        vram_mib: u32,
+        gpu_mib: u64,
+    },
+    #[error(
         "llama-swap's configuration cannot hold {path:?}: {}",
         own_path_remedy(variable)
     )]
@@ -443,6 +451,13 @@ fn entry(
         model: &model.id,
         errors,
     };
+    if u64::from(model.vram_mib) > pool.gpu_mib {
+        errors.borrow_mut().push(ConfigError::PastTheCard {
+            model: model.id.clone(),
+            vram_mib: model.vram_mib,
+            gpu_mib: pool.gpu_mib,
+        });
+    }
     let id = model.id.clone();
     let kind = backend.kind;
     let (arguments, file) = match kind {
@@ -2361,18 +2376,39 @@ routing:
 
     #[test]
     fn a_model_larger_than_the_pool_takes_all_of_it_and_runs_alone() {
-        let models = [("small", 1000), ("huge", 30000), ("full", 23051)];
+        let models = [("small", 1000), ("huge", 24075), ("full", 23051)];
         let yaml = generated(sized(&models)).unwrap().to_yaml();
         assert!(block(&yaml, "small").ends_with(&takes(1000, 1000)));
         assert!(block(&yaml, "full").ends_with(&takes(23051, 23051)));
         let huge = block(&yaml, "huge");
         assert!(
             huge.ends_with(&format!(
-                "    # Its budget of 30000 MiB exceeds the pool's 23051: it takes all of it,\n    \
+                "    # Its budget of 24075 MiB exceeds the pool's 23051: it takes all of it,\n    \
                  # and runs alone.\n{}",
-                takes(23051, 30000)
+                takes(23051, 24075)
             )),
             "{huge}"
+        );
+    }
+
+    #[test]
+    fn the_models_past_the_cards_memory_are_refused_together() {
+        let models = [
+            ("fits", 24075),
+            ("over", 24076),
+            ("small", 1000),
+            ("huge", 40000),
+        ];
+        let past = |model: &str, vram_mib| ConfigError::PastTheCard {
+            model: model.into(),
+            vram_mib,
+            gpu_mib: 24075,
+        };
+        let errors = generated(sized(&models)).unwrap_err();
+        assert_eq!(errors, [past("over", 24076), past("huge", 40000)]);
+        assert_eq!(
+            errors[0].to_string(),
+            "model `over` needs 24076 MiB (vram_mib), more than the GPU's 24075 usable MiB"
         );
     }
 

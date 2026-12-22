@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use super::machine::Version;
+use super::machine::{Gpu, Version};
 
 /// How to fetch and compile one project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +23,9 @@ pub struct Recipe {
     /// The changes ai-ctl makes to the sources before it compiles them, in
     /// the order they apply.
     pub patches: &'static [Patch],
+    /// The only cards the project runs on; `None` when it runs on every card
+    /// ai-ctl builds for.
+    pub cards: Option<Cards>,
     /// The project's own CMake options; the builder adds the CUDA and
     /// toolchain ones.
     pub cmake_flags: &'static [(&'static str, &'static str)],
@@ -43,7 +46,29 @@ pub struct Recipe {
     pub device_listing: Option<DeviceListing>,
 }
 
+/// The only cards a project runs on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cards {
+    pub series: &'static str,
+    pub compute_capability: (u32, u32),
+}
+
 impl Recipe {
+    /// Why the project does not run on `gpu`'s card, `None` when it does.
+    pub fn card_problem(&self, gpu: &Gpu) -> Option<String> {
+        let Cards {
+            series,
+            compute_capability: (major, minor),
+        } = self
+            .cards
+            .filter(|cards| cards.compute_capability != gpu.compute_capability)?;
+        Some(format!(
+            "{} runs on the {series} series alone, compute {major}.{minor}, and this machine's card \
+             is {}, compute {}.{}",
+            self.project, gpu.name, gpu.compute_capability.0, gpu.compute_capability.1
+        ))
+    }
+
     /// The binary's file name, such as `llama-server`.
     pub fn binary(&self) -> &'static str {
         let path = self.artifact.path();
@@ -229,6 +254,7 @@ pub const LLAMA_CPP: Recipe = Recipe {
     tags: TagPattern::Version { prefix: "v" },
     submodules: &[],
     patches: &[],
+    cards: None,
     cmake_flags: &[
         // `tools/` holds the server; only the target below is compiled.
         ("LLAMA_BUILD_TOOLS", "ON"),
@@ -279,6 +305,7 @@ pub const WHISPER_CPP: Recipe = Recipe {
             diff: include_str!("patches/whisper.cpp/reuse-address.patch"),
         },
     ],
+    cards: None,
     cmake_flags: &[
         ("WHISPER_BUILD_TESTS", "OFF"),
         ("WHISPER_BUILD_EXAMPLES", "ON"),
@@ -324,6 +351,7 @@ pub const STABLE_DIFFUSION_CPP: Recipe = Recipe {
             diff: include_str!("patches/stable-diffusion.cpp/z-image-parts.patch"),
         },
     ],
+    cards: None,
     cmake_flags: &[
         ("SD_CUDA", "ON"),
         ("SD_BUILD_EXAMPLES", "ON"),
@@ -360,6 +388,7 @@ pub const AUDIO_CPP: Recipe = Recipe {
         name: "api-key.patch",
         diff: include_str!("patches/audio.cpp/api-key.patch"),
     }],
+    cards: None,
     cmake_flags: &[
         ("ENGINE_ENABLE_CUDA", "ON"),
         ("ENGINE_ENABLE_NATIVE_CPU", "ON"),
@@ -390,6 +419,10 @@ pub const BASALT: Recipe = Recipe {
     tags: TagPattern::Version { prefix: "v" },
     submodules: &[],
     patches: &[],
+    cards: Some(Cards {
+        series: "RTX 50",
+        compute_capability: (12, 0),
+    }),
     cmake_flags: &[
         ("BASALT_MODELS", "qwen4exp;qwen35"),
         // The environment Basalt's build would make runs an interpreter
@@ -577,6 +610,35 @@ mod tests {
                 "LICENSE",
                 "THIRD_PARTY_LICENSES",
             ]
+        );
+    }
+
+    #[test]
+    fn basalt_alone_does_not_run_on_every_card() {
+        let card = |name: &str, compute_capability| Gpu {
+            name: name.into(),
+            compute_capability,
+            memory_total: 0,
+            memory_reserved: 0,
+            memory_used: 0,
+            driver_version: "620.85.02".into(),
+            cuda_version: Version::new(13, 5, 0),
+            processes: vec![],
+        };
+        let rtx_2060 = card("NVIDIA GeForce RTX 2060", (7, 5));
+        for recipe in RECIPES {
+            let problem = recipe.card_problem(&rtx_2060);
+            assert_eq!(problem.is_some(), recipe.project == "basalt");
+        }
+        assert_eq!(
+            BASALT.card_problem(&rtx_2060).as_deref(),
+            Some(
+                "basalt runs on the RTX 50 series alone, compute 12.0, and this machine's card is NVIDIA GeForce RTX 2060, compute 7.5"
+            )
+        );
+        assert_eq!(
+            BASALT.card_problem(&card("NVIDIA GeForce RTX 5090", (12, 0))),
+            None
         );
     }
 
