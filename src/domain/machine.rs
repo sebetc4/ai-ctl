@@ -68,7 +68,7 @@ impl<T> Probed<T> {
     }
 }
 
-/// The compute capability of the oldest cards ai-ctl builds for, the RTX 20
+/// The compute capability of the oldest cards ai-ctl supports, the RTX 20
 /// series: CUDA 13 compiles for none older.
 pub const OLDEST_CARD: (u32, u32) = (7, 5);
 
@@ -91,9 +91,17 @@ pub struct Gpu {
 }
 
 impl Gpu {
-    /// Whether ai-ctl builds nothing for the card, older than [`OLDEST_CARD`].
-    pub fn is_too_old(&self) -> bool {
-        self.compute_capability < OLDEST_CARD
+    /// Why ai-ctl does not support the card, `None` from [`OLDEST_CARD`] on.
+    pub fn unsupported(&self) -> Option<String> {
+        let (major, minor) = self.compute_capability;
+        let (oldest_major, oldest_minor) = OLDEST_CARD;
+        (self.compute_capability < OLDEST_CARD).then(|| {
+            format!(
+                "{}, compute {major}.{minor}: ai-ctl supports no card older than the RTX 20 series, \
+                 compute {oldest_major}.{oldest_minor}, for which CUDA 13 no longer compiles",
+                self.name
+            )
+        })
     }
 
     /// The memory processes can allocate, in MiB.
@@ -148,8 +156,7 @@ pub enum ToolkitProblem {
 
 /// The toolkit rule `doctor` and the build gate share: CUDA 13.2 is
 /// refused, and the toolkit cannot be newer than the CUDA version of `gpu`'s
-/// driver, and compiles for that card. An unknown card is not compared, nor
-/// one older than [`OLDEST_CARD`], which no toolkit makes up for.
+/// driver, and compiles for that card. An unknown card is not compared.
 pub fn toolkit_problem(toolkit: &CudaToolkit, gpu: Option<&Gpu>) -> Option<ToolkitProblem> {
     let release = toolkit.version.release();
     if release == BROKEN_TOOLKIT {
@@ -162,7 +169,7 @@ pub fn toolkit_problem(toolkit: &CudaToolkit, gpu: Option<&Gpu>) -> Option<Toolk
     }
     let compute_capability = gpu.compute_capability;
     let compiles = toolkit.compute_capabilities.contains(&compute_capability);
-    (!compiles && !gpu.is_too_old()).then_some(ToolkitProblem::WithoutCard { compute_capability })
+    (!compiles).then_some(ToolkitProblem::WithoutCard { compute_capability })
 }
 
 /// The packages of NVIDIA's CUDA repository that make up a driver, which
@@ -492,13 +499,6 @@ pub(super) mod tests {
             toolkit_problem(&newer_cards, Some(&card(compute_capability))),
             Some(ToolkitProblem::WithoutCard { compute_capability })
         );
-    }
-
-    #[test]
-    fn no_toolkit_is_blamed_for_a_card_too_old() {
-        let toolkit = toolkit(Version::new(13, 4, 92));
-        assert_eq!(toolkit_problem(&toolkit, Some(&card((6, 1)))), None);
-        assert_eq!(toolkit_problem(&toolkit, Some(&card((7, 0)))), None);
     }
 
     #[test]

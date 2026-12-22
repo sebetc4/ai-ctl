@@ -124,7 +124,8 @@ impl Builder<'_> {
         );
 
         let gpu = self.gpu.gpu();
-        if let Some(problem) = gpu.found().and_then(|gpu| recipe.card_problem(gpu)) {
+        let card_problem = |gpu: &Gpu| gpu.unsupported().or_else(|| recipe.card_problem(gpu));
+        if let Some(problem) = gpu.found().and_then(card_problem) {
             bail!(problem);
         }
 
@@ -1673,13 +1674,14 @@ mod tests {
     }
 
     #[test]
-    fn a_card_too_old_is_refused_before_the_fetch() {
-        let mut world = World::new();
+    fn a_card_too_old_is_refused_before_its_tools_are_asked_for() {
+        let mut world = basalt();
+        world.toolchain.toolkit = Probed::Missing;
         world.gpu = FakeGpu(card((6, 1)));
-        let refused = message(world.build(None, false).0);
-        assert!(
-            refused.starts_with("a card older than the RTX 20 series"),
-            "{refused}"
+        assert_eq!(
+            message(world.build(None, false).0),
+            "NVIDIA GeForce RTX 5090 Laptop GPU, compute 6.1: ai-ctl supports no card older than the \
+             RTX 20 series, compute 7.5, for which CUDA 13 no longer compiles"
         );
         assert!(world.sources.calls.borrow().is_empty());
     }

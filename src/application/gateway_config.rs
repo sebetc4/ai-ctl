@@ -121,19 +121,15 @@ impl Configurator<'_> {
     /// `gpu`'s card: a project that does not run there is refused before any
     /// build is asked for.
     fn resolve(&self, inventory: &Inventory, gpu: &Gpu) -> Result<Resolved> {
-        let mut refused: BTreeMap<String, Vec<&str>> = BTreeMap::new();
         for recipe in RECIPES {
             let models = inventory.models_on(recipe.project);
             if let Some(problem) = recipe.card_problem(gpu).filter(|_| !models.is_empty()) {
-                refused.entry(problem).or_default().extend(models);
+                bail!(
+                    "{problem}: {} cannot run; {}",
+                    models.join(", "),
+                    other_backend_remedy(self.inventory.location())
+                );
             }
-        }
-        if let Some((problem, models)) = refused.pop_first() {
-            bail!(
-                "{problem}: {} cannot run; {}",
-                models.join(", "),
-                other_backend_remedy(self.inventory.location())
-            );
         }
         let mut runtimes = BTreeMap::new();
         let mut builds = BTreeMap::new();
@@ -213,6 +209,9 @@ impl Configurator<'_> {
     /// of its builds.
     fn size(&self, inventory: Inventory, gpu: &Probed<Gpu>) -> Result<Prepared> {
         let gpu = found_gpu(gpu).context("cannot size the models to the GPU's memory")?;
+        if let Some(problem) = gpu.unsupported() {
+            bail!(problem);
+        }
         let Resolved { runtimes, builds } = self.resolve(&inventory, gpu).map_err(|err| {
             // Told before the builds they would be made for.
             let past = past_the_card(&inventory, gpu.usable_mib());
@@ -800,32 +799,21 @@ mod tests {
     }
 
     #[test]
-    fn a_card_too_old_runs_its_models_from_images_alone() {
-        let gtx_1080 = || {
-            Probed::Found(Gpu {
-                name: "NVIDIA GeForce GTX 1080".into(),
-                compute_capability: (6, 1),
-                ..gpu()
-            })
-        };
-        // A model on llama.cpp and one on Basalt, each on its current build.
-        let mut builds = FakeBuilds::current_b11538();
-        let mut native = inventory_parts("/models");
-        crate::application::fakes::on_basalt(&mut builds, &mut native);
-        let mut on_llama_cpp = crate::application::fakes::model();
-        on_llama_cpp.id = "on-llama-cpp".into();
-        native.models.push(on_llama_cpp);
-        let store = |parts| FakeInventory(Ok(Some(Inventory::new(parts).unwrap())));
-        assert_eq!(
-            message(on_gpu(store(native), &builds, gtx_1080())),
-            "a card older than the RTX 20 series, compute 7.5, runs llama-server's container images alone, CUDA 13 no \
-             longer compiling for it, and this machine's card is NVIDIA GeForce GTX 1080, compute 6.1: \
-             on-llama-cpp, qwen3.8-27b cannot run; give them another backend in \
-             /home/user/.config/ai-ctl/inventory.toml, or remove them"
-        );
+    fn a_card_too_old_is_refused_whatever_its_models_run_on() {
         let mut on_an_image = inventory_parts("/models");
         on_an_image.backends[0].source = BackendSource::Image("server-cuda".into());
-        assert!(on_gpu(store(on_an_image), &FakeBuilds::default(), gtx_1080()).is_ok());
+        for parts in [inventory_parts("/models"), on_an_image] {
+            let store = FakeInventory(Ok(Some(Inventory::new(parts).unwrap())));
+            let refused = on_gpu(store, &FakeBuilds::default(), card((6, 1)));
+            assert_eq!(
+                refused.map_err(|err| format!("{err:#}")),
+                Err(
+                    "NVIDIA GeForce RTX 5090 Laptop GPU, compute 6.1: ai-ctl supports no card older \
+                     than the RTX 20 series, compute 7.5, for which CUDA 13 no longer compiles"
+                        .to_owned()
+                )
+            );
+        }
     }
 
     #[test]

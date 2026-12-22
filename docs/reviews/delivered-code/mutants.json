@@ -2024,7 +2024,7 @@
       "id": "M215",
       "kind": "an if let taking its else",
       "file": "src/application/build.rs",
-      "text": "        if let Some(problem) = gpu.found().and_then(|gpu| recipe.card_problem(gpu)) {",
+      "text": "        if let Some(problem) = gpu.found().and_then(card_problem) {",
       "replacement": "        if let Some(problem) = None::<String> {",
       "test": "application::build::tests::basalt_is_refused_on_another_card_before_its_tools_are_asked_for",
       "review": "2026-12-22-hardware-agnostic-phase-1",
@@ -2081,16 +2081,6 @@
       "finding": 9
     },
     {
-      "id": "M221",
-      "kind": "a list overwritten",
-      "file": "src/application/gateway_config.rs",
-      "text": "refused.entry(problem).or_default().extend(models);",
-      "replacement": "refused.insert(problem, models);",
-      "test": "application::gateway_config::tests::a_card_too_old_runs_its_models_from_images_alone",
-      "review": "2026-12-22-hardware-agnostic-phase-1",
-      "finding": 17
-    },
-    {
       "id": "M222",
       "kind": "a sibling path left unguarded",
       "file": "src/application/build.rs",
@@ -2114,9 +2104,39 @@
       "id": "M224",
       "kind": "a check removed",
       "file": "src/application/doctor.rs",
-      "text": "        if gpu.is_some_and(Gpu::is_too_old) {",
-      "replacement": "        if false {",
-      "test": "application::doctor::tests::a_card_no_build_is_made_for_asks_for_no_build_tool",
+      "text": "        if gpu.and_then(Gpu::unsupported).is_some() {\n            return vec![Check::skip(\"Toolchain\"",
+      "replacement": "        if false {\n            return vec![Check::skip(\"Toolchain\"",
+      "test": "application::doctor::tests::a_card_too_old_fails_and_nothing_is_asked_for_it",
+      "review": "2026-12-22-hardware-agnostic-phase-1",
+      "finding": 17
+    },
+    {
+      "id": "M225",
+      "kind": "a check removed",
+      "file": "src/application/doctor.rs",
+      "text": "        if gpu.and_then(Gpu::unsupported).is_some() {\n            return vec![Check::skip(\"Builds\"",
+      "replacement": "        if false {\n            return vec![Check::skip(\"Builds\"",
+      "test": "application::doctor::tests::a_card_too_old_fails_and_nothing_is_asked_for_it",
+      "review": "2026-12-22-hardware-agnostic-phase-1",
+      "finding": 17
+    },
+    {
+      "id": "M226",
+      "kind": "an if let taking its else",
+      "file": "src/application/gateway_config.rs",
+      "text": "        if let Some(problem) = gpu.unsupported() {",
+      "replacement": "        if let Some(problem) = None::<String> {",
+      "test": "application::gateway_config::tests::a_card_too_old_is_refused_whatever_its_models_run_on",
+      "review": "2026-12-22-hardware-agnostic-phase-1",
+      "finding": 17
+    },
+    {
+      "id": "M227",
+      "kind": "a check removed",
+      "file": "src/application/build.rs",
+      "text": "gpu.unsupported().or_else(|| recipe.card_problem(gpu))",
+      "replacement": "recipe.card_problem(gpu)",
+      "test": "application::build::tests::a_card_too_old_is_refused_before_its_tools_are_asked_for",
       "review": "2026-12-22-hardware-agnostic-phase-1",
       "finding": 17
     }

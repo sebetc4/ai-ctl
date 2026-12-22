@@ -17,7 +17,7 @@ use crate::domain::gateway_config::{
     ConfigError, GPU_DEVICE, InvalidConfig, PROGRAM_REMEDY, own_path_remedy,
 };
 use crate::domain::inventory::{Inventory, Model, built_projects};
-use crate::domain::machine::{CdiSpec, Gpu, GpuProcess, OLDEST_CARD, Probed, Tool};
+use crate::domain::machine::{CdiSpec, Gpu, GpuProcess, Probed, Tool};
 use crate::domain::recipe::{RECIPES, Recipe, recipe};
 use crate::domain::safetensors;
 
@@ -536,10 +536,10 @@ impl Doctor<'_> {
         )
     }
 
-    /// What a build needs, on a card one is made for.
+    /// What a build needs, on a card ai-ctl supports.
     fn toolchain_checks(&self, inventory: Option<&Inventory>, gpu: Option<&Gpu>) -> Vec<Check> {
-        if gpu.is_some_and(Gpu::is_too_old) {
-            return vec![Check::skip("Toolchain", "no build is made for the card")];
+        if gpu.and_then(Gpu::unsupported).is_some() {
+            return vec![Check::skip("Toolchain", "ai-ctl does not support the card")];
         }
         let installs_python = installs_python(&used_projects(inventory), gpu);
         toolchain::inspect(self.toolchain, gpu, installs_python).checks
@@ -548,6 +548,9 @@ impl Doctor<'_> {
     /// Each project's current build runs. A project a model runs on needs
     /// one; the others are reported when they have one.
     fn build_checks(&self, inventory: Option<&Inventory>, gpu: Option<&Gpu>) -> Vec<Check> {
+        if gpu.and_then(Gpu::unsupported).is_some() {
+            return vec![Check::skip("Builds", "ai-ctl does not support the card")];
+        }
         let used = used_projects(inventory);
         let mut checks: Vec<Check> = RECIPES
             .iter()
@@ -1006,25 +1009,18 @@ pub(super) fn gpu_checks(gpu: &Probed<Gpu>, accounted: &[GpuProcess]) -> Vec<Che
 }
 
 fn gpu_check(gpu: &Gpu) -> Check {
-    let (major, minor) = gpu.compute_capability;
-    let detail = format!(
-        "{}, compute {major}.{minor}, {}",
-        gpu.name,
-        gib(gpu.memory_total)
-    );
-    if gpu.is_too_old() {
-        Check::warn(
-            "GPU",
-            format!(
-                "{detail}: CUDA 13 no longer compiles for a card older than the RTX 20 series, \
-                 compute {}.{}, which runs llama-server's container images alone",
-                OLDEST_CARD.0, OLDEST_CARD.1
-            ),
-            None,
-        )
-    } else {
-        Check::ok("GPU", detail)
+    if let Some(problem) = gpu.unsupported() {
+        return Check::fail("GPU", problem, None);
     }
+    let (major, minor) = gpu.compute_capability;
+    Check::ok(
+        "GPU",
+        format!(
+            "{}, compute {major}.{minor}, {}",
+            gpu.name,
+            gib(gpu.memory_total)
+        ),
+    )
 }
 
 fn driver_check(gpu: &Gpu) -> Check {
@@ -2452,43 +2448,34 @@ mod tests {
     }
 
     #[test]
-    fn a_card_cuda_13_no_longer_compiles_for_is_warned_of() {
+    fn a_card_too_old_fails_and_nothing_is_asked_for_it() {
+        let mut host = healthy_host();
+        host.toolchain.toolkit = Probed::Missing;
         for (compute_capability, shown) in [((7, 0), "7.0"), ((6, 1), "6.1")] {
-            let report = diagnose(card(compute_capability), &healthy_host(), installed());
-            let gpu = check(&report, "GPU");
-            assert_eq!(gpu.status, Status::Warn);
-            assert_eq!(
-                gpu.detail,
-                format!(
-                    "NVIDIA GeForce RTX 5090 Laptop GPU, compute {shown}, 23.9 GiB: CUDA 13 no longer \
-                     compiles for a card older than the RTX 20 series, compute 7.5, which runs \
-                     llama-server's container images alone"
-                )
+            let report = diagnose_builds(
+                card(compute_capability),
+                &host,
+                installed(),
+                &FakeBuilds::default(),
+                &FakePrograms::default(),
             );
-            // No build is proposed: none is made for the card.
-            let build = check(&report, "llama.cpp");
-            assert_eq!(build.status, Status::Fail);
-            assert!(build.detail.ends_with(": qwen3.8-27b cannot run"));
+            let failed: Vec<&Check> = report
+                .checks()
+                .filter(|check| check.status == Status::Fail)
+                .collect();
+            assert_eq!(failed.len(), 1, "{failed:?}");
             assert_eq!(
-                build.remedy.as_deref(),
-                Some(
-                    "give them another backend in /home/user/.config/ai-ctl/inventory.toml, or remove \
-                     them"
+                (failed[0].name.as_str(), failed[0].detail.as_str()),
+                (
+                    "GPU",
+                    format!(
+                        "NVIDIA GeForce RTX 5090 Laptop GPU, compute {shown}: ai-ctl supports no card \
+                         older than the RTX 20 series, compute 7.5, for which CUDA 13 no longer compiles"
+                    )
+                    .as_str()
                 )
             );
         }
-    }
-
-    #[test]
-    fn a_card_no_build_is_made_for_asks_for_no_build_tool() {
-        let mut host = healthy_host();
-        host.toolchain.toolkit = Probed::Missing;
-        let mut parts = inventory_parts("/models");
-        parts.backends[0].source = BackendSource::Image("server-cuda".into());
-        let on_an_image = || stored(parts.clone());
-        assert!(!diagnose(card((6, 1)), &host, on_an_image()).has_failures());
-        let supported = diagnose(card((7, 5)), &host, on_an_image());
-        assert_eq!(check(&supported, "CUDA toolkit").status, Status::Fail);
     }
 
     #[test]

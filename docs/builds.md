@@ -40,17 +40,8 @@ records it as `CMAKE_CUDA_ARCHITECTURES`:
 | RTX 40 | 8.9 | `89-real` |
 | RTX 50 | 12.0 | `120a-real` |
 
-CUDA 13 no longer compiles for a card older than these, such as a GTX 10: whatever the toolkit,
-`build` refuses it, `up` and `gateway config` refuse a model on a build of any project there, and
-`doctor` names those models, warns of the card and asks for no build tool. The one way left there is a
-container image, which `llama-server` alone takes: no speech, image or video model runs on such a
-card. The image must be compiled for the card, as llama.cpp's `server-cuda` is for a GTX 10, by
-[its CUDA version](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/.github/workflows/docker.yml),
-12.8.1, and
-[the architectures ggml then takes](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/ggml/src/ggml-cuda/CMakeLists.txt),
-at v1.2.0. The last driver for such a card is
-[NVIDIA's 580](https://forums.developer.nvidia.com/t/unix-graphics-feature-deprecation-schedule/60588),
-`akmod-nvidia-580xx` in RPM Fusion. ai-ctl is not tested on one.
+ai-ctl supports no card older than these, for which CUDA 13 no longer compiles: `build`, `up` and
+`gateway config` refuse it, whatever the toolkit and whatever the models run on, and `doctor` fails.
 
 `-real` compiles for that architecture alone, with no PTX the driver could compile for another card:
 `doctor`, `up` and `gateway config` refuse a build on a card of another architecture, with the
