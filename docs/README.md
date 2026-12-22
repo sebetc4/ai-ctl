@@ -1,8 +1,8 @@
 # Documentation
 
-What ai-ctl is and why, by domain, for whoever owns a machine it supports: an NVIDIA card from the
-RTX 20 to the RTX 50 series, any amount of RAM, Fedora. Each document describes ai-ctl as it is now;
-what each release changed is in `CHANGELOG.md`.
+What ai-ctl is and why, by domain, for whoever owns a machine it supports, an NVIDIA card under
+Fedora: [builds.md](builds.md) says which cards it compiles for. Each document describes ai-ctl as it
+is now; what each release changed is in `CHANGELOG.md`.
 
 ---
 
