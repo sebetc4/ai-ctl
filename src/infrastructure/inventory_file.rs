@@ -5,7 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, anyhow, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail};
 use serde::Deserialize;
 
 use crate::application::ports::{Installed, InventoryStore};
@@ -17,10 +17,11 @@ use crate::domain::inventory::{
 };
 use crate::domain::text::{is_control_or_separator, unicode_escape};
 
-/// The inventory shipped with ai-ctl, `deploy/inventory.toml`.
-pub const SHIPPED: &str = include_str!("../../deploy/inventory.toml");
-/// Replaced by the models directory when the shipped inventory is installed.
-const PLACEHOLDER: &str = "${MODELS_DIR}";
+/// The inventory `init` installs, its placeholders replaced: it serves
+/// nothing, and gives an example of each engine to uncomment.
+const SHIPPED: &str = include_str!("../../assets/inventory.toml");
+const MODELS_DIR: &str = "${MODELS_DIR}";
+const RAM_RESERVE_MIB: &str = "${RAM_RESERVE_MIB}";
 /// The format version this ai-ctl reads.
 const VERSION: u32 = 2;
 
@@ -49,7 +50,7 @@ impl InventoryStore for InventoryFile {
             .with_context(|| format!("invalid inventory {}", self.path.display()))
     }
 
-    fn install(&self, models_dir: &Path) -> Result<Installed> {
+    fn install(&self, models_dir: &Path, ram_reserve_mib: u32) -> Result<Installed> {
         let models_dir = std::path::absolute(models_dir)
             .with_context(|| format!("cannot resolve {}", models_dir.display()))?;
         match fs::metadata(&models_dir) {
@@ -63,22 +64,21 @@ impl InventoryStore for InventoryFile {
                 return Err(err).with_context(|| format!("cannot read {}", models_dir.display()));
             }
         }
-        let text = render(SHIPPED, &models_dir)?;
+        let text = render(&models_dir, ram_reserve_mib)?;
         parse(&text).context("the shipped inventory is invalid")?;
         write_new(&self.path, &text)
     }
 }
 
-/// Fills the models directory into `template`, escaped for a TOML string.
-pub fn render(template: &str, models_dir: &Path) -> Result<String> {
+/// The shipped inventory for a machine: its models directory, escaped for a
+/// TOML string, and its reserve.
+fn render(models_dir: &Path, ram_reserve_mib: u32) -> Result<String> {
     let dir = models_dir
         .to_str()
         .with_context(|| format!("{} is not valid UTF-8", models_dir.display()))?;
-    ensure!(
-        template.contains(PLACEHOLDER),
-        "the inventory template has no {PLACEHOLDER} placeholder"
-    );
-    Ok(template.replace(PLACEHOLDER, &toml_escape(dir)))
+    Ok(SHIPPED
+        .replace(RAM_RESERVE_MIB, &ram_reserve_mib.to_string())
+        .replace(MODELS_DIR, &toml_escape(dir)))
 }
 
 /// Escapes `text` for the inside of a TOML basic string.
@@ -333,135 +333,61 @@ enum OutputDto {
 mod tests {
     use super::*;
 
-    fn shipped(models_dir: &str) -> Inventory {
-        parse(&render(SHIPPED, Path::new(models_dir)).unwrap()).unwrap()
+    /// The shipped inventory with its examples uncommented: each line that a
+    /// `#` opens with no space after it.
+    fn with_its_examples(text: &str) -> String {
+        text.lines()
+            .map(|line| match line.strip_prefix('#') {
+                Some(example) if !example.starts_with(' ') => example,
+                _ => line,
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     #[test]
-    fn the_shipped_inventory_has_one_placeholder() {
-        assert_eq!(SHIPPED.matches(PLACEHOLDER).count(), 1);
-    }
-
-    #[test]
-    fn the_shipped_inventory_is_valid_once_rendered() {
-        let inventory = shipped("/data/models");
+    fn the_shipped_inventory_is_the_machines_and_serves_nothing_yet() {
+        let text = render(Path::new("/data/models"), 2048).unwrap();
+        assert!(!text.contains("${"), "a placeholder is left");
+        let inventory = parse(&text).unwrap();
         assert_eq!(inventory.models_dir(), Path::new("/data/models"));
         assert_eq!(
-            inventory.gateway().listen,
-            "127.0.0.1:8080".parse().unwrap()
+            inventory.gateway(),
+            Gateway {
+                ram_reserve_mib: Some(2048),
+                ..Gateway::default()
+            }
         );
-        let ids: Vec<&str> = inventory.models().iter().map(|m| m.id.as_str()).collect();
-        assert_eq!(
-            ids,
-            [
-                "qwen3.8-27b-basalt",
-                "qwen4-35b-a3b-basalt",
-                "qwen3.8-27b-llama",
-                "whisper-large-v3-turbo",
-                "whisper-large-v3",
-                "qwen3-asr-1.7b",
-                "voxtral-4b-tts",
-                "qwen3-tts",
-                "qwen3-tts-q8",
-                "fish-s2-pro-q8",
-                "fish-s2-pro-bf16",
-                "flux-3-image-klein",
-                "qwen-image-2.1-turbo",
-                "krea-2-turbo",
-                "ideogram-4",
-                "z-image-turbo",
-                "ernie-image-turbo",
-                "moss-image-sft",
-                "sensenova-u1.5",
-                "hyperflow-h3-flash-fl2va",
-                "ltx-2.5-distilled",
-                "lingbot-video-dense",
-            ]
-        );
-        let backends: Vec<&str> = inventory.backends().iter().map(|b| b.id.as_str()).collect();
-        assert_eq!(
-            backends,
-            [
-                "llama-native",
-                "llama-cuda12",
-                "llama-cuda13",
-                "whisper-native",
-                "audio-native",
-                "sd-native",
-                "basalt-native",
-            ]
-        );
+        assert!(inventory.backends().is_empty());
+        assert!(inventory.models().is_empty());
     }
 
     #[test]
-    fn the_shipped_inventory_carries_the_presets() {
-        let inventory = shipped("/data/models");
-        let defaults = inventory.defaults(BackendKind::LlamaServer).unwrap();
-        assert_eq!(defaults["flash-attn"], FlagValue::Text("on".into()));
-        assert_eq!(defaults["cache-ram"], FlagValue::Int(16384));
-        assert_eq!(defaults["no-mmproj-offload"], FlagValue::Bool(true));
-        assert_eq!(defaults["temp"], FlagValue::Float(0.6));
-        assert_eq!(defaults.len(), 13);
-
-        let basalt = inventory.defaults(BackendKind::Basalt).unwrap();
-        assert_eq!(basalt["kv"], FlagValue::Text("nvfp4".into()));
-        assert_eq!(basalt["max-running"], FlagValue::Int(1));
-        assert_eq!(basalt["vision"], FlagValue::Text("dynamic".into()));
-        assert_eq!(basalt["fit-max-tokens"], FlagValue::Bool(true));
-        assert_eq!(basalt.len(), 4);
-
-        // The 27B on Basalt.
-        let main = &inventory.models()[0];
-        assert_eq!(main.backend, "basalt-native");
-        assert_eq!(main.ctx_size, Some(147456));
-        assert_eq!(main.vram_mib, 23893);
+    fn the_shipped_inventory_gives_an_example_of_each_engine() {
+        let text = render(Path::new("/data/models"), 2048).unwrap();
+        let inventory = parse(&with_its_examples(&text)).unwrap();
+        let kinds: Vec<BackendKind> = inventory
+            .models()
+            .iter()
+            .map(|model| inventory.backend(&model.backend).unwrap().kind)
+            .collect();
         assert_eq!(
-            inventory.model_dir(main),
-            PathBuf::from("/data/models/llm/qwen3.8-27b/basalt")
+            kinds,
+            [
+                BackendKind::LlamaServer,
+                BackendKind::WhisperServer,
+                BackendKind::AudiocppServer,
+                BackendKind::SdServer,
+                BackendKind::Basalt,
+            ]
         );
-        assert_eq!(
-            main.files,
-            BTreeMap::from([(
-                "model".into(),
-                PathBuf::from("Qwen3.8-27B-QUASAR-NVFP4.basalt")
-            )])
+        assert_eq!(inventory.backends().len(), kinds.len());
+        assert!(
+            inventory
+                .models()
+                .iter()
+                .all(|model| model.ram_mib.is_some())
         );
-        let qwen4 = &inventory.models()[1];
-        assert_eq!(qwen4.ctx_size, Some(524288));
-        assert_eq!(qwen4.vram_mib, 23413);
-        assert_eq!(qwen4.flags["mmap-experts"], FlagValue::Bool(true));
-
-        // The 27B on llama.cpp, should Basalt fail.
-        let llama = &inventory.models()[2];
-        assert_eq!(llama.backend, "llama-native");
-        assert_eq!(llama.ctx_size, Some(98304));
-        assert_eq!(llama.vram_mib, 20876);
-        assert_eq!(llama.ttl, Some(1800));
-        assert_eq!(
-            llama.flags["spec-type"],
-            FlagValue::Text("draft-mtp".into())
-        );
-        assert_eq!(
-            inventory.model_dir(llama),
-            PathBuf::from("/data/models/llm/qwen3.8-27b")
-        );
-        assert_eq!(
-            llama.files,
-            BTreeMap::from([
-                ("mmproj".into(), PathBuf::from("mmproj-F16.gguf")),
-                ("model".into(), PathBuf::from("Qwen3.8-27B-UD-Q4_K_M.gguf")),
-                (
-                    "model-draft".into(),
-                    PathBuf::from("MTP/mtp-Qwen3.8-27B-Q4_0.gguf")
-                ),
-            ])
-        );
-    }
-
-    #[test]
-    fn the_shipped_inventory_preloads_no_model() {
-        let inventory = shipped("/data/models");
-        assert!(!inventory.models().iter().any(|model| model.preload));
     }
 
     #[test]
@@ -477,14 +403,8 @@ mod tests {
     }
 
     #[test]
-    fn the_unrendered_template_is_rejected() {
-        let message = format!("{:#}", parse(SHIPPED).unwrap_err());
-        assert!(message.contains("ai-ctl init"), "{message}");
-    }
-
-    #[test]
     fn rendering_escapes_the_directory() {
-        let rendered = render(SHIPPED, Path::new(r#"/data/odd "dir"\x"#)).unwrap();
+        let rendered = render(Path::new(r#"/data/odd "dir"\x"#), 8192).unwrap();
         let inventory = parse(&rendered).unwrap();
         assert_eq!(inventory.models_dir(), Path::new(r#"/data/odd "dir"\x"#));
     }
@@ -492,14 +412,9 @@ mod tests {
     #[test]
     fn rendering_escapes_the_directory_s_control_characters() {
         let dir = "/data/a\u{1b}b\u{2028}c";
-        let rendered = render(SHIPPED, Path::new(dir)).unwrap();
+        let rendered = render(Path::new(dir), 8192).unwrap();
         assert!(rendered.contains(r#"models_dir = "/data/a\u001Bb\u2028c""#));
         assert_eq!(parse(&rendered).unwrap().models_dir(), Path::new(dir));
-    }
-
-    #[test]
-    fn rendering_needs_a_placeholder() {
-        assert!(render("version = 2\n", Path::new("/data")).is_err());
     }
 
     const MINIMAL: &str = r#"
@@ -763,12 +678,15 @@ mod tests {
         let store = InventoryFile::new(path.clone());
 
         assert_eq!(store.load().unwrap(), None);
-        assert_eq!(store.install(&models).unwrap(), Installed::Written);
+        assert_eq!(store.install(&models, 8192).unwrap(), Installed::Written);
         let installed = store.load().unwrap().unwrap();
         assert_eq!(installed.models_dir(), models);
 
         fs::write(&path, "edited by hand").unwrap();
-        assert_eq!(store.install(&models).unwrap(), Installed::AlreadyExists);
+        assert_eq!(
+            store.install(&models, 8192).unwrap(),
+            Installed::AlreadyExists
+        );
         assert_eq!(fs::read_to_string(&path).unwrap(), "edited by hand");
 
         let leftovers: Vec<_> = fs::read_dir(path.parent().unwrap())
@@ -788,7 +706,7 @@ mod tests {
         std::os::unix::fs::symlink(&target, &path).unwrap();
         let store = InventoryFile::new(path.clone());
         assert_eq!(
-            store.install(&models).unwrap(),
+            store.install(&models, 8192).unwrap(),
             Installed::DanglingLink {
                 target: target.clone()
             }
@@ -801,14 +719,14 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let store = InventoryFile::new(root.path().join("inventory.toml"));
         let message = store
-            .install(&root.path().join("absent"))
+            .install(&root.path().join("absent"), 8192)
             .unwrap_err()
             .to_string();
         assert!(message.contains("does not exist"), "{message}");
 
         let file = root.path().join("file");
         fs::write(&file, "").unwrap();
-        let message = store.install(&file).unwrap_err().to_string();
+        let message = store.install(&file, 8192).unwrap_err().to_string();
         assert!(message.contains("is not a directory"), "{message}");
         assert!(!root.path().join("inventory.toml").exists());
     }
@@ -817,7 +735,7 @@ mod tests {
     fn install_makes_a_relative_models_directory_absolute() {
         let root = tempfile::tempdir().unwrap();
         let store = InventoryFile::new(root.path().join("inventory.toml"));
-        store.install(Path::new(".")).unwrap();
+        store.install(Path::new("."), 8192).unwrap();
         let installed = store.load().unwrap().unwrap();
         assert!(installed.models_dir().is_absolute());
     }
@@ -837,7 +755,7 @@ mod tests {
         use std::os::unix::ffi::OsStrExt;
         let dir = Path::new(std::ffi::OsStr::from_bytes(b"/data/mod\xe8les"));
         assert_eq!(
-            render(SHIPPED, dir).unwrap_err().to_string(),
+            render(dir, 8192).unwrap_err().to_string(),
             "/data/mod\u{FFFD}les is not valid UTF-8"
         );
     }

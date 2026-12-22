@@ -1,0 +1,166 @@
+# ai-ctl's inventory: the backends and the models the gateway serves.
+#
+# `ai-ctl init` installed it for this machine, and it serves nothing yet. Below is one example for each
+# engine: uncomment one, its backend and its model together, by removing the `#` that opens each of its
+# lines with no space after it, or write your own. Then `ai-ctl doctor` says what is missing, and
+# `ai-ctl down` and `ai-ctl up` apply it.
+#
+# An example's budgets, vram_mib and ram_mib, are its peaks on an RTX 5090 Laptop with 24 GB and 64 GB of
+# RAM, its context full or its largest image made: measure a model's own on this machine.
+
+version = 2
+
+# Each model's `dir` is under this directory.
+models_dir = "${MODELS_DIR}"
+
+[gateway]
+# The address every client uses. One that other machines can reach is refused unless `expose = true` is
+# set here; the API key guards every request but /health either way.
+listen = "127.0.0.1:8080"
+# GPU memory, in MiB, that models running together leave free. When the NVIDIA card also runs the
+# display, raise it by what the display holds.
+vram_margin_mib = 1024
+# RAM, in MiB, kept for everything that is not a model: an eighth of this machine's. A model starts only
+# when its ram_mib fits in what is available beyond it.
+ram_reserve_mib = ${RAM_RESERVE_MIB}
+
+
+# --- llama.cpp: chat. RTX 20 to RTX 50, this model from 6 GB on. -----------------------------------
+# ai-ctl build llama.cpp
+# hf download unsloth/Qwen3-4B-GGUF Qwen3-4B-Q8_0.gguf --local-dir <models_dir>/llm/qwen3-4b
+
+#[[backends]]
+#id = "llama-native"
+#kind = "llama-server"
+#source = { build = "llama.cpp" }
+#
+#[[models]]
+#id = "qwen3-4b"
+#backend = "llama-native"
+#repo = "unsloth/Qwen3-4B-GGUF"
+#dir = "llm/qwen3-4b"
+#ctx_size = 8192
+#vram_mib = 5084
+#ram_mib = 1372
+# Unloaded after 30 minutes idle; without it, a model stays until another needs its memory.
+#ttl = 1800
+#files = { model = "Qwen3-4B-Q8_0.gguf" }
+#
+#[models.flags]
+# The context's cache in 8 bits, half the memory of llama-server's own default.
+#cache-type-k = "q8_0"
+#cache-type-v = "q8_0"
+# Past conversations kept in RAM, in MiB. llama-server keeps 8192 by default, more than a machine of 16 GB
+# has left for it: raise it with the RAM, and ram_mib with it.
+#cache-ram = 1024
+
+
+# --- whisper.cpp: speech to text. RTX 20 to RTX 50, this model from 6 GB on. ------------------------
+# ai-ctl build whisper.cpp
+# hf download ggerganov/whisper.cpp ggml-large-v3-turbo.bin --local-dir <models_dir>/stt/whisper-large-v3-turbo
+
+#[[backends]]
+#id = "whisper-native"
+#kind = "whisper-server"
+#source = { build = "whisper.cpp" }
+#
+#[[models]]
+#id = "whisper-large-v3-turbo"
+#backend = "whisper-native"
+#repo = "ggerganov/whisper.cpp"
+#dir = "stt/whisper-large-v3-turbo"
+#vram_mib = 2213
+#ram_mib = 768
+#ttl = 1800
+#files = { model = "ggml-large-v3-turbo.bin" }
+
+
+# --- audio.cpp: text to speech. RTX 20 to RTX 50, this model from 10 GB on. -------------------------
+# ai-ctl build audio.cpp
+# hf download audio-cpp/audio.cpp-gguf Voxtral-4B-TTS-2603-GGUF/voxtral-4b-tts-2603-bf16.gguf \
+#   --local-dir <models_dir>/tts/voxtral-4b-tts
+
+#[[backends]]
+#id = "audio-native"
+#kind = "audiocpp_server"
+#source = { build = "audio.cpp" }
+#
+#[[models]]
+#id = "voxtral-4b-tts"
+#backend = "audio-native"
+#repo = "audio-cpp/audio.cpp-gguf"
+#dir = "tts/voxtral-4b-tts"
+# What audio.cpp loads the files as, and for which task: it tells neither by itself.
+#family = "voxtral_tts"
+#task = "tts"
+#vram_mib = 8446
+#ram_mib = 1203
+#ttl = 1800
+#files = { model = "Voxtral-4B-TTS-2603-GGUF/voxtral-4b-tts-2603-bf16.gguf" }
+
+
+# --- stable-diffusion.cpp: images. RTX 20 to RTX 50, this model from 24 GB on, with 32 GB of RAM. ---
+# ai-ctl build stable-diffusion.cpp
+# hf download unsloth/Qwen-Image-2.1-Turbo-GGUF qwen-image-2.1-turbo-Q8_0.gguf \
+#   --local-dir <models_dir>/image/qwen-image-2.1-turbo
+# hf download Qwen/Qwen-Image-2.1 vae/diffusion_pytorch_model.safetensors \
+#   --local-dir <models_dir>/image/qwen-image-2.1-turbo
+# hf download Qwen/Qwen3-VL-8B-Instruct-GGUF Qwen3VL-8B-Instruct-Q8_0.gguf \
+#   mmproj-Qwen3VL-8B-Instruct-F16.gguf --local-dir <models_dir>/image/qwen-image-2.1-turbo
+
+#[[backends]]
+#id = "sd-native"
+#kind = "sd-server"
+#source = { build = "stable-diffusion.cpp" }
+#
+#[[models]]
+#id = "qwen-image-2.1-turbo"
+#backend = "sd-native"
+#dir = "image/qwen-image-2.1-turbo"
+#vram_mib = 23495
+#ram_mib = 18506
+#ttl = 1800
+#
+#[models.files]
+#diffusion-model = "qwen-image-2.1-turbo-Q8_0.gguf"
+#vae = "vae/diffusion_pytorch_model.safetensors"
+#llm = "Qwen3VL-8B-Instruct-Q8_0.gguf"
+#llm_vision = "mmproj-Qwen3VL-8B-Instruct-F16.gguf"
+#
+#[models.flags]
+# The weights wait in RAM, each part on the card for its step alone: whole, they pass its memory.
+#offload-to-cpu = true
+# What this model was distilled for: 8 steps, with no guidance.
+#steps = 8
+#cfg-scale = 1.0
+#sampling-method = "euler"
+#sigmas = "qwen-image-2.1-turbo"
+
+
+# --- Basalt: chat. RTX 50 alone, this model from 24 GB on, with 32 GB of RAM. -----------------------
+# sudo dnf install uv; ai-ctl build basalt
+# hf download jesdga/Qwen3.8-27B-Basalt Qwen3.8-27B-QUASAR-NVFP4.basalt \
+#   --local-dir <models_dir>/llm/qwen3.8-27b-basalt
+
+#[[backends]]
+#id = "basalt-native"
+#kind = "basalt"
+#source = { build = "basalt" }
+#
+#[[models]]
+#id = "qwen3.8-27b-basalt"
+#backend = "basalt-native"
+#repo = "jesdga/Qwen3.8-27B-Basalt"
+#dir = "llm/qwen3.8-27b-basalt"
+#ctx_size = 147456
+#vram_mib = 23893
+#ram_mib = 8896
+#ttl = 1800
+#files = { model = "Qwen3.8-27B-QUASAR-NVFP4.basalt" }
+#
+#[models.flags]
+# The context's cache in 4 bits and one request at a time: what lets this context fit in 24 GB.
+#kv = "nvfp4"
+#max-running = 1
+# Images are read, which Basalt leaves off by default.
+#vision = "dynamic"

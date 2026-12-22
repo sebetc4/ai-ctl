@@ -564,14 +564,14 @@ An image backend runs under rootless `podman run` with `--network host`,
 An image is therefore code that holds the key and reaches every service on the host's loopback.
 
 - An image reference may carry a digest, `<image>:<tag>@sha256:<digest>`. podman then runs the
-  digest's content, whatever the tag names now. The shipped inventory pins both images,
-  `server-cuda-b11541` and `server-cuda13-b11541`, by the digest of their linux/amd64 manifest.
+  digest's content, whatever the tag names now. Pin an image so, by the digest of its linux/amd64
+  manifest, which `podman image inspect --format '{{.Digest}}' <image>` prints once it is pulled.
 - `ai-ctl up` warns of each image a model runs that is named by its tag only.
 - `up` pulls a missing image before it starts the gateway, which runs the image with
   `--pull=never`: a tag is resolved once, at the first pull.
 
-ai-ctl checks no digest itself: for a comparison bench, the warning on a bare tag is enough. Every
-shipped model runs the native build, so the shipped inventory pulls nothing.
+ai-ctl checks no digest itself: for a comparison bench, the warning on a bare tag is enough. The
+examples of the inventory `init` installs run native builds: `up` pulls nothing until an image is declared.
 
 OpenWebUI's container, which ai-ctl does not run, holds the key too (§6):
 [openwebui.md §1](openwebui.md#1-the-container) gives its command with the image pinned the same

@@ -9,8 +9,8 @@ gateway — llama-swap — that arbitrates the GPU, and nothing running between 
 
 Values marked *(estimated)* are calculations still to be confirmed on the machine.
 
-The model settings live in the inventory, [`deploy/inventory.toml`](../deploy/inventory.toml),
-which `ai-ctl init` installs; that file is the source of truth for every value quoted in section 6.
+The model settings live in the inventory, `~/.config/ai-ctl/inventory.toml`, which `ai-ctl init`
+installs with an example of each engine and no model; section 6 quotes an RTX 5090 Laptop's values.
 
 ---
 
@@ -271,7 +271,7 @@ ai-ctl up | down ──► starts and stops llama-swap
 
 llama-swap reads the `model` field of each request, stops the running backend when the requested
 model needs its place, starts the right one and forwards the request. Its `capacity` router
-decides which models may run together, by their VRAM budgets; with the shipped inventory, each chat
+decides which models may run together, by their VRAM budgets; with the models of section 6, each chat
 model and most image and video models run alone, and the speech models
 share the GPU with one another (§6.4). Neither llama-server's router mode nor Basalt's own loading
 of models is used: llama-swap is the only layer that swaps ([gpu/llama-swap.md](gpu/llama-swap.md)).
@@ -303,7 +303,7 @@ Their RAM, `ram_mib`, which the guard checks before each start, was measured apa
 
 ### 6.3 Model Settings
 
-[`deploy/inventory.toml`](../deploy/inventory.toml) holds the settings with their reasons in
+That machine's inventory holds the settings with their reasons in
 comments: a `[defaults.llama-server]` table that every llama-server model gets whatever its backend
 (flash attention, batch sizes, `fit-target`, one slot, a 16 GiB prompt cache in RAM, the projector
 on the CPU, sampling); a `[defaults.basalt]` table that every Basalt model gets (the KV in
@@ -360,13 +360,13 @@ other, so ai-ctl writes one for every model; a margin that leaves the pool nothi
 Decided: the capacity router, in place of the `matrix` sets ai-ctl computed from the same
 budgets, one per largest combination of models that fit together, and of their bound of 20000
 sets (the user, 2026-11-07, in phase 0 of `capabilities-status-and-updates`). The router does
-natively what the sets computed, with no list to grow: on the shipped inventory's 13 models made
+natively what the sets computed, with no list to grow: on that machine's 13 models made
 fake, behind v270, both kept the same models running after each of 19 requests across every
 model (probe of 2026-11-07). Set aside: the sets, which reimplemented what llama-swap now does
 and grew combinatorially with the models that fit beside another, so that v263 read 53000 of them
 in 19.5 s and 84000 in 53.5 s, past the 30 s `up` waits for it (probed in the fixes of
 `audio-image-backends`' review); and with them the bound of 20000 sets decided on 2026-11-05,
-which refused the shipped inventory with about 26 more speech models of its sizes.
+which refused its inventory with about 26 more speech models of its sizes.
 
 ---
 
@@ -436,7 +436,7 @@ gateway's models: files in, a file out, one line back. Its first task is image g
 
 For a text task, later:
 
-- The model is the client's setting, one of the shipped inventory's chat models,
+- The model is the client's setting, one of the inventory's chat models,
   `qwen3.8-27b-basalt`, `qwen4-35b-a3b-basalt` or `qwen3.8-27b-llama`, each a model on an engine:
   ai-ctl chooses none for the client, and none stands in for another when it fails.
 - If the client speaks the Anthropic protocol, `/v1/messages` is available; the Responses
@@ -459,32 +459,39 @@ For a text task, later:
 
 ### 7.2 OpenCode
 
-[`deploy/opencode.json`](../deploy/opencode.json) goes to `~/.config/opencode/opencode.json`:
+`~/.config/opencode/opencode.json` points it at the gateway and names the inventory's chat models, here
+the example of llama.cpp:
 
-- the `@ai-sdk/openai-compatible` provider pointing at `http://127.0.0.1:8080/v1`, the gateway,
-  with `"apiKey": "{file:~/.local/state/ai-ctl/api-key}"`: OpenCode reads ai-ctl's key from its
-  file, `~` expanded and the final newline dropped (checked with OpenCode 1.19.0 on 2026-10-16);
-- the inventory's model IDs: llama-swap routes a request on its `model` field, and llama-server
-  answers to the same name (`--alias`);
-- each model's limits, its context and 24,576 tokens of output within its `ctx_size`: 122,880 for
-  `qwen3.8-27b-basalt`, 499,712 for `qwen4-35b-a3b-basalt`, 73,728 for `qwen3.8-27b-llama`; the
-  default model and `small_model` `qwen3.8-27b-basalt`;
-- `"reasoning": true` and `"interleaved": {"field": "reasoning_content"}` to send the reasoning back
-  in the history;
-- **`small_model` pointing at the local model.** Otherwise OpenCode uses a remote model by default
-  (gpt-5-nano through Zen) to title sessions, and data leaves the machine;
-- `"share": "disabled"`.
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": { "llamacpp": {
+    "npm": "@ai-sdk/openai-compatible",
+    "name": "Local gateway (llama-swap)",
+    "options": { "baseURL": "http://127.0.0.1:8080/v1", "apiKey": "{file:~/.local/state/ai-ctl/api-key}" },
+    "models": { "qwen3-4b": {
+      "name": "Qwen3 4B (local)",
+      "reasoning": true, "interleaved": { "field": "reasoning_content" },
+      "limit": { "context": 6144, "output": 2048 }
+    } }
+  } },
+  "model": "llamacpp/qwen3-4b", "small_model": "llamacpp/qwen3-4b", "share": "disabled"
+}
+```
 
-OpenCode's install script (`https://opencode.ai/install`) downloads the latest release from
-the project's GitHub releases without checking it. Download the release's
-`opencode-linux-x64.tar.gz` instead, check its SHA-256 against the digest GitHub publishes for the
-asset, then install the binary with the script's `--binary <path> --no-modify-path` into
-`~/.opencode/bin`.
+OpenCode reads ai-ctl's key from its file, `~` expanded and the final newline dropped (checked with
+OpenCode 1.19.0). Each model is named by its `id`, its `context` and `output` within its `ctx_size`;
+`reasoning` and `interleaved` send the reasoning back in the history. **`small_model` points at a local
+model**: OpenCode titles sessions with a remote one by default (gpt-5-nano through Zen), and data
+leaves the machine.
 
-Checked with OpenCode 1.19.0 on 2026-10-12, through the gateway on the 27B: `grep`, `read`,
-`edit` with multi-line code, and `bash` calls, a continued session, and the session title from
-`small_model`, with no template error. The turn after a tool call reuses the whole context, the
-reasoning sent back included.
+OpenCode's install script (`https://opencode.ai/install`) downloads the latest release without checking
+it. Download the release's `opencode-linux-x64.tar.gz` instead, check its SHA-256 against the digest
+GitHub publishes, then give it to the script, `--binary <path> --no-modify-path`, for `~/.opencode/bin`.
+
+Checked with OpenCode 1.19.0 through the gateway: `grep`, `read`, `edit` with multi-line code and `bash`
+calls, a continued session and its title, with no template error; the turn after a tool call reuses the
+whole context.
 
 ### 7.3 OpenWebUI
 
@@ -541,7 +548,7 @@ Basalt's drafts are read there by position ([bench.md](bench.md#basalt)).
 
 ### 2026-12-22 — No model loaded at the gateway's start
 
-Decided by the user on 2026-12-22, outside a roadmap: the shipped inventory marks no model
+Decided by the user on 2026-12-22, outside a roadmap: the inventory marks no model
 `preload = true`, so that `ai-ctl up` starts llama-swap alone and the first request loads the model
 it names. It shapes §1, §5 and §7.2.
 

@@ -60,8 +60,8 @@ What follows from it:
 
 ## The Backends
 
-The shipped inventory, [`deploy/inventory.toml`](../../deploy/inventory.toml), serves five
-backends, each with one model or more; each model's `vram_mib` is its peak measured on this machine:
+An inventory serves up to five backends, each with one model or more. The models below are the RTX 5090
+Laptop's, each one's `vram_mib` its peak measured there:
 
 | Domain | Backend | What it is | GPU notes |
 |---|---|---|---|

@@ -32,7 +32,8 @@ is now; what each release changed is in `CHANGELOG.md`.
 
 ## Outside `docs/`
 
-- [deploy/](../deploy/) — the shipped inventory and the OpenCode configuration.
+- [assets/inventory.toml](../assets/inventory.toml) — the inventory `ai-ctl init` installs, an example of
+  each engine in its comments.
 - [tests/fixtures/README.md](../tests/fixtures/README.md) — each captured output the parsers are
   tested on, with its capture.
 

@@ -555,7 +555,7 @@ impl InventoryStore for FakeInventory {
                 .context("invalid inventory /home/user/.config/ai-ctl/inventory.toml"),
         })
     }
-    fn install(&self, _: &Path) -> Result<Installed> {
+    fn install(&self, _: &Path, _ram_reserve_mib: u32) -> Result<Installed> {
         unreachable!("read-only")
     }
 }

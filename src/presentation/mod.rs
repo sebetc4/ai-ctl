@@ -96,7 +96,11 @@ pub fn run(cli: Cli, services: impl FnOnce() -> Result<Services>) -> Result<Exit
     match cli.command {
         Command::Init { models_dir } => {
             let services = services()?;
-            init::init(services.inventory.as_ref(), &models_dir)?;
+            init::init(
+                services.inventory.as_ref(),
+                services.memory.as_ref(),
+                &models_dir,
+            )?;
             print(&init_message(services.inventory.location(), &models_dir))?;
             Ok(ExitCode::SUCCESS)
         }
@@ -152,7 +156,7 @@ pub fn run(cli: Cli, services: impl FnOnce() -> Result<Services>) -> Result<Exit
 fn init_message(inventory: &Path, models_dir: &Path) -> String {
     let models_dir = std::path::absolute(models_dir).unwrap_or_else(|_| models_dir.to_owned());
     format!(
-        "Installed {}\nModels directory: {}\nNext: download the models it lists, then run `ai-ctl doctor`.\n",
+        "Installed {}\nModels directory: {}\nNext: uncomment an example in it, or write your own model, then run `ai-ctl doctor`.\n",
         inventory.display(),
         models_dir.display()
     )

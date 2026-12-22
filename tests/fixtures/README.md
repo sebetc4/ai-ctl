@@ -10,6 +10,9 @@ is the one the adapter runs. Each section names the report that records the capt
 
 When a tool's output changes with a new version, capture it again and update its row.
 
+`inventory.toml` is no capture: it is the inventory `tests/gateway_config.rs` generates its snapshots from,
+written for the tests.
+
 ## Host and Toolchain
 
 Captured on 2026-10-09 for `doctor`'s probes, read by `src/infrastructure/host.rs`. Report:

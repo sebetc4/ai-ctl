@@ -1,0 +1,121 @@
+# The inventory `tests/gateway_config.rs` generates a configuration from: one model of each kind, and
+# a second of sd-server's, which makes videos, each with the fields its kind takes. Written for the
+# tests, not captured: its files are on no disk.
+
+version = 2
+models_dir = "/models"
+
+[gateway]
+listen = "127.0.0.1:8080"
+vram_margin_mib = 1024
+ram_reserve_mib = 8192
+
+[defaults.llama-server]
+flash-attn = "on"
+parallel = 1
+no-mmproj-offload = true
+temp = 0.6
+
+[defaults.basalt]
+kv = "nvfp4"
+max-running = 1
+vision = "dynamic"
+
+[[backends]]
+id = "llama-native"
+kind = "llama-server"
+source = { build = "llama.cpp" }
+
+[[backends]]
+id = "llama-image"
+kind = "llama-server"
+source = { image = "ghcr.io/ggml-org/llama.cpp:server-cuda13-b11541@sha256:42e80867b03cc22e8cf744c07e0b3194f078838ab6c476095ecdc1621271ec95" }
+
+[[backends]]
+id = "whisper-native"
+kind = "whisper-server"
+source = { build = "whisper.cpp" }
+
+[[backends]]
+id = "audio-native"
+kind = "audiocpp_server"
+source = { build = "audio.cpp" }
+
+[[backends]]
+id = "sd-native"
+kind = "sd-server"
+source = { build = "stable-diffusion.cpp" }
+
+[[backends]]
+id = "basalt-native"
+kind = "basalt"
+source = { build = "basalt" }
+
+# Past the pool, under the card's memory: it runs alone.
+[[models]]
+id = "chat-basalt"
+backend = "basalt-native"
+repo = "example/Chat-Basalt"
+dir = "llm/chat-basalt"
+ctx_size = 147456
+vram_mib = 23893
+ram_mib = 8896
+ttl = 1800
+files = { model = "chat.basalt" }
+flags = { reasoning-effort = "medium", mmap-experts = true }
+
+# Reads images, and drafts with a second model.
+[[models]]
+id = "chat"
+backend = "llama-native"
+repo = "example/Chat-GGUF"
+dir = "llm/chat"
+ctx_size = 98304
+vram_mib = 20876
+ram_mib = 18784
+ttl = 1800
+files = { model = "chat-Q4_K_M.gguf", mmproj = "mmproj-F16.gguf", model-draft = "MTP/mtp-chat.gguf" }
+flags = { spec-type = "draft-mtp", spec-draft-n-max = 2, cache-type-k = "q8_0", temp = 1.0 }
+
+[[models]]
+id = "speech-to-text"
+backend = "whisper-native"
+dir = "stt/whisper"
+vram_mib = 2213
+ram_mib = 768
+ttl = 1800
+files = { model = "ggml-large-v3-turbo.bin" }
+
+# Clones a voice, from a whole directory of files.
+[[models]]
+id = "text-to-speech"
+backend = "audio-native"
+dir = "tts/clone"
+family = "qwen3_tts"
+task = "tts"
+voices = "voices"
+vram_mib = 5530
+ram_mib = 4116
+ttl = 1800
+session_options = { "qwen3_tts.weight_type" = "q8_0" }
+
+[[models]]
+id = "image"
+backend = "sd-native"
+dir = "image/turbo"
+image_input = false
+vram_mib = 19031
+ram_mib = 11361
+ttl = 1800
+files = { diffusion-model = "turbo-Q8_0.gguf", vae = "ae.safetensors", llm = "encoder-Q8_0.gguf" }
+flags = { offload-to-cpu = true, cfg-scale = 1.0, steps = 8, sampling-method = "euler" }
+
+[[models]]
+id = "video"
+backend = "sd-native"
+dir = "video/clip"
+output = "video"
+vram_mib = 21253
+ram_mib = 10446
+files = { diffusion-model = "transformer.safetensors", vae = "vae.safetensors", llm = "encoder-Q8_0.gguf", llm_vision = "mmproj-F16.gguf" }
+flags = { offload-to-cpu = true, fps = 24, negative-prompt = '{"quality":["low quality","blurry"]}' }

@@ -1,5 +1,5 @@
-//! Snapshots of the gateway configuration generated for the shipped
-//! inventory. llama-swap ignores a key it does not know, so `-validate`
+//! Snapshots of the gateway configuration generated for the tests' inventory,
+//! one model of each kind. llama-swap ignores a key it does not know, so `-validate`
 //! cannot catch a misspelled one: these files are read once, and any change
 //! to the generated text shows up here.
 //!
@@ -14,10 +14,9 @@ use ai_ctl::domain::build::BuildId;
 use ai_ctl::domain::gateway_config::{self, Runtime, ServerFiles};
 use ai_ctl::domain::inventory::{BackendSource, Inventory};
 use ai_ctl::domain::recipe::recipe;
-use ai_ctl::infrastructure::inventory_file::{SHIPPED, parse, render};
+use ai_ctl::infrastructure::inventory_file::parse;
 
-/// The models directory of this machine.
-const MODELS_DIR: &str = "/ai/models";
+const INVENTORY: &str = include_str!("fixtures/inventory.toml");
 /// Where the current builds sit, as the build store lays them out.
 const BUILDS: &str = "/home/user/.local/share/ai-ctl/builds";
 /// The usable memory NVML gives for the RTX 5090 Laptop: 24463 MiB less the
@@ -27,7 +26,7 @@ const GPU_MIB: u64 = 24075;
 const GATEWAY_DIR: &str = "/home/user/.local/state/ai-ctl/gateway";
 
 fn inventory(text: &str) -> Inventory {
-    parse(&render(text, Path::new(MODELS_DIR)).unwrap()).unwrap()
+    parse(text).unwrap()
 }
 
 /// The program of every backend, its project's build under [`BUILDS`], an
@@ -117,19 +116,20 @@ fn assert_snapshot(name: &str, actual: &str) {
 }
 
 #[test]
-fn the_shipped_inventory_gives_the_snapshot() {
-    assert_snapshot("gateway-shipped.yaml", &yaml(&inventory(SHIPPED)));
+fn a_model_of_each_kind_gives_the_snapshot() {
+    assert_snapshot("gateway.yaml", &yaml(&inventory(INVENTORY)));
 }
 
 #[test]
-fn the_shipped_inventory_with_a_model_on_an_image_gives_the_snapshot() {
-    let native = "id = \"qwen3.8-27b-llama\"\nbackend = \"llama-native\"\n";
-    assert_eq!(SHIPPED.matches(native).count(), 1, "the 27B's backend line");
-    let text = SHIPPED.replace(
-        native,
-        "id = \"qwen3.8-27b-llama\"\nbackend = \"llama-cuda13\"\n",
+fn a_model_on_an_image_gives_the_snapshot() {
+    let native = "id = \"chat\"\nbackend = \"llama-native\"\n";
+    assert_eq!(
+        INVENTORY.matches(native).count(),
+        1,
+        "the chat model's backend line"
     );
-    assert_snapshot("gateway-shipped-image.yaml", &yaml(&inventory(&text)));
+    let text = INVENTORY.replace(native, "id = \"chat\"\nbackend = \"llama-image\"\n");
+    assert_snapshot("gateway-image.yaml", &yaml(&inventory(&text)));
 }
 
 #[test]
@@ -137,8 +137,8 @@ fn a_line_separator_in_a_flag_cannot_add_a_model() {
     // The flag of finding 3, a TOML escape for U+2028: once written in the
     // `cmd` block, llama-swap would read a model `evil` after it.
     let table = "[defaults.llama-server]\n";
-    assert_eq!(SHIPPED.matches(table).count(), 1, "the defaults' table");
-    let text = SHIPPED.replace(
+    assert_eq!(INVENTORY.matches(table).count(), 1, "the defaults' table");
+    let text = INVENTORY.replace(
         table,
         &format!(
             "{table}zzz = \"x\\u2028  evil:\\u2028    cmd: \\\"/usr/bin/touch MARKER \\\\x24{{PORT}}\\\" #\"\n"

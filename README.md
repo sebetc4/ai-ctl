@@ -42,9 +42,11 @@ ai-ctl --version
 ai-ctl init --models-dir ~/models
 ```
 
-Writes the shipped inventory to `~/.config/ai-ctl/inventory.toml` (`$XDG_CONFIG_HOME` is honoured),
-with the models directory filled in. The directory must exist. `init` never overwrites an installed
-inventory: edit it, or move it away to install the shipped one again.
+Writes the inventory to `~/.config/ai-ctl/inventory.toml` (`$XDG_CONFIG_HOME` is honoured), with the
+models directory and the RAM to keep for the rest of the machine filled in. The directory must exist.
+It serves no model yet: uncomment one of its examples, one for each engine, each with the cards it runs
+on and its download, or write your own. `init` never overwrites an installed inventory: edit it, or
+move it away to install a new one.
 
 ### Diagnose the machine
 
@@ -83,8 +85,7 @@ ai-ctl build use llama.cpp v0.9.0         # back to an older build, without comp
 ai-ctl build prune --keep 3               # remove all but the 3 newest and the current one
 ```
 
-The shipped inventory runs models on builds of five projects, and `up` needs the current build
-of each project a model runs on:
+`up` needs the current build of each project a model of the inventory runs on, among five:
 
 ```bash
 ai-ctl build basalt
@@ -94,11 +95,9 @@ ai-ctl build stable-diffusion.cpp
 ai-ctl build audio.cpp
 ```
 
-A project none of the installed inventory's models runs on needs no build: remove the models you do
-not use from the inventory before building; `doctor`'s Builds check names each build its models
-still need. Basalt builds and runs on an RTX 50 alone: on another card, skip its build and remove its
-models from the inventory, or give them another backend. On any card, remove the models whose
-`vram_mib` exceeds its memory, which `doctor` names: `up` refuses to start with one of them.
+A project no model runs on needs no build: `doctor`'s Builds check names each build the inventory still
+needs. Basalt builds and runs on an RTX 50 alone. On any card, `up` refuses to start with a model whose
+`vram_mib` exceeds its memory, which `doctor` names.
 
 `build` compiles a project from its sources for the architecture of the machine's card, and
 installs the result as a new build that becomes the current one. Each project has a recipe in ai-ctl:
@@ -214,7 +213,7 @@ ai-ctl down                 # unload the models and stop llama-swap; returns onc
 `up` writes the generated configuration and starts llama-swap on the inventory's `listen` address,
 `127.0.0.1:8080` by default, detached from the terminal in its own process group, then returns
 once its `/health` answers: llama-swap is the only process left, and it loads a model when a
-request names it, or at once for a model with `preload = true`, none in the shipped inventory.
+request names it, or at once for a model with `preload = true`.
 Before that, `up` pulls the images the models run on, and refuses, among the cases
 [docs/commands.md](docs/commands.md#up) lists,
 when a project a model runs on has no current build, when the GPU cannot be read, when the address
@@ -329,8 +328,8 @@ ai-ctl completions fish > ~/.config/fish/completions/ai-ctl.fish
 ## The Inventory
 
 The declarative list of what the gateway serves: backends, and the models they run, with their
-flags and VRAM budgets. ai-ctl generates the gateway configuration from it. The shipped one,
-[deploy/inventory.toml](deploy/inventory.toml), explains each setting in its comments.
+flags and VRAM budgets. ai-ctl generates the gateway configuration from it. The one
+`init` installs, [assets/inventory.toml](assets/inventory.toml), explains each setting in its comments.
 
 ```toml
 version = 2
@@ -396,7 +395,6 @@ inventory breaks. A backend kind decides which model fields apply.
 [docs/README.md](docs/README.md) indexes the documentation by domain: the commands, the
 architecture, how the GPU is shared, security, the LLM stack, the speech and image servers,
 OpenWebUI and the build toolchain.
-[deploy/](deploy/) holds the shipped inventory and the OpenCode configuration.
 
 ## License
 

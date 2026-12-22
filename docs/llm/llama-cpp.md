@@ -82,7 +82,7 @@ The gateway runs an image with the same llama-server arguments as a native build
 `<ai-ctl> guard --model <model> [--ram-mib <n> --reserve-mib <n>] --container -- podman run --rm
 --replace --name ai-ctl-<model> --pull=never --no-healthcheck --network host --security-opt
 label=disable --device nvidia.com/gpu=all --oom-score-adj 1000 --env LLAMA_API_KEY --volume
-<models_dir>:<models_dir>:ro <image>`, and stops it with `podman stop ai-ctl-<model>`. The shipped inventory names each image
+<models_dir>:<models_dir>:ro <image>`, and stops it with `podman stop ai-ctl-<model>`. Name each image in the inventory
 by tag and digest, `<image>:<tag>@sha256:<digest>`: podman runs the content of the digest, which
 no registry can move as it moves a tag, and `ai-ctl up` warns of an image named by its tag only. Checked on 2026-10-10 with podman 5.8.7
 and SELinux enforcing:
@@ -141,7 +141,7 @@ in its environment, which a `podman run` passes into its container with `--env L
 ([stack.md §6.4](../stack.md#64-server-and-gateway-arguments)).
 
 A llama-server entry sets **`disableKeepAlives: true`** unless it runs a native build of llama.cpp
-v1.1.0 or later. An earlier llama-server, the shipped images `b11541` among them, advertises
+v1.1.0 or later. An earlier llama-server, the images `b11541` among them, advertises
 keep-alive on a streamed response, then closes the connection, and llama-swap writes the next
 request to that closed connection when it arrives within a few tens of milliseconds: 502
 `proxy error: EOF`, 3 in 156 streamed requests in llama-swap #1205. An agent sends its requests

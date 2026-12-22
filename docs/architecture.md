@@ -143,7 +143,7 @@ The tests follow four conventions:
 - A test written for a path no test covered is proven by its mutant: it passes on the code, and
   fails once the code is changed the way the test guards against.
 
-The gateway configuration generated for the shipped inventory is compared with snapshots in
+The gateway configuration generated for `tests/fixtures/inventory.toml`, a model of each kind, is compared with snapshots in
 `tests/snapshots/`, since llama-swap ignores a key it does not know: after a deliberate change,
 `UPDATE_SNAPSHOTS=1 cargo test --test gateway_config` rewrites them, and the diff is read before
 it is committed.
@@ -177,8 +177,7 @@ processes only within the bounds `up` and `down` give them, and on the loopback.
 │                        (docs/release.md)
 ├── Cargo.toml
 ├── Makefile             Shortcuts for the stack's daily commands; `make` lists them
-├── assets/bench/        The bench's corpus, compiled into the binary
-├── deploy/              Reference files of the stack: the shipped inventory, opencode.json
+├── assets/              Compiled into the binary: the inventory `init` installs, the bench's corpus
 ├── docs/                The documentation, by domain; docs/README.md is its index
 ├── rust-toolchain.toml  The Rust toolchain that checks and builds ai-ctl, here and in the CI
 ├── src/
@@ -190,6 +189,6 @@ processes only within the bounds `up` and `down` give them, and on the loopback.
 │   └── presentation/
 └── tests/               Integration and command-line tests
     ├── bin/             Programs the tests put first on PATH: the fake systemd-run of guard.rs
-    ├── fixtures/        Outputs captured on this machine; README.md lists each with its capture
-    └── snapshots/       The gateway configurations generated for the shipped inventory
+    ├── fixtures/        Outputs captured on this machine, README.md listing each with its capture, and the tests' inventory
+    └── snapshots/       The gateway configurations generated for the tests' inventory
 ```

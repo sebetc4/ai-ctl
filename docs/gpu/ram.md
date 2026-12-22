@@ -36,8 +36,8 @@ records whose process is gone.
 ### The Reserve
 
 `ram_reserve_mib` is what the desktop, the editor and the virtual machines keep. An eighth of the
-machine's RAM, `MemTotal`, rounded up to the GiB, suits one that also serves as a desktop: `doctor`
-proposes it to an inventory that sets none.
+machine's RAM, `MemTotal`, rounded up to the GiB, suits one that also serves as a desktop: `init`
+writes it, and `doctor` proposes it to an inventory that sets none.
 
 | RAM | `ram_reserve_mib` | `earlyoom` acts, at the most |
 |---|---|---|

@@ -64,7 +64,7 @@ nvcc 13.4.92, g++ 16.2.1 and llama-swap v263.
   Decided: ai-ctl gives `whisper-server` `-l auto` as a default of its own, which the kind's
   `[defaults.whisper-server]` and the model's flags override, so that an inventory written by
   hand does not decode French as English without a word (the user, 2026-10-28, phase 2 of
-  `audio-image-backends`). Set aside: `language = "auto"` in the shipped inventory's
+  `audio-image-backends`). Set aside: `language = "auto"` in the inventory's
   `[defaults.whisper-server]` alone, which an inventory that leaves it out loses. To weigh again
   if the short dictations' misreadings make a fixed language the better default.
 - **Audio.** Without `--convert`, the upload is decoded in memory (`read_audio_data`). WAV and

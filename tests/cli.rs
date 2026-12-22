@@ -164,9 +164,17 @@ fn init_installs_the_inventory_once() {
 
     let first = ai_ctl(&config, &["init", "--models-dir", models_arg]);
     assert!(first.status.success(), "{first:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&first.stdout),
+        format!(
+            "Installed {}\nModels directory: {models_arg}\nNext: uncomment an example in it, or write \
+             your own model, then run `ai-ctl doctor`.\n",
+            inventory.display()
+        )
+    );
     let installed = fs::read_to_string(&inventory).unwrap();
     assert!(installed.contains(&format!("models_dir = \"{models_arg}\"")));
-    assert!(!installed.contains("${MODELS_DIR}"));
+    assert!(!installed.contains("${"), "a placeholder is left");
 
     fs::write(&inventory, "# edited by hand\n").unwrap();
     let second = ai_ctl(&config, &["init", "--models-dir", models_arg]);
@@ -375,7 +383,7 @@ fn gateway_install_installs_the_pinned_release_alone() {
 }
 
 #[test]
-fn gateway_config_needs_an_inventory_and_a_build() {
+fn gateway_config_needs_an_inventory() {
     assert!(matches!(
         gateway_action(&["config"]).unwrap(),
         GatewayAction::Config
@@ -387,21 +395,6 @@ fn gateway_config_needs_an_inventory_and_a_build() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         stderr.contains("ai-ctl init --models-dir <dir>"),
-        "{stderr}"
-    );
-
-    let models = root.path().to_str().unwrap();
-    assert!(
-        ai_ctl(&config, &["init", "--models-dir", models])
-            .status
-            .success()
-    );
-    let output = ai_ctl(&config, &["gateway", "config"]);
-    assert!(!output.status.success());
-    assert!(output.stdout.is_empty());
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains("basalt has no current build; run `ai-ctl build basalt`"),
         "{stderr}"
     );
 }
@@ -657,12 +650,9 @@ fn bench_list_and_compare_without_saved_runs() {
 fn status_tells_the_ram_and_warns_of_what_it_cannot_read() {
     let root = tempfile::tempdir().unwrap();
     let config = root.path().join("config");
-    let models = root.path().to_str().unwrap();
-    assert!(
-        ai_ctl(&config, &["init", "--models-dir", models])
-            .status
-            .success()
-    );
+    fs::create_dir_all(config.join("ai-ctl")).unwrap();
+    let inventory = include_str!("fixtures/inventory.toml");
+    fs::write(config.join("ai-ctl/inventory.toml"), inventory).unwrap();
     let state = root.path().join(".local/state/ai-ctl/gateway");
     fs::create_dir_all(&state).unwrap();
     fs::write(state.join("starts.json"), "not json").unwrap();

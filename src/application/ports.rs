@@ -126,9 +126,9 @@ pub trait InventoryStore {
     fn location(&self) -> &Path;
     /// The installed inventory, or `None` when none is installed.
     fn load(&self) -> Result<Option<Inventory>>;
-    /// Installs the shipped inventory with `models_dir` substituted, unless
-    /// one is already installed.
-    fn install(&self, models_dir: &Path) -> Result<Installed>;
+    /// Installs the shipped inventory with `models_dir` and `ram_reserve_mib`
+    /// filled in, unless one is already installed.
+    fn install(&self, models_dir: &Path, ram_reserve_mib: u32) -> Result<Installed>;
 }
 
 /// What [`Sources::checkout`] checked out.

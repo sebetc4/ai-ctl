@@ -2227,7 +2227,7 @@ mod tests {
     }
 
     /// Qwen4-35B-A3B on Basalt beside the 27B on llama.cpp, with the
-    /// defaults of Basalt's kind the shipped inventory gives it.
+    /// defaults an inventory may give Basalt's kind.
     fn on_basalt() -> InventoryParts {
         let mut parts = parts();
         parts

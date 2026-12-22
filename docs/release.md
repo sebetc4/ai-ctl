@@ -22,7 +22,7 @@ found on the archive downloaded, then written in `src/domain/gateway.rs`, and th
 M62 of `docs/reviews/delivered-code/mutants.json` moved to that digest; the default of
 `upstream.ignorePaths`, `DefaultUpstreamIgnorePathsPattern` in its `internal/config/upstream.go`,
 is read again against the copy `IGNORED_PATHS` holds in `src/domain/gateway_config.rs`, which
-replaces it; its `-version` output and checksums file are captured into `tests/fixtures/`; `llama-swap -validate` runs on the shipped
+replaces it; its `-version` output and checksums file are captured into `tests/fixtures/`; `llama-swap -validate` runs on the
 configuration's snapshots, their `store.path` pointed into an existing scratch directory, since
 `-validate` refuses a store whose directory does not exist or cannot be written, and the gateway runs end to end on this machine, a chat, a
 transcription, a speech, an image and a clip. v270 took that path on 2026-11-07 and 2026-11-08, v271 on

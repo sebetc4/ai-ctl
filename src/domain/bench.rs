@@ -896,7 +896,7 @@ pub mod testing {
 
     use super::*;
 
-    /// The 27B on a native build, as the shipped inventory has it.
+    /// The 27B on a native build, as an inventory may have it.
     pub fn setup() -> Setup {
         Setup {
             model: Model {

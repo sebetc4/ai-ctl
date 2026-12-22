@@ -1161,16 +1161,6 @@
       "finding": 8
     },
     {
-      "id": "M128",
-      "kind": "a value changed",
-      "file": "deploy/opencode.json",
-      "text": "\"small_model\": \"llamacpp/qwen3.8-27b-basalt\"",
-      "replacement": "\"small_model\": \"llamacpp/qwen3.6-35b-a3b\"",
-      "test": "opencode_names_only_shipped_models_within_their_context",
-      "review": "2026-12-21-release-0-4-2",
-      "finding": 9
-    },
-    {
       "id": "M129",
       "kind": "a call removed",
       "file": "src/domain/gateway_config.rs",
@@ -1879,16 +1869,6 @@
       "test": "infrastructure::chat_api::tests::a_reply_from_basalt_gives_its_timings_before_its_usage",
       "review": "2026-12-21-basalt-adoption-phase-4",
       "finding": 9
-    },
-    {
-      "id": "M201",
-      "kind": "a client's limit past the context served",
-      "file": "deploy/opencode.json",
-      "text": "\"limit\": { \"context\": 122880, \"output\": 24576 }",
-      "replacement": "\"limit\": { \"context\": 139264, \"output\": 24576 }",
-      "test": "opencode_names_only_shipped_models_within_their_context",
-      "review": "2026-12-21-basalt-adoption-phase-4",
-      "finding": 11
     },
     {
       "id": "M202",

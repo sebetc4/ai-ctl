@@ -113,16 +113,19 @@ after the other ([gpu/ram.md](gpu/ram.md)).
 ai-ctl init --models-dir <DIR>
 ```
 
-Writes the shipped inventory to `~/.config/ai-ctl/inventory.toml`, with `models_dir` set to the
-absolute path of `DIR`, then prints the inventory's path and the next step.
+Writes the inventory to `~/.config/ai-ctl/inventory.toml`, with `models_dir` set to the absolute path
+of `DIR` and `ram_reserve_mib` to an eighth of the machine's RAM, rounded up to the GiB
+([gpu/ram.md](gpu/ram.md#the-reserve)), then prints its path and the next step. It serves no model:
+its comments give one example for each engine, a backend and a model, with the cards it runs on, its
+download and its budgets, to uncomment or to follow. `up` starts on it as it is.
 
 | Option | Value | Default | Meaning |
 |---|---|---|---|
 | `--models-dir` | `DIR`, a path | required | Directory holding the models' files, GGUF, safetensors or ggml, one subdirectory per model; it must exist |
 
 `init` never overwrites an installed inventory: it refuses when the file exists, and names the
-target of a link that points nowhere. Edit the installed inventory, or move it away to install the
-shipped one again.
+target of a link that points nowhere. Edit the installed inventory, or move it away to install a new
+one. It fails too when the machine's RAM cannot be read.
 
 ```bash
 ai-ctl init --models-dir /ai/models
