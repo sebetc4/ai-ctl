@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use super::machine::{Gpu, Version};
+use super::machine::{Gpu, OLDEST_CARD, Version};
 
 /// How to fetch and compile one project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,18 +54,30 @@ pub struct Cards {
 }
 
 impl Recipe {
-    /// Why the project does not run on `gpu`'s card, `None` when it does.
+    /// Why no build of the project runs on `gpu`'s card, `None` when one does.
     pub fn card_problem(&self, gpu: &Gpu) -> Option<String> {
-        let Cards {
-            series,
-            compute_capability: (major, minor),
-        } = self
-            .cards
-            .filter(|cards| cards.compute_capability != gpu.compute_capability)?;
+        let problem = if gpu.compute_capability < OLDEST_CARD {
+            let (major, minor) = OLDEST_CARD;
+            format!(
+                "a card older than the RTX 20 series, compute {major}.{minor}, runs container images \
+                 alone, CUDA 13 no longer compiling for it"
+            )
+        } else {
+            let Cards {
+                series,
+                compute_capability: (major, minor),
+            } = self
+                .cards
+                .filter(|cards| cards.compute_capability != gpu.compute_capability)?;
+            format!(
+                "{} runs on the {series} series alone, compute {major}.{minor}",
+                self.project
+            )
+        };
+        let (major, minor) = gpu.compute_capability;
         Some(format!(
-            "{} runs on the {series} series alone, compute {major}.{minor}, and this machine's card \
-             is {}, compute {}.{}",
-            self.project, gpu.name, gpu.compute_capability.0, gpu.compute_capability.1
+            "{problem}, and this machine's card is {}, compute {major}.{minor}",
+            gpu.name
         ))
     }
 
@@ -631,6 +643,18 @@ mod tests {
             )
         );
         assert_eq!(BASALT.card_problem(&card((12, 0))), None);
+    }
+
+    #[test]
+    fn no_project_runs_on_a_card_older_than_the_rtx_20_series() {
+        for recipe in RECIPES {
+            assert_eq!(
+                recipe.card_problem(&card((7, 0))).as_deref(),
+                Some(
+                    "a card older than the RTX 20 series, compute 7.5, runs container images alone, CUDA 13 no longer compiling for it, and this machine's card is NVIDIA GeForce, compute 7.0"
+                )
+            );
+        }
     }
 
     #[test]

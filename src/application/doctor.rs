@@ -1014,11 +1014,11 @@ fn gpu_check(gpu: &Gpu) -> Check {
     if gpu.compute_capability >= OLDEST_CARD {
         Check::ok("GPU", detail)
     } else {
-        Check::fail(
+        Check::warn(
             "GPU",
             format!(
                 "{detail}: CUDA 13 no longer compiles for a card older than the RTX 20 series, \
-                 compute {}.{}",
+                 compute {}.{}, which runs container images alone",
                 OLDEST_CARD.0, OLDEST_CARD.1
             ),
             None,
@@ -2451,16 +2451,28 @@ mod tests {
     }
 
     #[test]
-    fn a_card_cuda_13_no_longer_compiles_for_fails() {
+    fn a_card_cuda_13_no_longer_compiles_for_is_warned_of() {
         for (compute_capability, shown) in [((7, 0), "7.0"), ((6, 1), "6.1")] {
             let report = diagnose(card(compute_capability), &healthy_host(), installed());
             let gpu = check(&report, "GPU");
-            assert_eq!(gpu.status, Status::Fail);
+            assert_eq!(gpu.status, Status::Warn);
             assert_eq!(
                 gpu.detail,
                 format!(
                     "NVIDIA GeForce RTX 5090 Laptop GPU, compute {shown}, 23.9 GiB: CUDA 13 no longer \
-                     compiles for a card older than the RTX 20 series, compute 7.5"
+                     compiles for a card older than the RTX 20 series, compute 7.5, which runs \
+                     container images alone"
+                )
+            );
+            // No build is proposed: none is made for the card.
+            let build = check(&report, "llama.cpp");
+            assert_eq!(build.status, Status::Fail);
+            assert!(build.detail.ends_with(": qwen3.8-27b cannot run"));
+            assert_eq!(
+                build.remedy.as_deref(),
+                Some(
+                    "give them another backend in /home/user/.config/ai-ctl/inventory.toml, or remove \
+                     them"
                 )
             );
         }

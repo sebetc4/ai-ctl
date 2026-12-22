@@ -121,15 +121,19 @@ impl Configurator<'_> {
     /// `gpu`'s card: a project that does not run there is refused before any
     /// build is asked for.
     fn resolve(&self, inventory: &Inventory, gpu: &Gpu) -> Result<Resolved> {
+        let mut refused: BTreeMap<String, Vec<&str>> = BTreeMap::new();
         for recipe in RECIPES {
             let models = inventory.models_on(recipe.project);
             if let Some(problem) = recipe.card_problem(gpu).filter(|_| !models.is_empty()) {
-                bail!(
-                    "{problem}: {} cannot run; {}",
-                    models.join(", "),
-                    other_backend_remedy(self.inventory.location())
-                );
+                refused.entry(problem).or_default().extend(models);
             }
+        }
+        if let Some((problem, models)) = refused.pop_first() {
+            bail!(
+                "{problem}: {} cannot run; {}",
+                models.join(", "),
+                other_backend_remedy(self.inventory.location())
+            );
         }
         let mut runtimes = BTreeMap::new();
         let mut builds = BTreeMap::new();
@@ -793,6 +797,35 @@ mod tests {
                  recipe, or {rebuild}"
             )
         );
+    }
+
+    #[test]
+    fn a_card_too_old_runs_its_models_from_images_alone() {
+        let gtx_1080 = || {
+            Probed::Found(Gpu {
+                name: "NVIDIA GeForce GTX 1080".into(),
+                compute_capability: (6, 1),
+                ..gpu()
+            })
+        };
+        // A model on llama.cpp and one on Basalt, each on its current build.
+        let mut builds = FakeBuilds::current_b11538();
+        let mut native = inventory_parts("/models");
+        crate::application::fakes::on_basalt(&mut builds, &mut native);
+        let mut on_llama_cpp = crate::application::fakes::model();
+        on_llama_cpp.id = "on-llama-cpp".into();
+        native.models.push(on_llama_cpp);
+        let store = |parts| FakeInventory(Ok(Some(Inventory::new(parts).unwrap())));
+        assert_eq!(
+            message(on_gpu(store(native), &builds, gtx_1080())),
+            "a card older than the RTX 20 series, compute 7.5, runs container images alone, CUDA 13 no \
+             longer compiling for it, and this machine's card is NVIDIA GeForce GTX 1080, compute 6.1: \
+             on-llama-cpp, qwen3.8-27b cannot run; give them another backend in \
+             /home/user/.config/ai-ctl/inventory.toml, or remove them"
+        );
+        let mut on_an_image = inventory_parts("/models");
+        on_an_image.backends[0].source = BackendSource::Image("server-cuda".into());
+        assert!(on_gpu(store(on_an_image), &FakeBuilds::default(), gtx_1080()).is_ok());
     }
 
     #[test]

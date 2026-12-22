@@ -588,7 +588,7 @@ pub(super) fn unlike_recipe(recipe: &Recipe, build: &Build) -> Option<String> {
         .then(|| format!("{} was built {}", build.id, differences.join(", and ")))
 }
 
-/// Why `build` does not run on `gpu`'s card, `None` when it was made for its
+/// Why `build` does not serve `gpu`'s card, `None` when it was made for its
 /// architecture. Neither its smoke test nor its device listing tells: they
 /// run no kernel.
 pub(super) fn unlike_card(build: &Build, gpu: &Gpu) -> Option<String> {
@@ -1664,9 +1664,8 @@ mod tests {
         let mut world = World::new();
         world.gpu = FakeGpu(card((6, 1)));
         let refused = message(world.build(None, false).0);
-        assert!(refused.starts_with(REFUSED), "{refused}");
         assert!(
-            refused.contains("older than the RTX 20 series"),
+            refused.starts_with("a card older than the RTX 20 series"),
             "{refused}"
         );
         assert!(world.sources.calls.borrow().is_empty());

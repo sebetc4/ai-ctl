@@ -329,6 +329,36 @@
       "review": "2026-12-21-release-0-4-2",
       "finding": 12,
       "reason": "the verifier: README's tree is a selection, rejected already as the register's 2026-12-21-image-video-models-phase-3 finding 8; commands.md's row links to the store's one place, docs/gpu/llama-swap.md, which says what a line keeps"
+    },
+    {
+      "fingerprint": "refactoring | src/application/doctor.rs + src/application/gateway_config.rs | Configurator::size + Doctor::other_card_check",
+      "axis": "refactoring",
+      "effect": "none",
+      "title": "the refusal of a project the card cannot run is composed twice",
+      "state": "kept",
+      "review": "2026-12-22-hardware-agnostic-phase-1",
+      "finding": 15,
+      "reason": "no change: the parts that carry the rule are shared already, a shared function would cost the lines it saves"
+    },
+    {
+      "fingerprint": "refactoring | src/application/doctor.rs + src/domain/machine.rs + src/domain/recipe.rs | Recipe::card_problem + ToolkitProblem + gpu_check",
+      "axis": "refactoring",
+      "effect": "none",
+      "title": "a compute capability is printed as major.minor at five places",
+      "state": "kept",
+      "review": "2026-12-22-hardware-agnostic-phase-1",
+      "finding": 16,
+      "reason": "no change: a type with a Display of its own would change each literal to save five format arguments"
+    },
+    {
+      "fingerprint": "the CLI's contract | docs/gpu/llama-swap.md + docs/llm/basalt.md | top level",
+      "axis": "the CLI's contract",
+      "effect": "maintenance",
+      "title": "the gateway's log carries three warnings of a Basalt session no document explains",
+      "state": "open",
+      "review": "2026-12-22-hardware-agnostic-phase-1",
+      "finding": 26,
+      "reason": "older and documents only: a line for each warning at the next change of docs/llm/basalt.md and docs/gpu/llama-swap.md"
     }
   ]
 }

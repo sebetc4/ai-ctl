@@ -40,12 +40,16 @@ records it as `CMAKE_CUDA_ARCHITECTURES`:
 | RTX 40 | 8.9 | `89-real` |
 | RTX 50 | 12.0 | `120a-real` |
 
-`build` refuses a card older than these, and `doctor` fails on it, whatever the toolkit: CUDA 13 no
-longer compiles for it.
+CUDA 13 no longer compiles for a card older than these, such as a GTX 10: whatever the toolkit,
+`build` refuses it, `up` and `gateway config` refuse a model on a build of any project there, and
+`doctor` names those models and warns of the card. A model on a container image starts there, and
+runs when its image was compiled for the card: llama.cpp's `server-cuda`, of CUDA 12.8.1, is for a
+GTX 10, by its `ggml-cuda/CMakeLists.txt` at v1.2.0. The last driver for such a card is NVIDIA's 580,
+`akmod-nvidia-580xx` in RPM Fusion. ai-ctl is not tested on one.
 
-`-real` compiles for that architecture alone: a build does not run on a card of another one, and
-`doctor`, `up` and `gateway config` refuse it there, with the commands that build it again, since its
-smoke test passes all the same. The `a` adds the instructions specific to sm_120, such as the FP4
+`-real` compiles for that architecture alone, with no PTX the driver could compile for another card:
+`doctor`, `up` and `gateway config` refuse a build on a card of another architecture, with the
+commands that build it again, since its smoke test, which runs no kernel, passes all the same. The `a` adds the instructions specific to sm_120, such as the FP4
 tensor cores.
 
 llama.cpp, whisper.cpp, stable-diffusion.cpp and audio.cpp run on each of these cards; Basalt runs on
