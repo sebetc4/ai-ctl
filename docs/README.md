@@ -1,7 +1,8 @@
 # Documentation
 
-What ai-ctl is and why, by domain. Each document describes the code and the machine as they are
-now; how they got there is in `CHANGELOG.md` and git's history.
+What ai-ctl is and why, by domain, for whoever owns a machine it supports: an NVIDIA card from the
+RTX 20 to the RTX 50 series, any amount of RAM, Fedora. Each document describes ai-ctl as it is now;
+what each release changed is in `CHANGELOG.md`.
 
 ---
 
@@ -22,7 +23,7 @@ now; how they got there is in `CHANGELOG.md` and git's history.
 | [release.md](release.md) | A release: the tag, the workflow that checks, builds and publishes it, what it pins and trusts, how each pin is renewed, and how production installs it | Touching the workflow or one of its pins, making a release or installing one |
 | [security.md](security.md) | Who can reach the gateway and the backends; what the API key, loopback, `expose` and CORS guard; what ai-ctl runs and keeps | Touching the key, the gateway's address, the inventory's checks, a download or an image |
 | [stack.md](stack.md) | The LLM stack as a whole: the engines chosen, the models and where they come from, their budgets, the gateway's common settings, the clients, with sources | Changing an engine, a model, a setting or a client |
-| [toolchain.md](toolchain.md) | Driver, CUDA toolkit and compilers: fresh install, version changes, the rest of the machine's setup from the container tooling to the gateway, and the record of every command run on this machine | Changing the toolchain or the machine's setup, and add an entry to its record |
+| [toolchain.md](toolchain.md) | Driver, CUDA toolkit and compilers: fresh install, version changes, the rest of the machine's setup from the container tooling to the gateway | Changing the toolchain or the machine's setup |
 
 ## Records
 
@@ -40,10 +41,14 @@ now; how they got there is in `CHANGELOG.md` and git's history.
 ## Rules
 
 - **One domain, one place.** A fact lives in the document of its domain; the others link to it.
-- **A decision lives in its domain.** It is written in the document of that domain, with its date,
-  the options set aside, the facts checked and their sources, not in a folder of decisions apart.
 - **A document says what is true now.** A change to the code changes its document in the same
-  commit; the history stays in git.
+  commit. No past version, no dated decision, no option set aside: they stay out of the repository.
+- **A reason stays, in the present tense,** where a reader would otherwise make the mistake it
+  prevents: "13.2 is refused: it is reported to produce wrong output", never the day it was chosen.
+- **A document serves every supported machine.** What depends on the card or the RAM is said by card
+  or by amount of RAM. A model, a measure or a setting of one machine appears only as an example, and
+  says so.
+- **Another project's behavior is cited at the version it was read at,** with a link to its source.
 - **Working notes are not documentation.** A question under discussion stays out of `docs/` until
   it is settled, and no document cites a working note.
 - **The index follows the documents.** A new document gets its line here, in the same commit.
