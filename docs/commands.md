@@ -142,7 +142,11 @@ Gateway; the
 [README](../README.md#diagnose-the-machine) lists each section's checks. Builds and Inventory
 cover every backend kind: the build of each project a model runs on, and each model's files as
 its server reads them. Toolchain checks `uv` when a model runs on a build of Basalt, the one whose
-making needs it, and the card runs it.
+making needs it, and the card runs it. The checks judge the machine's own card: GPU fails on one
+older than the RTX 20 series, CUDA toolkit on a toolkit that does not compile for it, Builds reports
+a build made for another card and the models on an engine that does not run on it, and Gateway
+configuration fails on a model whose `vram_mib` exceeds its usable memory, its build installed or
+not.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -216,7 +220,7 @@ configuration also sets llama-swap's `upstream.ignorePaths`, so that the poll of
 ([stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)). Each entry takes its model's `vram_mib` from the
 `capacity` router's one pool, the GPU's usable memory less the inventory's `vram_margin_mib`, and
 llama-swap runs models of any kind together while their budgets fit in it; a model whose budget
-exceeds the pool takes all of it, and runs alone
+exceeds the pool, but not the GPU's usable memory, takes all of it, and runs alone
 ([stack.md §6.4](stack.md#64-server-and-gateway-arguments)). Each entry declares what its model
 can do, its `capabilities` — what it reads and writes, whether it calls tools, the context of one
 request —, from its kind and its entry, which llama-swap shows clients in `/v1/models` before any
@@ -283,11 +287,12 @@ Before starting, `up` pulls the images the models run on, and refuses when:
 - the current llama-swap is the pinned release but its directory records no check against the
   pinned digest, or another release whose directory records no check by an ai-ctl that pins it,
   as an older ai-ctl installed it, naming `ai-ctl gateway install`;
-- a backend in use runs a build made without a patch its recipe now applies, one of its CMake
-  options at its value or its Python, with the commands that build it again, as `gateway config` gives them;
+- a backend in use runs a build made for another card, or without a patch its recipe now applies, one
+  of its CMake options at its value or its Python, with the commands that build it again, as `gateway config` gives them;
 - the GPU cannot be read, since the models are sized to its memory;
-- the inventory gives a configuration `gateway config` refuses, such as a `${` in a flag or a
-  margin that leaves the models none of the GPU's memory;
+- a model is on an engine that does not run on the card, as Basalt on any but an RTX 50;
+- the inventory gives a configuration `gateway config` refuses, such as a `${` in a flag, a model
+  whose `vram_mib` exceeds the GPU's usable memory, or a margin that leaves the models none of it;
 - the address is taken; the error says to change the API key when the program that holds it is
   unknown, since it may have taken the key from a client while the gateway was down
   ([security.md §3](security.md#3-the-api-key));

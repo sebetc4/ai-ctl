@@ -96,7 +96,9 @@ ai-ctl build audio.cpp
 
 A project none of the installed inventory's models runs on needs no build: remove the models you do
 not use from the inventory before building; `doctor`'s Builds check names each build its models
-still need.
+still need. Basalt builds and runs on an RTX 50 alone: on another card, skip its build and remove its
+models from the inventory, or give them another backend. On any card, remove the models whose
+`vram_mib` exceeds its memory, which `doctor` names: `up` refuses to start with one of them.
 
 `build` compiles a project from its sources for the architecture of the machine's card, and
 installs the result as a new build that becomes the current one. Each project has a recipe in ai-ctl:

@@ -111,7 +111,7 @@ fit-max-tokens = true
 #  Backends: where the servers come from.
 # ---------------------------------------------------------------------
 
-# The current native build of llama.cpp, for sm_120a (default runtime).
+# The current native build of llama.cpp, for the machine's card (default runtime).
 [[backends]]
 id = "llama-native"
 kind = "llama-server"

@@ -13,11 +13,11 @@ and prints these commands as remedies.
 | Component | Requirement | Package | Why |
 |---|---|---|---|
 | NVIDIA driver | Any recent driver; its CUDA version caps the toolkit | `akmod-nvidia`, `xorg-x11-drv-nvidia-cuda` (RPM Fusion) | The driver's CUDA version, shown by `doctor` and `nvidia-smi`, is the newest toolkit it can run |
-| CUDA toolkit | One that compiles for the card, not 13.2, not newer than the driver's CUDA version | `cuda-toolkit-<major>-<minor>` (NVIDIA) | `nvcc --list-gpu-arch` names the cards a toolkit compiles for, `compute_75` for an RTX 20, `compute_86` for an RTX 30, `compute_89` for an RTX 40, `compute_120` for an RTX 50, which CUDA 12.8 is the first to name; none of CUDA 13 compiles for a card older than the RTX 20. 13.2 is reported to produce wrong output in llama.cpp builds (llama.cpp issue #21255) |
+| CUDA toolkit | One that compiles for the card, not 13.2, not newer than the driver's CUDA version | `cuda-toolkit-<major>-<minor>` (NVIDIA) | `nvcc --list-gpu-arch` names the cards a toolkit compiles for, `compute_75` for an RTX 20, `compute_86` for an RTX 30, `compute_89` for an RTX 40, `compute_120` for an RTX 50, which CUDA 12.8 is the first to name; none of CUDA 13 compiles for a card older than the RTX 20, which ai-ctl refuses even with a CUDA 12 toolkit that compiles for it. 13.2 is reported to produce wrong output in llama.cpp builds (llama.cpp issue #21255) |
 | Host compiler | A GCC the toolkit accepts | `gcc-c++`, or `gcc<N>-c++` when the default is too new | `nvcc` refuses a GCC newer than the one its `crt/host_config.h` names; 13.2 stops at GCC 15, 13.4 and 13.5 at GCC 16 |
 | CMake | 3.18 or newer; 3.24 for Basalt, which `doctor` does not check, its configure step doing so | `cmake` | ggml's CUDA backend requires it |
 | git | 2.19.2 or newer | `git` | Builds use a partial clone (`--filter=blob:none`) whose checkout fetches the files lazily: 2.19.0 made `clone` check the objects it receives, and 2.19.2 fixed the lazy fetch (git's release notes) |
-| uv | 0.9.30 or newer, for Basalt alone | `uv` | Installs the Python Basalt's server runs on, with its packages, inside the build; 0.9.30 is the first to offer Python 3.13.12. One too old is updated by `uv self update` when `uv`'s own installer put it in `~/.local/bin`, which comes before the package's on the `PATH` |
+| uv | 0.9.30 or newer, for Basalt alone, which builds on an RTX 50 only | `uv` | Installs the Python Basalt's server runs on, with its packages, inside the build; 0.9.30 is the first to offer Python 3.13.12. One too old is updated by `uv self update` when `uv`'s own installer put it in `~/.local/bin`, which comes before the package's on the `PATH` |
 | Ninja | Optional | `ninja-build` | Builds use it when it is installed: an exact progress line, and better scheduling of the CUDA compilations than Make |
 | ccache | Optional | `ccache` | Every build compiles through it when it is installed (`CMAKE_<LANG>_COMPILER_LAUNCHER`), which speeds up a rebuild; builds never use its `g++` wrapper as a compiler |
 
@@ -78,7 +78,7 @@ and at `/usr/local/cuda/bin/nvcc` otherwise.
 
 ```bash
 sudo dnf install gcc-c++ cmake git ninja-build
-sudo dnf install uv   # only to build Basalt
+sudo dnf install uv   # only to build Basalt, on an RTX 50
 ```
 
 When `doctor` reports that `nvcc` does not accept the default GCC, install the newest one it

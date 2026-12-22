@@ -19,7 +19,7 @@ which `ai-ctl init` installs; that file is the source of truth for every value q
 | Topic | Decision |
 |---|---|
 | Engine | **Basalt** for Qwen3.8-27B and Qwen4-35B-A3B, **llama.cpp** (`llama-server`) for the 27B as the fallback, one process per model ([Decisions](#decisions)) |
-| Runtime | **Native builds** from source, at each project's releases `vX.Y.Z`: llama.cpp for sm_120a, its official `server-cuda` and `server-cuda13` images as a second runtime, for comparison; Basalt with the Python its server runs on, inside the build ([llm/basalt.md](llm/basalt.md)) |
+| Runtime | **Native builds** from source, at each project's releases `vX.Y.Z`: llama.cpp for the machine's card, its official `server-cuda` and `server-cuda13` images as a second runtime, for comparison; Basalt with the Python its server runs on, inside the build ([llm/basalt.md](llm/basalt.md)) |
 | Gateway | **llama-swap**, the single entry point: it starts and stops the backends by the request's `model` field, none before a request names it ([Decisions](#decisions)); **ai-ctl** runs it between `up` and `down`, with no unit file and no service; each backend runs in a transient systemd scope, ai-ctl's guard at the head of its command ([gpu/ram.md](gpu/ram.md)) |
 | Second engine | **vLLM**, only for a targeted NVFP4 test. **SGLang abandoned** on this machine |
 | Chat models | **Qwen3.8-27B** on Basalt, its QUASAR NVFP4 pack; **Qwen4-35B-A3B** on Basalt, its NVFP4 pack; **Qwen3.8-27B** on llama.cpp, GGUF UD-Q4_K_M + MTP head; each under an id of its own |
@@ -347,7 +347,9 @@ reserves, 24043 MiB here with driver 620.70.06 — minus the inventory's `vram_m
 default, the same as `fit-target`: a model started beside another finds the memory its `--fit`
 keeps free, and moves no layer to the CPU. Each model takes its `vram_mib` from the pool
 (`capacities.vram`), and llama-swap runs together any models whose budgets fit in it. A model whose
-budget exceeds the pool takes all of it, and runs alone. Evicting a model costs its `vram_mib`
+budget exceeds the pool, but not the GPU's usable memory, takes all of the pool, and runs alone; one
+whose budget exceeds that memory is refused by `doctor`'s configuration check, `gateway config` and
+`up`. Evicting a model costs its `vram_mib`
 (`evict_cost`): llama-swap makes room by evicting, among the idle models when they free enough
 and among all the running ones otherwise, those whose budgets add up to the least, which are the
 quickest to load again. The 27B on llama.cpp and whisper large-v3-turbo need 23089 MiB, past the
@@ -513,7 +515,7 @@ connection, the empty task model and autocomplete turned off among them.
 | Piece | Why upstream does not cover it |
 |---|---|
 | `doctor` | Driver, toolkit and compiler versions, CDI, power profile, display on the iGPU, model files: outside llama.cpp's scope |
-| Native builds | Exact commit, `120a` kernels, versioned builds with rollback, the CUDA 13.2 guard |
+| Native builds | Exact commit, kernels for the machine's card, versioned builds with rollback, the CUDA 13.2 guard |
 | Gateway | llama-swap's configuration generated from the inventory, each model's VRAM budget in the `capacity` router's pool; the gateway run between `up` and `down`, `down` returning once the VRAM is free |
 | Bench | Multi-turn agent sessions measured through `timings.cache_n`, MTP acceptance from `/metrics`, and the runtime of each run — which neither llama-benchy nor GuideLLM records |
 

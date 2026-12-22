@@ -40,6 +40,9 @@ records it as `CMAKE_CUDA_ARCHITECTURES`:
 | RTX 40 | 8.9 | `89-real` |
 | RTX 50 | 12.0 | `120a-real` |
 
+`build` refuses a card older than these, and `doctor` fails on it, whatever the toolkit: CUDA 13 no
+longer compiles for it.
+
 `-real` compiles for that architecture alone: a build does not run on a card of another one, and
 `doctor`, `up` and `gateway config` refuse it there, with the commands that build it again, since its
 smoke test passes all the same. The `a` adds the instructions specific to sm_120, such as the FP4
@@ -129,6 +132,9 @@ llama-swap            v285                 pinned v285                 current
 | `off its recipe: …` | At the newest release or past it, but built before its recipe applied a patch, set a CMake option or changed its Python, as `doctor` reports it |
 | `cannot read its releases: …` | The repository could not be read or holds no release, or ai-ctl has no recipe for the project; the other projects are still told |
 
+It reads no card: a build made for another one is told by its release alone, `current` at the
+newest, and `doctor` reports it with the commands that build it again.
+
 llama-swap's line sets its current release beside the release this ai-ctl pins, and never beside
 its project's newest: a newer llama-swap reaches a machine through a release of ai-ctl
 ([security.md §7](security.md#llama-swap-releases)). Behind the pin, or not installed, it names
@@ -183,6 +189,10 @@ another card or off its recipe. A project `off its recipe` is built again at
 its own release, never an older one, as `--force` would, so refused while the running gateway
 serves that build, the error naming `ai-ctl down`; past the newest release, whose tag the project
 withdrew and the fetch drops, it fails, naming `ai-ctl build <project>` for the newest release.
+What to build is chosen without the card too: a build made for another one stays `already current`
+at the newest release, `ai-ctl build <project> --ref <id> --force` building it again, and a project
+that does not run on the card, as Basalt on any but an RTX 50, fails as `build` refuses it when it
+has no build at the newest release.
 llama-swap is never built or installed here: `ai-ctl gateway install` does it, at the release this
 ai-ctl pins.
 
@@ -216,7 +226,9 @@ ai-ctl build use <PROJECT> <ID>
 ```
 
 Makes an installed build the current one, without compiling, and names the build it replaces. The
-running gateway keeps its build until `ai-ctl down` then `ai-ctl up`.
+running gateway keeps its build until `ai-ctl down` then `ai-ctl up`. It checks neither the card nor
+the recipe: `doctor` reports a build made for another card or off its recipe, and `up` and
+`gateway config` refuse it.
 
 | Argument | Meaning |
 |---|---|

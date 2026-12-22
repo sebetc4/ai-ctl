@@ -447,9 +447,11 @@ a model runs on it, each with `ai-ctl build <project> --ref <id> --force`, the b
 commit in place of an `<id>` named after its commit, or `ai-ctl build <project>` at the newest
 release when the project withdrew the release `<id>` or the recipe's patches, rebased since onto a
 newer release, no longer apply to it, as for a build of stable-diffusion.cpp made before
-`master-1213`. The options ai-ctl
-sets for every project, such as the compilers' paths, are not compared, nor an option a recipe
-no longer sets, nor those it sets for a release alone, llama.cpp's `LLAMA_BUILD_IS_DEV=OFF`,
+`master-1213`. Of the options ai-ctl sets for every project, the card's architecture alone,
+`CMAKE_CUDA_ARCHITECTURES`, is compared, with the machine's card: `doctor` reports a build made
+for another card, and `up` and `gateway config` refuse it, in the same way
+([builds.md](builds.md#build)). The others, such as the compilers' paths, are not compared, nor an
+option a recipe no longer sets, nor those it sets for a release alone, llama.cpp's `LLAMA_BUILD_IS_DEV=OFF`,
 which change what the server says of itself, not what it does. A patch is matched by its name: one rebased onto a newer release keeps its name
 and its change, and one whose change differs takes a new name.
 
