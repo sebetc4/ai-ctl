@@ -17,7 +17,7 @@ use crate::domain::bench::{
     ClientTimings, Drafts, GpuReading, Message, Run, Sample, Scenario, ServerTimings, Slowdown,
     SpecCounters, Usage,
 };
-use crate::domain::build::{Build, BuildId, CommitId};
+use crate::domain::build::{Build, BuildId, CUDA_ARCHITECTURES, CommitId};
 use crate::domain::gateway::{PINNED, Release, Sha256};
 use crate::domain::gateway_config::{CONTAINER_PREFIX, ConfigFile, ServerFiles};
 use crate::domain::inventory::{
@@ -270,6 +270,14 @@ pub fn gpu() -> Gpu {
     }
 }
 
+/// [`gpu`], its card of `compute_capability`.
+pub fn card(compute_capability: (u32, u32)) -> Probed<Gpu> {
+    Probed::Found(Gpu {
+        compute_capability,
+        ..gpu()
+    })
+}
+
 /// A toolkit under `/usr/local/cuda-<major>.<minor>` that compiles for the
 /// cards of CUDA 13 and accepts GCC 15.
 pub fn toolkit(version: Version) -> CudaToolkit {
@@ -385,13 +393,23 @@ impl Programs for FakePrograms {
     }
 }
 
-/// The CMake options `recipe` sets, as a build of it records them.
+/// The CMake options a build of `recipe` made for [`gpu`]'s card records, but
+/// those of its compilers.
 pub fn recipe_flags(recipe: &Recipe) -> BTreeMap<String, String> {
     recipe
         .cmake_flags
         .iter()
+        .chain(&[(CUDA_ARCHITECTURES, "120a-real")])
         .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
         .collect()
+}
+
+/// `build`, made for the architecture `architecture`.
+pub fn made_for(architecture: &str, mut build: Build) -> Build {
+    build
+        .cmake_flags
+        .insert(CUDA_ARCHITECTURES.into(), architecture.into());
+    build
 }
 
 /// llama.cpp build b11538, with its recipe's CMake options.

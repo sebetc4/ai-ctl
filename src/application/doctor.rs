@@ -94,7 +94,7 @@ impl Doctor<'_> {
         // Read once: every check judges the same GPU.
         let gpu = self.gpu.gpu();
         let inventory = self.inventory.load();
-        let used = used_projects(&inventory);
+        let loaded = inventory.as_ref().ok().and_then(Option::as_ref);
         // What the inspection could not read; the GPU check reports the GPU.
         let mut unread = Vec::new();
         let inspection = self.inspector().inspect(&gpu, &mut |event| {
@@ -111,7 +111,7 @@ impl Doctor<'_> {
             Err(_) => Vec::new(),
         };
         let gateway = self.gateway_checks(&gpu, &inventory, &inspection, &unread);
-        let ram = self.ram_checks(inventory.as_ref().ok().and_then(Option::as_ref));
+        let ram = self.ram_checks(loaded);
         Report {
             sections: vec![
                 Section::new("GPU and driver", gpu_checks(&gpu, &accounted)),
@@ -120,7 +120,7 @@ impl Doctor<'_> {
                     toolchain::inspect(
                         self.toolchain,
                         gpu.found(),
-                        installs_python(&used, gpu.found()),
+                        installs_python(&used_projects(loaded), gpu.found()),
                     )
                     .checks,
                 ),
@@ -130,14 +130,7 @@ impl Doctor<'_> {
                 ),
                 Section::new("Power", self.power_checks()),
                 Section::new("RAM", ram),
-                Section::new(
-                    "Builds",
-                    self.build_checks(
-                        &used,
-                        inventory.as_ref().ok().and_then(Option::as_ref),
-                        gpu.found(),
-                    ),
-                ),
+                Section::new("Builds", self.build_checks(loaded, gpu.found())),
                 Section::new("Inventory", self.inventory_checks(inventory)),
                 Section::new("Gateway", gateway),
             ],
@@ -553,12 +546,8 @@ impl Doctor<'_> {
 
     /// Each project's current build runs. A project a model runs on needs
     /// one; the others are reported when they have one.
-    fn build_checks(
-        &self,
-        used: &Option<BTreeSet<&str>>,
-        inventory: Option<&Inventory>,
-        gpu: Option<&Gpu>,
-    ) -> Vec<Check> {
+    fn build_checks(&self, inventory: Option<&Inventory>, gpu: Option<&Gpu>) -> Vec<Check> {
+        let used = used_projects(inventory);
         let mut checks: Vec<Check> = RECIPES
             .iter()
             .map(|recipe| {
@@ -1189,10 +1178,8 @@ fn shell_quote(word: &str) -> Cow<'_, str> {
 
 /// The projects the inventory runs, a model's backend being a build of each,
 /// as `up` resolves them; `None` when it could not be read.
-fn used_projects(inventory: &Result<Option<Inventory>>) -> Option<BTreeSet<&str>> {
-    let Ok(Some(inventory)) = inventory else {
-        return None;
-    };
+fn used_projects(inventory: Option<&Inventory>) -> Option<BTreeSet<&str>> {
+    let inventory = inventory?;
     Some(built_projects(
         inventory
             .models()
@@ -1222,12 +1209,12 @@ mod tests {
         FakeApi, FakeBuilds, FakeCdi, FakeContainers, FakeGateway, FakeGpu,
         FakeInventory as FakeStore, FakeMemory, FakePorts, FakePower, FakeProcesses, FakePrograms,
         FakeProtection, FakeReleases, FakeToolchain, LoadFailure, OTHER_DIGEST, ScriptedGpu,
-        advance, b11538, gpu, gxx, inventory, inventory_parts, model, now, on_basalt, printed,
-        record, toolkit, v1_0_0,
+        advance, b11538, card, gpu, gxx, inventory, inventory_parts, made_for, model, now,
+        on_basalt, printed, record, toolkit, v1_0_0,
     };
     use crate::application::lifecycle::Lifecycle;
     use crate::application::ports::{Liveness, RunningModel};
-    use crate::domain::build::{Build, CUDA_ARCHITECTURES};
+    use crate::domain::build::Build;
     use crate::domain::diagnostics::Status;
     use crate::domain::inventory::{
         AudiocppFields, Backend, BackendKind, BackendSource, FlagValue, Gateway, InventoryParts,
@@ -1600,15 +1587,7 @@ mod tests {
 
     #[test]
     fn a_current_build_made_for_another_card_is_built_again() {
-        let mut flags = crate::application::fakes::recipe_flags(&crate::domain::recipe::LLAMA_CPP);
-        flags.insert(CUDA_ARCHITECTURES.into(), "120a-real".into());
-        let builds = FakeBuilds {
-            builds: vec![Build {
-                cmake_flags: flags,
-                ..v1_0_0()
-            }],
-            ..FakeBuilds::current_v1_0_0()
-        };
+        let builds = FakeBuilds::current_v1_0_0();
         let llama_cpp = |gpu| {
             let host = healthy_host();
             let programs = FakePrograms::default();
@@ -1636,13 +1615,9 @@ mod tests {
 
     #[test]
     fn no_build_made_for_another_card_is_proposed() {
-        let made_for = |id: &str, architecture: &str| {
-            let mut build = v1_0_0();
-            build.id = BuildId::parse(id).unwrap();
-            build
-                .cmake_flags
-                .insert(CUDA_ARCHITECTURES.into(), architecture.into());
-            build
+        let made_for = |id: &str, architecture: &str| Build {
+            id: BuildId::parse(id).unwrap(),
+            ..made_for(architecture, v1_0_0())
         };
         let builds = FakeBuilds {
             builds: vec![
@@ -2461,13 +2436,6 @@ mod tests {
             installed(),
         );
         assert_eq!(check(&report, "Idle VRAM").status, Status::Ok);
-    }
-
-    fn card(compute_capability: (u32, u32)) -> Probed<Gpu> {
-        Probed::Found(Gpu {
-            compute_capability,
-            ..gpu()
-        })
     }
 
     #[test]

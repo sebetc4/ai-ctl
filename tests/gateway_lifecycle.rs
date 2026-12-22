@@ -26,7 +26,7 @@ use ai_ctl::application::ports::{
     BuildStore, Compiled, Containers, Contents, GatewayProcess, GatewayStore, GpuProbe,
     RunningModel, Staged, Unreadable,
 };
-use ai_ctl::domain::build::{Build, BuildId, CommitId};
+use ai_ctl::domain::build::{Build, BuildId, CUDA_ARCHITECTURES, CommitId};
 use ai_ctl::domain::machine::{Gpu, GpuProcess, HostCompiler, Probed, Version};
 use ai_ctl::domain::recipe::LLAMA_CPP;
 use ai_ctl::domain::timestamp::Timestamp;
@@ -447,6 +447,7 @@ fn build_b1() -> Build {
         cmake_flags: LLAMA_CPP
             .cmake_flags
             .iter()
+            .chain(&[(CUDA_ARCHITECTURES, "120a-real")])
             .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
             .collect(),
         patches: vec![],

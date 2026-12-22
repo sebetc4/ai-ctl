@@ -18,8 +18,7 @@ use crate::domain::machine::{Gpu, Probed};
 use crate::domain::recipe::{RECIPES, Recipe};
 
 use super::build::{
-    current, known_recipe, rebuild_reference, rebuild_remedy, unlike_card, unlike_recipe,
-    use_remedy,
+    current, known_recipe, rebuild_reference, rebuild_remedy, unlike_card, unlike_recipe, use_first,
 };
 use super::ports::{BuildStore, GpuProbe, InventoryStore, found_gpu};
 
@@ -199,12 +198,10 @@ impl Configurator<'_> {
         serves: &dyn Fn(&Build) -> bool,
     ) -> anyhow::Error {
         let project = recipe.project;
-        let using = use_remedy(self.builds, recipe, Some(&build.id), serves)
-            .map(|using| format!("run {using}, or "))
-            .unwrap_or_default();
+        let rebuild = rebuild_remedy(project, &build.id, rebuild_reference(build));
         anyhow!(
-            "{project} {fault}; {using}build it again with {}",
-            rebuild_remedy(project, &build.id, rebuild_reference(build))
+            "{project} {fault}; run {}",
+            use_first(self.builds, recipe, Some(&build.id), serves, rebuild)
         )
     }
 
@@ -255,10 +252,10 @@ pub(super) fn other_backend_remedy(location: &Path) -> String {
 mod tests {
     use super::*;
     use crate::application::fakes::{
-        FakeBuilds, FakeGpu, FakeInventory, LoadFailure, ScriptedGpu, b11538, gpu, inventory,
-        inventory_parts, v1_0_0,
+        FakeBuilds, FakeGpu, FakeInventory, LoadFailure, ScriptedGpu, b11538, card, gpu, inventory,
+        inventory_parts, made_for, v1_0_0,
     };
-    use crate::domain::build::{BuildId, CUDA_ARCHITECTURES};
+    use crate::domain::build::BuildId;
     use crate::domain::inventory::BackendKind;
 
     fn generate(inventory: FakeInventory, builds: &FakeBuilds) -> Result<GatewayConfig> {
@@ -552,7 +549,7 @@ mod tests {
         assert_eq!(
             message,
             "backend `whisper`, which `qwen3.8-27b` uses: whisper.cpp v1.9.5 was built without \
-             reuse-address.patch, which its recipe applies; build it again with \
+             reuse-address.patch, which its recipe applies; run \
              `ai-ctl build whisper.cpp --ref v1.9.5 --force`, or `ai-ctl build \
              whisper.cpp` at the newest release if the project withdrew v1.9.5 or its \
              recipe's patches no longer apply to it"
@@ -604,7 +601,7 @@ mod tests {
             message(generate(FakeInventory(Ok(Some(installed))), &builds)),
             "backend `sd`, which `qwen3.8-27b` uses: stable-diffusion.cpp master-1098-b521db4 \
              was built without wait-for-job.patch, z-image-parts.patch, which its recipe \
-             applies; build it again with `ai-ctl build stable-diffusion.cpp --ref \
+             applies; run `ai-ctl build stable-diffusion.cpp --ref \
              master-1098-b521db4 --force`, or `ai-ctl build stable-diffusion.cpp` at the newest \
              release if the project withdrew master-1098-b521db4 or its recipe's patches no \
              longer apply to it"
@@ -670,9 +667,8 @@ mod tests {
                     "backend `sd`, which `qwen3.8-27b` uses: stable-diffusion.cpp \
                      master-1098-b521db4 was built without wait-for-job.patch, \
                      z-image-parts.patch, which its recipe applies; run `ai-ctl build use \
-                     stable-diffusion.cpp {other}`, installed and built on its recipe, or build \
-                     it again with `ai-ctl build stable-diffusion.cpp --ref master-1098-b521db4 \
-                     --force`, or `ai-ctl build stable-diffusion.cpp` at the newest release if \
+                     stable-diffusion.cpp {other}`, installed and built on its recipe, or \
+                     `ai-ctl build stable-diffusion.cpp --ref master-1098-b521db4 --force`, or `ai-ctl build stable-diffusion.cpp` at the newest release if \
                      the project withdrew master-1098-b521db4 or its recipe's patches no longer \
                      apply to it"
                 )
@@ -724,7 +720,7 @@ mod tests {
                 &builds
             )),
             "backend `llama-native`, which `qwen3.8-27b` uses: llama.cpp v1.0.0 was built \
-             without LLAMA_USE_PREBUILT_UI=OFF, which its recipe sets; build it again with \
+             without LLAMA_USE_PREBUILT_UI=OFF, which its recipe sets; run \
              `ai-ctl build llama.cpp --ref v1.0.0 --force`, or `ai-ctl build llama.cpp` at the \
              newest release if the project withdrew v1.0.0 or its \
              recipe's patches no longer apply to it"
@@ -757,21 +753,11 @@ mod tests {
                 &builds
             )),
             "backend `llama-native`, which `qwen3.8-27b` uses: llama.cpp d628a98f09 was built \
-             without LLAMA_USE_PREBUILT_UI=OFF, which its recipe sets; build it again with \
+             without LLAMA_USE_PREBUILT_UI=OFF, which its recipe sets; run \
              `ai-ctl build llama.cpp --ref d628a98f0912345678901234567890abcdef0123 --force`, \
              or `ai-ctl build llama.cpp` at the newest release if the project withdrew \
              d628a98f09 or its recipe's patches no longer apply to it"
         );
-    }
-
-    /// `build`, made for the architecture `architecture`.
-    fn made_for(architecture: &str, build: Build) -> Build {
-        let mut cmake_flags = build.cmake_flags.clone();
-        cmake_flags.insert(CUDA_ARCHITECTURES.into(), architecture.into());
-        Build {
-            cmake_flags,
-            ..build
-        }
     }
 
     #[test]
@@ -797,14 +783,14 @@ mod tests {
                      for the architecture 75-real, and this machine's card is 120a-real";
         assert_eq!(
             message(generate(store(), &builds(vec![]))),
-            format!("{fault}; build it again with {rebuild}")
+            format!("{fault}; run {rebuild}")
         );
         let others = vec![made_for("120a-real", v1_1_0), made_for("75-real", v1_2_0)];
         assert_eq!(
             message(generate(store(), &builds(others))),
             format!(
                 "{fault}; run `ai-ctl build use llama.cpp v1.1.0`, installed and built on its \
-                 recipe, or build it again with {rebuild}"
+                 recipe, or {rebuild}"
             )
         );
     }
@@ -815,12 +801,8 @@ mod tests {
             builds: vec![made_for("75-real", v1_0_0())],
             ..FakeBuilds::current_v1_0_0()
         };
-        let rtx_2060 = Gpu {
-            compute_capability: (7, 5),
-            ..gpu()
-        };
         let store = FakeInventory(Ok(Some(inventory("/models"))));
-        assert!(on_gpu(store, &builds, Probed::Found(rtx_2060)).is_ok());
+        assert!(on_gpu(store, &builds, card((7, 5))).is_ok());
     }
 
     #[test]
@@ -847,11 +829,7 @@ mod tests {
         let mut parts = inventory_parts("/models");
         crate::application::fakes::on_basalt(&mut FakeBuilds::default(), &mut parts);
         let store = FakeInventory(Ok(Some(Inventory::new(parts).unwrap())));
-        let older = Gpu {
-            compute_capability: (7, 5),
-            ..gpu()
-        };
-        let refused = message(on_gpu(store, &FakeBuilds::default(), Probed::Found(older)));
+        let refused = message(on_gpu(store, &FakeBuilds::default(), card((7, 5))));
         assert!(
             refused.starts_with("basalt runs on the RTX 50 series alone"),
             "{refused}"
@@ -908,11 +886,7 @@ mod tests {
         second.id = "second".into();
         parts.models.extend([between, second]);
         let store = FakeInventory(Ok(Some(Inventory::new(parts).unwrap())));
-        let rtx_2060 = Gpu {
-            compute_capability: (7, 5),
-            ..gpu()
-        };
-        let refused = message(on_gpu(store, &builds, Probed::Found(rtx_2060)));
+        let refused = message(on_gpu(store, &builds, card((7, 5))));
         assert!(
             refused.contains(": qwen3.8-27b, second cannot run;"),
             "{refused}"

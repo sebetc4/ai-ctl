@@ -474,6 +474,7 @@ pub fn recipe(project: &str) -> Option<&'static Recipe> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::machine::tests::card;
 
     const SD_CPP_TAGS: TagPattern = TagPattern::NumberedWithCommit { prefix: "master-" };
     const VERSION_TAGS: TagPattern = TagPattern::Version { prefix: "v" };
@@ -615,17 +616,10 @@ mod tests {
 
     #[test]
     fn basalt_alone_does_not_run_on_every_card() {
-        let card = |name: &str, compute_capability| Gpu {
-            name: name.into(),
-            compute_capability,
-            memory_total: 0,
-            memory_reserved: 0,
-            memory_used: 0,
-            driver_version: "620.85.02".into(),
-            cuda_version: Version::new(13, 5, 0),
-            processes: vec![],
+        let rtx_2060 = Gpu {
+            name: "NVIDIA GeForce RTX 2060".into(),
+            ..card((7, 5))
         };
-        let rtx_2060 = card("NVIDIA GeForce RTX 2060", (7, 5));
         for recipe in RECIPES {
             let problem = recipe.card_problem(&rtx_2060);
             assert_eq!(problem.is_some(), recipe.project == "basalt");
@@ -636,10 +630,7 @@ mod tests {
                 "basalt runs on the RTX 50 series alone, compute 12.0, and this machine's card is NVIDIA GeForce RTX 2060, compute 7.5"
             )
         );
-        assert_eq!(
-            BASALT.card_problem(&card("NVIDIA GeForce RTX 5090", (12, 0))),
-            None
-        );
+        assert_eq!(BASALT.card_problem(&card((12, 0))), None);
     }
 
     #[test]

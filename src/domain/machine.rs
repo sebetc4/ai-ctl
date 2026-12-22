@@ -331,7 +331,7 @@ impl Tool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     #[test]
@@ -423,7 +423,7 @@ mod tests {
     }
 
     /// A card of `compute_capability` under a driver of CUDA 13.4.
-    fn card(compute_capability: (u32, u32)) -> Gpu {
+    pub(in crate::domain) fn card(compute_capability: (u32, u32)) -> Gpu {
         Gpu {
             name: "NVIDIA GeForce".into(),
             compute_capability,

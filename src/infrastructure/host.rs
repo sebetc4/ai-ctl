@@ -2,7 +2,7 @@
 //! commands, sysfs and D-Bus, all read-only.
 
 use std::collections::HashSet;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -112,12 +112,10 @@ impl ToolchainProbe for SystemHost {
         let Some(nvcc) = self.find_nvcc() else {
             return Probed::Missing;
         };
-        let printed = |argument: &str| match command::run(&nvcc, &[argument]) {
-            Ok(output) if output.success => Ok(output.stdout),
-            Ok(output) => Err(Probed::Failed(output.failure())),
-            Err(err) => Err(failed_run(err)),
-        };
-        let (version, architectures) = match (printed("--version"), printed("--list-gpu-arch")) {
+        let (version, architectures) = match (
+            printed(&nvcc, &["--version"]),
+            printed(&nvcc, &["--list-gpu-arch"]),
+        ) {
             (Ok(version), Ok(architectures)) => (version, architectures),
             (Err(failed), _) | (_, Err(failed)) => return failed,
         };
@@ -199,13 +197,12 @@ impl ToolchainProbe for SystemHost {
     }
 
     fn tool_version(&self, tool: Tool) -> Probed<Version> {
-        match command::run(tool.command(), &["--version"]) {
-            Ok(output) if output.success => match parse_version_output(&output.stdout) {
+        match printed(tool.command(), &["--version"]) {
+            Ok(output) => match parse_version_output(&output) {
                 Some(version) => Probed::Found(version),
                 None => Probed::Failed(format!("unexpected `{} --version` output", tool.command())),
             },
-            Ok(output) => Probed::Failed(output.failure()),
-            Err(err) => failed_run(err),
+            Err(failed) => failed,
         }
     }
 
@@ -239,10 +236,9 @@ impl ToolchainProbe for SystemHost {
     }
 
     fn cuda_repositories(&self) -> Probed<Vec<CudaRepository>> {
-        let ids = match command::run("dnf", &["repolist", "--enabled"]) {
-            Ok(output) if output.success => parse_repolist(&output.stdout),
-            Ok(output) => return Probed::Failed(output.failure()),
-            Err(err) => return failed_run(err),
+        let ids = match printed("dnf", &["repolist", "--enabled"]) {
+            Ok(output) => parse_repolist(&output),
+            Err(failed) => return failed,
         };
         let mut repositories = Vec::new();
         for id in ids.into_iter().filter(|id| id.starts_with("cuda-")) {
@@ -294,10 +290,9 @@ impl ToolchainProbe for SystemHost {
 
 impl CdiProbe for SystemHost {
     fn cdi_devices(&self) -> Probed<Vec<String>> {
-        match command::run("nvidia-ctk", &["cdi", "list"]) {
-            Ok(output) if output.success => Probed::Found(parse_cdi_list(&output.stdout)),
-            Ok(output) => Probed::Failed(output.failure()),
-            Err(err) => failed_run(err),
+        match printed("nvidia-ctk", &["cdi", "list"]) {
+            Ok(output) => Probed::Found(parse_cdi_list(&output)),
+            Err(failed) => failed,
         }
     }
 
@@ -430,6 +425,15 @@ fn unit(properties: &str) -> Option<Unit> {
         return Some(Unit::Stopped);
     }
     value("MainPID")?.parse().ok().map(Unit::Active)
+}
+
+/// What `program` prints on its standard output, or the failure of its probe.
+fn printed<T>(program: impl AsRef<OsStr>, args: &[&str]) -> Result<String, Probed<T>> {
+    match command::run(program, args) {
+        Ok(output) if output.success => Ok(output.stdout),
+        Ok(output) => Err(Probed::Failed(output.failure())),
+        Err(err) => Err(failed_run(err)),
+    }
 }
 
 fn failed_run<T>(err: RunError) -> Probed<T> {

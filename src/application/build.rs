@@ -593,8 +593,11 @@ pub(super) fn unlike_recipe(recipe: &Recipe, build: &Build) -> Option<String> {
 /// run no kernel.
 pub(super) fn unlike_card(build: &Build, gpu: &Gpu) -> Option<String> {
     let card = cuda_architecture(gpu.compute_capability);
-    let built = build.cmake_flags.get(CUDA_ARCHITECTURES)?;
-    (*built != card).then(|| {
+    let built = build
+        .cmake_flags
+        .get(CUDA_ARCHITECTURES)
+        .map_or("unknown", String::as_str);
+    (built != card).then(|| {
         format!(
             "{} was built for the architecture {built}, and this machine's card is {card}",
             build.id
@@ -683,7 +686,7 @@ pub(crate) fn rebuild_remedy(project: &str, id: &BuildId, reference: &str) -> St
 /// ever named, nor one `serves` refuses, which is asked of the newest
 /// first. `None` when no such build is installed, or when the listing
 /// cannot be read: the build then stands alone.
-pub(crate) fn use_remedy(
+fn use_remedy(
     store: &dyn BuildStore,
     recipe: &Recipe,
     current: Option<&BuildId>,
@@ -1164,7 +1167,8 @@ mod tests {
     use super::*;
     use crate::application::fakes::{
         FakeBuilds, FakeGateway, FakeGpu, FakeInventory, FakePrograms, FakePython, FakeReleases,
-        FakeToolchain, b11538, gpu, inventory, inventory_parts, printed, recipe_flags, record,
+        FakeToolchain, b11538, card, gpu, inventory, inventory_parts, made_for, printed,
+        recipe_flags, record,
     };
     use crate::application::gateway_config::Configurator;
     use crate::application::ports::{Compiled, Liveness, Staged};
@@ -1622,10 +1626,7 @@ mod tests {
     #[test]
     fn a_build_is_made_for_the_card_of_the_machine() {
         let mut world = World::new();
-        world.gpu = FakeGpu(Probed::Found(Gpu {
-            compute_capability: (7, 5),
-            ..gpu()
-        }));
+        world.gpu = FakeGpu(card((7, 5)));
         let built = world.build(None, false).0.unwrap();
         assert_eq!(built.build.cmake_flags[CUDA_ARCHITECTURES], "75-real");
     }
@@ -1633,15 +1634,9 @@ mod tests {
     #[test]
     fn a_release_built_for_another_card_is_only_built_again() {
         let mut world = World::new();
-        let mut installed = faithful(&LLAMA_CPP, "v1.0.0");
-        installed
-            .cmake_flags
-            .insert(CUDA_ARCHITECTURES.into(), "120a-real".into());
+        let installed = faithful(&LLAMA_CPP, "v1.0.0");
         world.store.builds.borrow_mut().push(installed);
-        world.gpu = FakeGpu(Probed::Found(Gpu {
-            compute_capability: (7, 5),
-            ..gpu()
-        }));
+        world.gpu = FakeGpu(card((7, 5)));
         for reference in [None, Some("v1.0.0")] {
             assert_eq!(
                 message(world.build(reference, false).0),
@@ -1667,10 +1662,7 @@ mod tests {
     #[test]
     fn a_card_too_old_is_refused_before_the_fetch() {
         let mut world = World::new();
-        world.gpu = FakeGpu(Probed::Found(Gpu {
-            compute_capability: (6, 1),
-            ..gpu()
-        }));
+        world.gpu = FakeGpu(card((6, 1)));
         let refused = message(world.build(None, false).0);
         assert!(refused.starts_with(REFUSED), "{refused}");
         assert!(
@@ -1720,10 +1712,7 @@ mod tests {
         let mut world = basalt();
         world.toolchain.uv = Probed::Missing;
         world.toolchain.toolkit = Probed::Missing;
-        world.gpu = FakeGpu(Probed::Found(Gpu {
-            compute_capability: (7, 5),
-            ..gpu()
-        }));
+        world.gpu = FakeGpu(card((7, 5)));
         let refused = message(world.build(None, false).0);
         assert!(
             refused.starts_with("basalt runs on the RTX 50 series alone"),
@@ -1733,23 +1722,16 @@ mod tests {
 
     #[test]
     fn a_build_is_told_from_one_made_for_another_card() {
-        let made_for = |architecture: Option<&str>| {
-            let mut build = b11538();
-            let architecture = architecture.map(str::to_owned);
-            build
-                .cmake_flags
-                .extend(architecture.map(|built| (CUDA_ARCHITECTURES.to_owned(), built)));
-            build
-        };
-        assert_eq!(unlike_card(&made_for(Some("120a-real")), &gpu()), None);
+        assert_eq!(unlike_card(&b11538(), &gpu()), None);
         assert_eq!(
-            unlike_card(&made_for(Some("75-real")), &gpu()).as_deref(),
+            unlike_card(&made_for("75-real", b11538()), &gpu()).as_deref(),
             Some(
                 "b11538 was built for the architecture 75-real, and this machine's card is 120a-real"
             )
         );
-        // A record that names none, which `ai-ctl build` never writes.
-        assert_eq!(unlike_card(&made_for(None), &gpu()), None);
+        let mut unnamed = b11538();
+        unnamed.cmake_flags.remove(CUDA_ARCHITECTURES);
+        assert!(unlike_card(&unnamed, &gpu()).is_some());
     }
 
     #[test]
