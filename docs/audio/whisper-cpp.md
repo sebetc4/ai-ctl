@@ -81,7 +81,9 @@ nvcc 13.4.92, g++ 16.2.1 and llama-swap v263.
 
   Decided: ai-ctl binds it with `SO_REUSEADDR` alone, by a patch of its own,
   `reuse-address.patch` (§3; the user, 2026-10-28). Probed on the server ai-ctl built: the second
-  server exits 1 with that message, and a port in TIME-WAIT no longer stops it.
+  server exits 1 with that message, and a port in TIME-WAIT no longer stops it. The patch applies from
+  `v1.9.6` on, where the server also binds a unix socket when its host ends in `.sock`, which ai-ctl
+  never gives it.
 - **Behind llama-swap.** Each model runs as
   `whisper-server -m <file> --host 127.0.0.1 --port ${PORT} --inference-path /v1/audio/transcriptions -l auto`,
   with `checkEndpoint: /health`. The gateway routes `POST /v1/audio/transcriptions` by the
