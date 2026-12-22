@@ -143,8 +143,9 @@ Gateway; the
 cover every backend kind: the build of each project a model runs on, and each model's files as
 its server reads them. Toolchain checks `uv` when a model runs on a build of Basalt, the one whose
 making needs it, and the card runs it. The checks judge the machine's own card: GPU warns of one
-older than the RTX 20 series, CUDA toolkit on a toolkit that does not compile for it, Builds reports
-a build made for another card and the models on an engine that does not run on it, and Gateway
+older than the RTX 20 series, for which Toolchain is skipped, no build being made for it; CUDA toolkit
+fails on a toolkit that does not compile for the card; Builds reports
+a build made for another card and the models on an engine that does not run on it; Gateway
 configuration fails on a model whose `vram_mib` exceeds its usable memory, its build installed or
 not.
 
@@ -249,7 +250,7 @@ where llama-swap's SQLite driver would end the path of its activity store, when 
 are sized to its memory, or when the inventory's `vram_margin_mib` leaves the pool nothing of it. It
 fails too on what the card cannot run: a model whose `vram_mib` exceeds the GPU's usable memory, a
 model on an engine that does not run on the card, as Basalt on any but an RTX 50, or on a build of any
-project on a card older than the RTX 20 series, which runs container images alone
+project on a card older than the RTX 20 series, which runs `llama-server`'s container images alone
 ([builds.md](builds.md#build)), and a current build made for another card, with the commands that build it again. The error lists every value the
 configuration cannot hold and every model past the card's memory. When a build is missing or
 refused, or an engine does not run on the card, the models past the card's memory are named first,

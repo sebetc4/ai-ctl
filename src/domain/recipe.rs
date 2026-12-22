@@ -56,11 +56,11 @@ pub struct Cards {
 impl Recipe {
     /// Why no build of the project runs on `gpu`'s card, `None` when one does.
     pub fn card_problem(&self, gpu: &Gpu) -> Option<String> {
-        let problem = if gpu.compute_capability < OLDEST_CARD {
+        let problem = if gpu.is_too_old() {
             let (major, minor) = OLDEST_CARD;
             format!(
-                "a card older than the RTX 20 series, compute {major}.{minor}, runs container images \
-                 alone, CUDA 13 no longer compiling for it"
+                "a card older than the RTX 20 series, compute {major}.{minor}, runs llama-server's \
+                 container images alone, CUDA 13 no longer compiling for it"
             )
         } else {
             let Cards {
@@ -651,7 +651,7 @@ mod tests {
             assert_eq!(
                 recipe.card_problem(&card((7, 0))).as_deref(),
                 Some(
-                    "a card older than the RTX 20 series, compute 7.5, runs container images alone, CUDA 13 no longer compiling for it, and this machine's card is NVIDIA GeForce, compute 7.0"
+                    "a card older than the RTX 20 series, compute 7.5, runs llama-server's container images alone, CUDA 13 no longer compiling for it, and this machine's card is NVIDIA GeForce, compute 7.0"
                 )
             );
         }

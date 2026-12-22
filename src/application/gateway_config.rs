@@ -818,7 +818,7 @@ mod tests {
         let store = |parts| FakeInventory(Ok(Some(Inventory::new(parts).unwrap())));
         assert_eq!(
             message(on_gpu(store(native), &builds, gtx_1080())),
-            "a card older than the RTX 20 series, compute 7.5, runs container images alone, CUDA 13 no \
+            "a card older than the RTX 20 series, compute 7.5, runs llama-server's container images alone, CUDA 13 no \
              longer compiling for it, and this machine's card is NVIDIA GeForce GTX 1080, compute 6.1: \
              on-llama-cpp, qwen3.8-27b cannot run; give them another backend in \
              /home/user/.config/ai-ctl/inventory.toml, or remove them"

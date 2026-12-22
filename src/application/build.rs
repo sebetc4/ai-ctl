@@ -605,6 +605,16 @@ pub(super) fn unlike_card(build: &Build, gpu: &Gpu) -> Option<String> {
     })
 }
 
+/// Whether a build may be proposed on `gpu`'s card, any when it is unknown. The
+/// card is read only once there is a build to propose.
+fn serves_card(gpu: &dyn GpuProbe) -> impl Fn(&Build) -> bool {
+    |build| {
+        gpu.gpu()
+            .found()
+            .is_none_or(|gpu| unlike_card(build, gpu).is_none())
+    }
+}
+
 /// What is wrong with the output of the recipe's smoke test, if anything:
 /// the binary must exit 0 and print the recipe's text.
 pub(super) fn smoke_test_failure(recipe: &Recipe, output: &ProgramOutput) -> Option<String> {
@@ -849,6 +859,7 @@ pub struct Listing {
 /// The installed builds of `project`, or of every project with a recipe.
 pub fn list(
     store: &dyn BuildStore,
+    gpu: &dyn GpuProbe,
     project: Option<&str>,
     warn: &mut dyn FnMut(String),
 ) -> Result<Vec<Listing>> {
@@ -863,7 +874,7 @@ pub fn list(
                 && let Err(err) = lookup(id.clone(), &builds, &unreadable).installed(
                     store,
                     recipe.project,
-                    &|_| true,
+                    &serves_card(gpu),
                 )
             {
                 warn(format!("{err:#}"));
@@ -1013,6 +1024,7 @@ pub fn outdated(
     store: &dyn BuildStore,
     inventory: &dyn InventoryStore,
     releases: &dyn GatewayStore,
+    gpu: &dyn GpuProbe,
     project: Option<&str>,
     warn: &mut dyn FnMut(String),
 ) -> Result<Outdated> {
@@ -1022,7 +1034,7 @@ pub fn outdated(
     };
     let mut projects: Vec<ProjectStanding> = recipes
         .into_iter()
-        .map(|recipe| project_standing(sources, store, recipe, warn))
+        .map(|recipe| project_standing(sources, store, gpu, recipe, warn))
         .collect();
     projects.extend(no_recipe.into_iter().map(|project| ProjectStanding {
         project,
@@ -1064,6 +1076,7 @@ fn inventory_projects(
 fn project_standing(
     sources: &dyn Sources,
     store: &dyn BuildStore,
+    gpu: &dyn GpuProbe,
     recipe: &'static Recipe,
     warn: &mut dyn FnMut(String),
 ) -> ProjectStanding {
@@ -1071,7 +1084,7 @@ fn project_standing(
         .and_then(|current| match current {
             Current::None => Ok(None),
             current => current
-                .installed(store, recipe.project, &|_| true)
+                .installed(store, recipe.project, &serves_card(gpu))
                 .map(Some),
         })
         .unwrap_or_else(|err| {
@@ -2972,7 +2985,10 @@ mod tests {
         // The link names a build that is gone, and no build is left.
         let store = FakeStore::default();
         *store.current.borrow_mut() = Some(id("b9"));
-        let listings = list(&store, None, &mut |warning| warnings.push(warning)).unwrap();
+        let listings = list(&store, &FakeGpu(card((12, 0))), None, &mut |warning| {
+            warnings.push(warning)
+        })
+        .unwrap();
         assert_eq!(listings[0].current, Some(id("b9")));
         // The link names a directory that is not a readable build.
         let store = FakeStore {
@@ -2980,7 +2996,10 @@ mod tests {
             ..FakeStore::default()
         };
         *store.current.borrow_mut() = Some(id("v1.0.0"));
-        list(&store, None, &mut |warning| warnings.push(warning)).unwrap();
+        list(&store, &FakeGpu(card((12, 0))), None, &mut |warning| {
+            warnings.push(warning)
+        })
+        .unwrap();
         assert_eq!(
             warnings,
             [
@@ -2995,7 +3014,10 @@ mod tests {
 
         store.builds.borrow_mut().push(installed("b2", 20));
         *store.current.borrow_mut() = Some(id("b2"));
-        list(&store, None, &mut |warning| panic!("{warning}")).unwrap();
+        list(&store, &FakeGpu(card((12, 0))), None, &mut |warning| {
+            panic!("{warning}")
+        })
+        .unwrap();
     }
 
     #[test]
@@ -3007,12 +3029,12 @@ mod tests {
             installed("b2", 20),
         ]);
         *store.current.borrow_mut() = Some(id("b2"));
-        let listings = list(&store, None, &mut |_| {}).unwrap();
+        let listings = list(&store, &FakeGpu(card((12, 0))), None, &mut |_| {}).unwrap();
         assert_eq!(listings[0].project, "llama.cpp");
         let ids: Vec<&str> = listings[0].builds.iter().map(|b| b.id.as_str()).collect();
         assert_eq!(ids, ["b3", "b2", "b1"]);
         assert_eq!(listings[0].current, Some(id("b2")));
-        assert!(list(&store, Some("nope"), &mut |_| {}).is_err());
+        assert!(list(&store, &FakeGpu(card((12, 0))), Some("nope"), &mut |_| {}).is_err());
     }
 
     /// An installed build of `project`.
@@ -3053,7 +3075,10 @@ mod tests {
     #[test]
     fn list_shows_each_project_with_its_own_current_build() {
         let store = two_projects();
-        let listings = list(&store, None, &mut |warning| panic!("{warning}")).unwrap();
+        let listings = list(&store, &FakeGpu(card((12, 0))), None, &mut |warning| {
+            panic!("{warning}")
+        })
+        .unwrap();
         let projects: Vec<&str> = listings.iter().map(|listing| listing.project).collect();
         assert_eq!(
             projects,
@@ -3077,7 +3102,13 @@ mod tests {
         assert_eq!(ids(&listings[1]), ["v1.9.5", "v1.9.4", "v1.9.3"]);
         assert_eq!(listings[1].current, Some(id("v1.9.4")));
         assert!(listings[2].builds.is_empty() && listings[2].current.is_none());
-        let whisper = list(&store, Some("whisper.cpp"), &mut |_| {}).unwrap();
+        let whisper = list(
+            &store,
+            &FakeGpu(card((12, 0))),
+            Some("whisper.cpp"),
+            &mut |_| {},
+        )
+        .unwrap();
         assert_eq!(whisper, listings[1..2]);
     }
 
@@ -3180,7 +3211,10 @@ mod tests {
             .extend([installed("b1", 10), installed("b2", 20)]);
         store.bad_link.set(true);
         let mut warnings = Vec::new();
-        let listings = list(&store, None, &mut |warning| warnings.push(warning)).unwrap();
+        let listings = list(&store, &FakeGpu(card((12, 0))), None, &mut |warning| {
+            warnings.push(warning)
+        })
+        .unwrap();
         assert_eq!(listings[0].current, None);
         assert_eq!(listings[0].builds.len(), 2);
         assert_eq!(
@@ -3510,6 +3544,7 @@ mod tests {
                 &self.builds,
                 &self.inventory,
                 &self.releases,
+                &FakeGpu(card((12, 0))),
                 project,
                 &mut |warning| warnings.push(warning),
             );
@@ -3541,6 +3576,44 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    #[test]
+    fn a_warning_proposes_a_build_made_for_the_card_alone() {
+        let mut reading = Reading::of_every_project();
+        reading.builds = FakeBuilds {
+            current: Some(id("v0.8.0")),
+            builds: vec![faithful(&LLAMA_CPP, "v0.9.0")],
+            ..FakeBuilds::default()
+        };
+        let project = Some("llama.cpp");
+        for (compute_capability, proposed) in [((12, 0), true), ((7, 5), false)] {
+            let gpu = FakeGpu(card(compute_capability));
+            let mut listed = Vec::new();
+            list(&reading.builds, &gpu, project, &mut |warning| {
+                listed.push(warning)
+            })
+            .unwrap();
+            let mut compared = Vec::new();
+            outdated(
+                &reading.sources,
+                &reading.builds,
+                &reading.inventory,
+                &reading.releases,
+                &gpu,
+                project,
+                &mut |warning| compared.push(warning),
+            )
+            .unwrap();
+            for warnings in [listed, compared] {
+                assert_eq!(warnings.len(), 1, "{warnings:?}");
+                assert_eq!(
+                    warnings[0].contains("`ai-ctl build use llama.cpp v0.9.0`"),
+                    proposed,
+                    "{warnings:?}"
+                );
+            }
+        }
     }
 
     #[test]

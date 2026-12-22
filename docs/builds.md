@@ -42,9 +42,14 @@ records it as `CMAKE_CUDA_ARCHITECTURES`:
 
 CUDA 13 no longer compiles for a card older than these, such as a GTX 10: whatever the toolkit,
 `build` refuses it, `up` and `gateway config` refuse a model on a build of any project there, and
-`doctor` names those models and warns of the card. A model on a container image starts there, and
-runs when its image was compiled for the card: llama.cpp's `server-cuda`, of CUDA 12.8.1, is for a
-GTX 10, by its `ggml-cuda/CMakeLists.txt` at v1.2.0. The last driver for such a card is NVIDIA's 580,
+`doctor` names those models, warns of the card and asks for no build tool. The one way left there is a
+container image, which `llama-server` alone takes: no speech, image or video model runs on such a
+card. The image must be compiled for the card, as llama.cpp's `server-cuda` is for a GTX 10, by
+[its CUDA version](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/.github/workflows/docker.yml),
+12.8.1, and
+[the architectures ggml then takes](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/ggml/src/ggml-cuda/CMakeLists.txt),
+at v1.2.0. The last driver for such a card is
+[NVIDIA's 580](https://forums.developer.nvidia.com/t/unix-graphics-feature-deprecation-schedule/60588),
 `akmod-nvidia-580xx` in RPM Fusion. ai-ctl is not tested on one.
 
 `-real` compiles for that architecture alone, with no PTX the driver could compile for another card:
@@ -136,7 +141,7 @@ llama-swap            v285                 pinned v285                 current
 | `off its recipe: …` | At the newest release or past it, but built before its recipe applied a patch, set a CMake option or changed its Python, as `doctor` reports it |
 | `cannot read its releases: …` | The repository could not be read or holds no release, or ai-ctl has no recipe for the project; the other projects are still told |
 
-It reads no card: a build made for another one is told by its release alone, `current` at the
+Its verdicts read no card: a build made for another one is told by its release alone, `current` at the
 newest, and `doctor` reports it with the commands that build it again.
 
 llama-swap's line sets its current release beside the release this ai-ctl pins, and never beside
@@ -217,7 +222,8 @@ Lists the installed builds of each project, newest first, one line per build: it
 the commit's first ten digits, the CUDA toolkit and the host compiler; `*` marks the current one.
 A directory that is not a readable build is listed as such. A `current` link that names no
 installed build, whether the build is gone or its directory is not a readable build, is a warning
-on stderr with its remedy.
+on stderr with its remedy, which proposes no build made for another card. The list itself does not
+tell one: `doctor` does, for the current build.
 
 | Argument | Default | Meaning |
 |---|---|---|

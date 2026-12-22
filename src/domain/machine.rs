@@ -91,6 +91,11 @@ pub struct Gpu {
 }
 
 impl Gpu {
+    /// Whether ai-ctl builds nothing for the card, older than [`OLDEST_CARD`].
+    pub fn is_too_old(&self) -> bool {
+        self.compute_capability < OLDEST_CARD
+    }
+
     /// The memory processes can allocate, in MiB.
     pub fn usable_mib(&self) -> u64 {
         self.memory_total.saturating_sub(self.memory_reserved) >> 20
@@ -157,8 +162,7 @@ pub fn toolkit_problem(toolkit: &CudaToolkit, gpu: Option<&Gpu>) -> Option<Toolk
     }
     let compute_capability = gpu.compute_capability;
     let compiles = toolkit.compute_capabilities.contains(&compute_capability);
-    (!compiles && compute_capability >= OLDEST_CARD)
-        .then_some(ToolkitProblem::WithoutCard { compute_capability })
+    (!compiles && !gpu.is_too_old()).then_some(ToolkitProblem::WithoutCard { compute_capability })
 }
 
 /// The packages of NVIDIA's CUDA repository that make up a driver, which

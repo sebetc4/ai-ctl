@@ -115,15 +115,7 @@ impl Doctor<'_> {
         Report {
             sections: vec![
                 Section::new("GPU and driver", gpu_checks(&gpu, &accounted)),
-                Section::new(
-                    "Toolchain",
-                    toolchain::inspect(
-                        self.toolchain,
-                        gpu.found(),
-                        installs_python(&used_projects(loaded), gpu.found()),
-                    )
-                    .checks,
-                ),
+                Section::new("Toolchain", self.toolchain_checks(loaded, gpu.found())),
                 Section::new(
                     "Containers (image backends only)",
                     self.container_checks(gpu.found().map(|gpu| gpu.driver_version.as_str())),
@@ -542,6 +534,15 @@ impl Doctor<'_> {
             ),
             fix(steps.join("\n")),
         )
+    }
+
+    /// What a build needs, on a card one is made for.
+    fn toolchain_checks(&self, inventory: Option<&Inventory>, gpu: Option<&Gpu>) -> Vec<Check> {
+        if gpu.is_some_and(Gpu::is_too_old) {
+            return vec![Check::skip("Toolchain", "no build is made for the card")];
+        }
+        let installs_python = installs_python(&used_projects(inventory), gpu);
+        toolchain::inspect(self.toolchain, gpu, installs_python).checks
     }
 
     /// Each project's current build runs. A project a model runs on needs
@@ -1011,18 +1012,18 @@ fn gpu_check(gpu: &Gpu) -> Check {
         gpu.name,
         gib(gpu.memory_total)
     );
-    if gpu.compute_capability >= OLDEST_CARD {
-        Check::ok("GPU", detail)
-    } else {
+    if gpu.is_too_old() {
         Check::warn(
             "GPU",
             format!(
                 "{detail}: CUDA 13 no longer compiles for a card older than the RTX 20 series, \
-                 compute {}.{}, which runs container images alone",
+                 compute {}.{}, which runs llama-server's container images alone",
                 OLDEST_CARD.0, OLDEST_CARD.1
             ),
             None,
         )
+    } else {
+        Check::ok("GPU", detail)
     }
 }
 
@@ -2461,7 +2462,7 @@ mod tests {
                 format!(
                     "NVIDIA GeForce RTX 5090 Laptop GPU, compute {shown}, 23.9 GiB: CUDA 13 no longer \
                      compiles for a card older than the RTX 20 series, compute 7.5, which runs \
-                     container images alone"
+                     llama-server's container images alone"
                 )
             );
             // No build is proposed: none is made for the card.
@@ -2476,6 +2477,18 @@ mod tests {
                 )
             );
         }
+    }
+
+    #[test]
+    fn a_card_no_build_is_made_for_asks_for_no_build_tool() {
+        let mut host = healthy_host();
+        host.toolchain.toolkit = Probed::Missing;
+        let mut parts = inventory_parts("/models");
+        parts.backends[0].source = BackendSource::Image("server-cuda".into());
+        let on_an_image = || stored(parts.clone());
+        assert!(!diagnose(card((6, 1)), &host, on_an_image()).has_failures());
+        let supported = diagnose(card((7, 5)), &host, on_an_image());
+        assert_eq!(check(&supported, "CUDA toolkit").status, Status::Fail);
     }
 
     #[test]

@@ -46,7 +46,8 @@ pub fn run(command: BuildCommand, services: &Services) -> Result<ExitCode> {
             return Ok(ExitCode::from(update_status(&updated)));
         }
         Some(BuildAction::List { project }) => {
-            render_list(&build::list(store, project.as_deref(), warn)?)
+            let gpu = services.gpu.as_ref();
+            render_list(&build::list(store, gpu, project.as_deref(), warn)?)
         }
         Some(BuildAction::Use { project, id }) => {
             let previous = build::use_build(store, &project, &id, warn)?;
@@ -89,6 +90,7 @@ fn read_outdated(
         services.builds.as_ref(),
         services.inventory.as_ref(),
         services.releases.as_ref(),
+        services.gpu.as_ref(),
         project,
         warn,
     )

@@ -65,7 +65,7 @@ Facts checked on 2026-10-08 in the llama.cpp repository:
 | | Native build | Official image |
 |---|---|---|
 | Freshness | Any commit, including an unmerged pull request; ai-ctl takes the releases `vX.Y.Z`, one a week | Rebuilt **once a day** (`cron: '12 4 * * *'`, "rather than on every push because it is expensive"); a failed run leaves it one or two days behind. Nightly tags (`b####`) come out about ten times a day. |
-| Blackwell kernels | `CMAKE_CUDA_ARCHITECTURES=120a-real` | `server-cuda`: CUDA 12.8.1, default architecture list including `120a-real`. `server-cuda13`: CUDA 13.4.1. |
+| Blackwell kernels | `CMAKE_CUDA_ARCHITECTURES=120a-real` on an RTX 50, each other card taking [its own architecture](../builds.md#build) | `server-cuda`: CUDA 12.8.1, default architecture list including `120a-real`. `server-cuda13`: CUDA 13.4.1. |
 | Host needs | NVIDIA driver, CUDA toolkit, a host compiler `nvcc` accepts, CMake, git | NVIDIA driver, podman, NVIDIA Container Toolkit, a CDI specification |
 | Rollback | Versioned builds kept side by side | Image tag (`server-cuda-b####`), pinned by digest |
 | Failure modes | Toolkit bugs (CUDA 13.2), compiler too new for `nvcc` | A CDI specification left on an older driver, SELinux labels, mounted paths |
