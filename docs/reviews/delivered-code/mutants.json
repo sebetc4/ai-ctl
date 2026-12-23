@@ -2179,6 +2179,56 @@
       "test": "application::doctor::tests::a_card_too_old_skips_what_the_card_decides",
       "review": "2026-12-23-hardware-agnostic-phase-2",
       "finding": 9
+    },
+    {
+      "id": "M234",
+      "kind": "a constant in place of an argument",
+      "file": "src/infrastructure/inventory_file.rs",
+      "text": "render(&models_dir, ram_reserve_mib)?",
+      "replacement": "render(&models_dir, 8192)?",
+      "test": "infrastructure::inventory_file::tests::install_writes_the_reserve_it_is_given",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 18
+    },
+    {
+      "id": "M235",
+      "kind": "two steps swapped",
+      "file": "src/infrastructure/inventory_file.rs",
+      "text": ".replace(RAM_RESERVE_MIB, &ram_reserve_mib.to_string())\n        .replace(MODELS_DIR, &toml_escape(dir))",
+      "replacement": ".replace(MODELS_DIR, &toml_escape(dir))\n        .replace(RAM_RESERVE_MIB, &ram_reserve_mib.to_string())",
+      "test": "infrastructure::inventory_file::tests::a_directory_named_after_a_placeholder_is_kept",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 23
+    },
+    {
+      "id": "M236",
+      "kind": "a value changed",
+      "file": "assets/inventory.toml",
+      "text": "source = { build = \"audio.cpp\" }",
+      "replacement": "source = { build = \"audiocpp\" }",
+      "test": "infrastructure::inventory_file::tests::each_example_runs_a_project_with_a_recipe_within_the_card_it_names",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 20
+    },
+    {
+      "id": "M237",
+      "kind": "a value changed",
+      "file": "assets/inventory.toml",
+      "text": "vram_mib = 23893",
+      "replacement": "vram_mib = 25893",
+      "test": "infrastructure::inventory_file::tests::each_example_runs_a_project_with_a_recipe_within_the_card_it_names",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 20
+    },
+    {
+      "id": "M238",
+      "kind": "a guard forced true",
+      "file": "src/infrastructure/inventory_file.rs",
+      "text": "Err(err) if err.kind() == io::ErrorKind::NotFound => bail!(",
+      "replacement": "Err(_) => bail!(",
+      "test": "infrastructure::inventory_file::tests::install_tells_a_models_directory_it_cannot_read_from_a_missing_one",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 22
     }
   ]
 }

@@ -391,6 +391,25 @@ mod tests {
     }
 
     #[test]
+    fn each_example_runs_a_project_with_a_recipe_within_the_card_it_names() {
+        // What the RTX 5090 Laptop the file measures on leaves to programs.
+        const USABLE_MIB: u32 = 24043;
+        let text = render(Path::new("/data/models"), 2048).unwrap();
+        let inventory = parse(&with_its_examples(&text)).unwrap();
+        for backend in inventory.backends() {
+            assert_eq!(
+                backend.source,
+                BackendSource::Build(backend.kind.project().into()),
+                "{}",
+                backend.id
+            );
+        }
+        for model in inventory.models() {
+            assert!(model.vram_mib <= USABLE_MIB, "{}", model.id);
+        }
+    }
+
+    #[test]
     fn the_readme_example_is_valid() {
         let readme = include_str!("../../README.md");
         let section = &readme[readme.find("## The Inventory").unwrap()..];
@@ -665,6 +684,13 @@ mod tests {
     }
 
     #[test]
+    fn a_directory_named_after_a_placeholder_is_kept() {
+        let dir = Path::new("/data/${RAM_RESERVE_MIB}");
+        let inventory = parse(&render(dir, 2048).unwrap()).unwrap();
+        assert_eq!(inventory.models_dir(), dir);
+    }
+
+    #[test]
     fn syntax_errors_are_reported() {
         assert!(parse("version = ").is_err());
     }
@@ -694,6 +720,15 @@ mod tests {
             .map(|entry| entry.unwrap().file_name())
             .collect();
         assert_eq!(leftovers, ["inventory.toml"]);
+    }
+
+    #[test]
+    fn install_writes_the_reserve_it_is_given() {
+        let root = tempfile::tempdir().unwrap();
+        let store = InventoryFile::new(root.path().join("inventory.toml"));
+        store.install(root.path(), 2048).unwrap();
+        let installed = store.load().unwrap().unwrap();
+        assert_eq!(installed.gateway().ram_reserve_mib, Some(2048));
     }
 
     #[test]
@@ -729,6 +764,19 @@ mod tests {
         let message = store.install(&file, 8192).unwrap_err().to_string();
         assert!(message.contains("is not a directory"), "{message}");
         assert!(!root.path().join("inventory.toml").exists());
+    }
+
+    #[test]
+    fn install_tells_a_models_directory_it_cannot_read_from_a_missing_one() {
+        let root = tempfile::tempdir().unwrap();
+        let store = InventoryFile::new(root.path().join("inventory.toml"));
+        let file = root.path().join("file");
+        fs::write(&file, "").unwrap();
+        let under = file.join("models");
+        assert_eq!(
+            store.install(&under, 8192).unwrap_err().to_string(),
+            format!("cannot read {}", under.display())
+        );
     }
 
     #[test]
