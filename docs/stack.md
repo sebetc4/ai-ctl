@@ -466,12 +466,10 @@ the example of llama.cpp:
 {
   "$schema": "https://opencode.ai/config.json",
   "provider": { "llamacpp": {
-    "npm": "@ai-sdk/openai-compatible",
-    "name": "Local gateway (llama-swap)",
+    "npm": "@ai-sdk/openai-compatible", "name": "Local gateway (llama-swap)",
     "options": { "baseURL": "http://127.0.0.1:8080/v1", "apiKey": "{file:~/.local/state/ai-ctl/api-key}" },
     "models": { "qwen3-4b": {
-      "name": "Qwen3 4B (local)",
-      "reasoning": true, "interleaved": { "field": "reasoning_content" },
+      "name": "Qwen3 4B (local)", "reasoning": true, "interleaved": { "field": "reasoning_content" },
       "limit": { "context": 6144, "output": 2048 }
     } }
   } },
@@ -481,17 +479,19 @@ the example of llama.cpp:
 
 OpenCode reads ai-ctl's key from its file, `~` expanded and the final newline dropped (checked with
 OpenCode 1.19.0). Each model is named by its `id`, its `context` and `output` within its `ctx_size`;
-`reasoning` and `interleaved` send the reasoning back in the history. **`small_model` points at a local
-model**: OpenCode titles sessions with a remote one by default (gpt-5-nano through Zen), and data
+`reasoning` and `interleaved` send the reasoning back in the history. This context holds one exchange
+at most, OpenCode's own instructions and tools taking up to 5,767 tokens on an RTX 5090 Laptop: to work
+with it, raise `ctx_size`, measure `vram_mib` again, then raise `limit`. **`small_model` points at a
+local model**: OpenCode titles sessions with a remote one by default (gpt-5-nano through Zen), and data
 leaves the machine.
 
 OpenCode's install script (`https://opencode.ai/install`) downloads the latest release without checking
 it. Download the release's `opencode-linux-x64.tar.gz` instead, check its SHA-256 against the digest
 GitHub publishes, then give it to the script, `--binary <path> --no-modify-path`, for `~/.opencode/bin`.
 
-Checked with OpenCode 1.19.0 through the gateway: `grep`, `read`, `edit` with multi-line code and `bash`
-calls, a continued session and its title, with no template error; the turn after a tool call reuses the
-whole context.
+Checked with OpenCode 1.19.0 through the gateway, on an RTX 5090 Laptop's 27B: `grep`, `read`,
+`edit` with multi-line code and `bash` calls, a continued session and its title, with no template
+error; the turn after a tool call reuses the whole context.
 
 ### 7.3 OpenWebUI
 

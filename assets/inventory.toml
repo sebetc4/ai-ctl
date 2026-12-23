@@ -81,6 +81,8 @@ ram_reserve_mib = ${RAM_RESERVE_MIB}
 
 
 # --- audio.cpp: text to speech. RTX 20 to RTX 50, this model from 10 GB on. -------------------------
+# Its weights are in BF16, which an RTX 20 computes with no fast path: how it runs there is not known.
+# Its licence, CC-BY-NC-4.0, allows no commercial use.
 # ai-ctl build audio.cpp
 # hf download audio-cpp/audio.cpp-gguf Voxtral-4B-TTS-2603-GGUF/voxtral-4b-tts-2603-bf16.gguf \
 #   --revision 02f5de92a82339ebb722ea6fdadc14b7bec43a7f --local-dir <models_dir>/tts/voxtral-4b-tts
@@ -105,6 +107,7 @@ ram_reserve_mib = ${RAM_RESERVE_MIB}
 
 
 # --- stable-diffusion.cpp: images. RTX 20 to RTX 50, this model from 24 GB on, with 32 GB of RAM. ---
+# Its licence, Qwen's research one, allows no commercial use.
 # ai-ctl build stable-diffusion.cpp
 # hf download unsloth/Qwen-Image-2.1-Turbo-GGUF qwen-image-2.1-turbo-Q8_0.gguf \
 #   --revision bd53e520a64472adaff780da0b2f2d7eb1605e30 --local-dir <models_dir>/image/qwen-image-2.1-turbo
@@ -168,5 +171,4 @@ ram_reserve_mib = ${RAM_RESERVE_MIB}
 # The context's cache in 4 bits and one request at a time: what lets this context fit in 24 GB.
 #kv = "nvfp4"
 #max-running = 1
-# Images are read, which Basalt leaves off by default.
-#vision = "dynamic"
+# To read images, which Basalt leaves off by default, add `vision = "dynamic"`: the budgets hold them.
