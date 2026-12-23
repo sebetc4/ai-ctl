@@ -11,7 +11,7 @@ use anyhow::Result;
 
 use crate::domain::build::{Build, BuildId};
 use crate::domain::diagnostics::{Check, Report, Section, Status};
-use crate::domain::earlyoom::Earlyoom;
+use crate::domain::earlyoom::{Earlyoom, Threshold};
 use crate::domain::gateway::{OLDEST, PINNED, SwapStanding, swap_standing};
 use crate::domain::gateway_config::{
     ConfigError, GPU_DEVICE, InvalidConfig, PROGRAM_REMEDY, own_path_remedy,
@@ -512,6 +512,43 @@ impl Doctor<'_> {
         }
     }
 
+    /// The warning of an earlyoom that acts before the RAM available falls to
+    /// the reserve, `None` when it acts under it or when either is unknown.
+    fn early_earlyoom_check(
+        &self,
+        name: &'static str,
+        available: &Threshold,
+        inventory: Option<&Inventory>,
+    ) -> Option<Check> {
+        let reserve_mib = inventory?.gateway().ram_reserve_mib?;
+        let total_mib = self.memory.total_mib().ok()?;
+        let acts_at_mib = available.at_most_mib(total_mib);
+        if acts_at_mib < u64::from(reserve_mib) {
+            return None;
+        }
+        // What EARLYOOM_OPTIONS sets.
+        let tenth_mib = total_mib / 10;
+        let mut steps = Vec::new();
+        if acts_at_mib > tenth_mib {
+            steps.extend([EARLYOOM_OPTIONS.to_owned(), EARLYOOM_RESTART.to_owned()]);
+        }
+        let then_acts_at_mib = acts_at_mib.min(tenth_mib);
+        if u64::from(reserve_mib) <= then_acts_at_mib {
+            steps.push(format!(
+                "raise `ram_reserve_mib` above {then_acts_at_mib} under [gateway] in {}",
+                self.inventory.location().display()
+            ));
+        }
+        Some(Check::warn(
+            name,
+            format!(
+                "stops a program at {available} available at the most, where `ram_reserve_mib` \
+                 keeps {reserve_mib}: it may stop a model the guard let start"
+            ),
+            fix(steps.join("\n")),
+        ))
+    }
+
     /// What stops a program when another than a model fills the RAM.
     fn earlyoom_check(&self, inventory: Option<&Inventory>) -> Check {
         const NAME: &str = "earlyoom";
@@ -521,28 +558,8 @@ impl Doctor<'_> {
         };
         let steps: &[&str] = match &state {
             Earlyoom::Acts(available) => {
-                let reserve = inventory.and_then(|inventory| inventory.gateway().ram_reserve_mib);
-                if let (Some(reserve_mib), Ok(total_mib)) = (reserve, self.memory.total_mib())
-                    && available.at_most_mib(total_mib) >= u64::from(reserve_mib)
-                {
-                    let tenth_mib = total_mib / 10;
-                    let remedy = if u64::from(reserve_mib) > tenth_mib {
-                        format!("{EARLYOOM_OPTIONS}\n{EARLYOOM_RESTART}")
-                    } else {
-                        format!(
-                            "raise `ram_reserve_mib` above {tenth_mib} under [gateway] in {}",
-                            self.inventory.location().display()
-                        )
-                    };
-                    return Check::warn(
-                        NAME,
-                        format!(
-                            "stops a program at {available} available at the most, within the \
-                             {reserve_mib} MiB kept for the rest of the machine \
-                             (ram_reserve_mib): it may stop a model the guard let start"
-                        ),
-                        fix(remedy),
-                    );
+                if let Some(warning) = self.early_earlyoom_check(NAME, available, inventory) {
+                    return warning;
                 }
                 return Check::ok(
                     NAME,
@@ -2400,6 +2417,8 @@ mod tests {
 
     #[test]
     fn an_earlyoom_that_acts_above_the_reserve_comes_with_what_sets_it_right() {
+        const COMMANDS: &str = "sudo sed";
+        const RAISE: &str = "raise `ram_reserve_mib` above";
         let reserving = |reserve_mib| {
             let mut parts = inventory_parts("/models");
             parts.gateway.ram_reserve_mib = Some(reserve_mib);
@@ -2407,24 +2426,35 @@ mod tests {
         };
         let mut host = healthy_host();
         host.memory.total = 15_700;
-        host.protection = FakeProtection::running("-r 0 -M 6553600,4194304 -s 100,100");
-        let found = ram_check(&host, reserving(2048), "earlyoom");
-        assert_eq!(found.status, Status::Warn);
+        let mut remedy = |options, reserve_mib| {
+            host.protection = FakeProtection::running(options);
+            let found = ram_check(&host, reserving(reserve_mib), "earlyoom");
+            assert_eq!(found.status, Status::Warn, "{options} {reserve_mib}");
+            (found.detail, found.remedy.unwrap())
+        };
+        let former = "-r 0 -M 6553600,4194304 -s 100,100";
+        let (detail, commands) = remedy(former, 2048);
         assert_eq!(
-            found.remedy,
-            Some(format!("{EARLYOOM_OPTIONS}\n{EARLYOOM_RESTART}"))
+            detail,
+            "stops a program at 6400 MiB available at the most, where `ram_reserve_mib` keeps 2048: \
+             it may stop a model the guard let start"
         );
+        assert_eq!(commands, format!("{EARLYOOM_OPTIONS}\n{EARLYOOM_RESTART}"));
+
+        // A tenth of the RAM, what the commands set, is no lower than these reserves.
+        let (_, both) = remedy(former, 1500);
+        assert!(both.starts_with(COMMANDS), "{both}");
+        assert!(both.contains(&format!("{RAISE} 1570 ")), "{both}");
+        let (_, raise) = remedy("-m 10,6 -s 100,100", 1570);
+        assert!(raise.starts_with(&format!("{RAISE} 1570 ")), "{raise}");
+        // One that acts under a tenth already is left as it is.
+        let (_, raise) = remedy("-m 5 -s 100", 700);
+        assert!(raise.starts_with(&format!("{RAISE} 785 ")), "{raise}");
 
         host.protection = FakeProtection::running("-m 10,6 -s 100,100");
         assert_eq!(
-            ram_check(&host, reserving(2048), "earlyoom").status,
+            ram_check(&host, reserving(1571), "earlyoom").status,
             Status::Ok
-        );
-        let found = ram_check(&host, reserving(1570), "earlyoom");
-        assert_eq!(found.status, Status::Warn);
-        assert!(
-            found.remedy.unwrap().starts_with("raise `ram_reserve_mib`"),
-            "ai-ctl's own options would change nothing"
         );
     }
 

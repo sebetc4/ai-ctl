@@ -146,10 +146,13 @@ Inventory cover every backend kind: the build of each project a model runs on, a
 files as its server reads them. Toolchain checks `uv` when a model runs on a build of Basalt, the
 one whose making needs it, and the card runs it. The checks judge the machine's own card: GPU fails
 on one older than the RTX 20 series, which ai-ctl does not support, and Toolchain, Builds and
-Gateway configuration are then skipped; CUDA toolkit fails on a toolkit that does not compile for the
-card; Builds reports a build made for another card and the models on an engine that does not run on
-it; Gateway configuration fails on a model whose `vram_mib` exceeds its usable memory, its build
-installed or not.
+Gateway configuration are then skipped; CUDA toolkit fails on a toolkit that does not compile for
+the card; Builds reports a build made for another card and the models on an engine that does not run
+on it; Gateway configuration fails on a model whose `vram_mib` exceeds its usable memory, its build
+installed or not. RAM follows the machine's own: it proposes an eighth of it to an inventory that
+sets no `ram_reserve_mib`, gives the commands that have `earlyoom` act at a tenth of it, and warns
+of an `earlyoom` that acts before the RAM available falls to the reserve
+([gpu/ram.md](gpu/ram.md#the-reserve)).
 
 | Option | Default | Meaning |
 |---|---|---|

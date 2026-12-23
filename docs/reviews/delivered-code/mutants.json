@@ -2234,8 +2234,8 @@
       "id": "M239",
       "kind": "a boundary moved",
       "file": "src/application/doctor.rs",
-      "text": "available.at_most_mib(total_mib) >= u64::from(reserve_mib)",
-      "replacement": "available.at_most_mib(total_mib) > u64::from(reserve_mib)",
+      "text": "if acts_at_mib < u64::from(reserve_mib) {",
+      "replacement": "if acts_at_mib <= u64::from(reserve_mib) {",
       "test": "application::doctor::tests::an_earlyoom_that_acts_above_the_reserve_comes_with_what_sets_it_right",
       "review": "2026-12-23-hardware-agnostic-phase-2",
       "finding": 8
@@ -2244,8 +2244,8 @@
       "id": "M240",
       "kind": "an if forced true",
       "file": "src/application/doctor.rs",
-      "text": "let remedy = if u64::from(reserve_mib) > tenth_mib {",
-      "replacement": "let remedy = if true {",
+      "text": "if acts_at_mib > tenth_mib {",
+      "replacement": "if true {",
       "test": "application::doctor::tests::an_earlyoom_that_acts_above_the_reserve_comes_with_what_sets_it_right",
       "review": "2026-12-23-hardware-agnostic-phase-2",
       "finding": 8
@@ -2259,6 +2259,56 @@
       "test": "domain::earlyoom::tests::a_threshold_is_the_lower_of_its_share_of_the_machine_and_its_size",
       "review": "2026-12-23-hardware-agnostic-phase-2",
       "finding": 8
+    },
+    {
+      "id": "M242",
+      "kind": "a bound left out",
+      "file": "src/application/doctor.rs",
+      "text": "let then_acts_at_mib = acts_at_mib.min(tenth_mib);",
+      "replacement": "let then_acts_at_mib = tenth_mib;",
+      "test": "application::doctor::tests::an_earlyoom_that_acts_above_the_reserve_comes_with_what_sets_it_right",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 8
+    },
+    {
+      "id": "M243",
+      "kind": "an if forced false",
+      "file": "src/application/doctor.rs",
+      "text": "if u64::from(reserve_mib) <= then_acts_at_mib {",
+      "replacement": "if false {",
+      "test": "application::doctor::tests::an_earlyoom_that_acts_above_the_reserve_comes_with_what_sets_it_right",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 8
+    },
+    {
+      "id": "M244",
+      "kind": "a boundary moved",
+      "file": "src/application/doctor.rs",
+      "text": "if u64::from(reserve_mib) <= then_acts_at_mib {",
+      "replacement": "if u64::from(reserve_mib) < then_acts_at_mib {",
+      "test": "application::doctor::tests::an_earlyoom_that_acts_above_the_reserve_comes_with_what_sets_it_right",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 8
+    },
+    {
+      "id": "M245",
+      "kind": "a sibling path left unguarded",
+      "file": "src/application/build.rs",
+      "text": "refusal: builds\n                    .is_empty()\n                    .then(|| probed_card_refusal(gpu, recipe))\n                    .flatten()",
+      "replacement": "refusal: None",
+      "test": "application::build::tests::a_project_without_a_build_says_why_the_card_runs_none",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 7
+    },
+    {
+      "id": "M246",
+      "kind": "a match taking its other arm",
+      "file": "src/presentation/build.rs",
+      "text": "match &listing.refusal {",
+      "replacement": "match &None::<String> {",
+      "test": "presentation::build::tests::an_empty_list_says_how_to_build_or_why_the_card_runs_none",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 7
     }
   ]
 }
