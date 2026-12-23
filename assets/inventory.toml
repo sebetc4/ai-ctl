@@ -32,6 +32,8 @@ ram_reserve_mib = ${RAM_RESERVE_MIB}
 # ai-ctl build llama.cpp
 # hf download unsloth/Qwen3-4B-GGUF Qwen3-4B-Q8_0.gguf \
 #   --revision 22c9fc8a8c7700b76a1789366280a6a5a1ad1120 --local-dir <models_dir>/llm/qwen3-4b
+# Its chat template is Unsloth's rewriting of Qwen's, which Unsloth does not document. It adds no text;
+# one difference was found: a reasoning of blanks alone, before a tool call, loses its <think> block.
 
 #[[backends]]
 #id = "llama-native"

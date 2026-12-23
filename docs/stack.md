@@ -163,7 +163,7 @@ better accuracy at the same size), then on 2026-11-11, UD3.1, the file the inven
      llama-server applies to every request, is read and compared with the base model's. A
      poisoned template changes answers or inserts links while the weights stay untouched, and such
      files passed Hugging Face's automated scans (Pillar Security, July 2025; arXiv 2602.04653): a
-     difference must be explained by a fix Unsloth documents. The other engines need no such
+     difference is explained by a fix Unsloth documents, or admitted by name once read. The other engines need no such
      check today: stable-diffusion.cpp reads no `chat_template` from a text encoder's GGUF and
      builds its prompts itself (no match in its `src/` or `examples/` at `master-975-95b3090`),
      and audio.cpp reads one only for its families `outetts`, `ace_step` and `higgs_audio_tts`
