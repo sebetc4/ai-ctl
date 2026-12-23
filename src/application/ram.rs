@@ -22,7 +22,7 @@ pub enum Reserve {
 }
 
 /// What was read of the machine's RAM.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Ram {
     pub available_mib: u64,
     pub reserve: Reserve,

@@ -1674,8 +1674,8 @@
       "id": "M181",
       "kind": "a truncation removed",
       "file": "src/domain/earlyoom.rs",
-      "text": "(kib / 1024.0).floor()",
-      "replacement": "(kib / 1024.0)",
+      "text": "Self::Mib(mib) => write!(f, \"{} MiB\", mib.floor()),",
+      "replacement": "Self::Mib(mib) => write!(f, \"{mib} MiB\"),",
       "test": "domain::earlyoom::tests::a_threshold_with_decimals_is_read_as_earlyoom_reads_it",
       "review": "2026-12-20-basalt-adoption-phase-3",
       "finding": 13
@@ -2229,6 +2229,36 @@
       "test": "infrastructure::inventory_file::tests::install_tells_a_models_directory_it_cannot_read_from_a_missing_one",
       "review": "2026-12-23-hardware-agnostic-phase-2",
       "finding": 22
+    },
+    {
+      "id": "M239",
+      "kind": "a boundary moved",
+      "file": "src/application/doctor.rs",
+      "text": "available.at_most_mib(total_mib) >= u64::from(reserve_mib)",
+      "replacement": "available.at_most_mib(total_mib) > u64::from(reserve_mib)",
+      "test": "application::doctor::tests::an_earlyoom_that_acts_above_the_reserve_comes_with_what_sets_it_right",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 8
+    },
+    {
+      "id": "M240",
+      "kind": "an if forced true",
+      "file": "src/application/doctor.rs",
+      "text": "let remedy = if u64::from(reserve_mib) > tenth_mib {",
+      "replacement": "let remedy = if true {",
+      "test": "application::doctor::tests::an_earlyoom_that_acts_above_the_reserve_comes_with_what_sets_it_right",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 8
+    },
+    {
+      "id": "M241",
+      "kind": "the other bound taken",
+      "file": "src/domain/earlyoom.rs",
+      "text": "share(percent).min(mib)",
+      "replacement": "share(percent).max(mib)",
+      "test": "domain::earlyoom::tests::a_threshold_is_the_lower_of_its_share_of_the_machine_and_its_size",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 8
     }
   ]
 }

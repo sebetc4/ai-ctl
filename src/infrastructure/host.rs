@@ -1182,7 +1182,7 @@ mod tests {
 
     #[test]
     fn earlyooms_remedy_acts_on_the_ram_whatever_the_options_it_finds() {
-        use crate::domain::earlyoom::trigger;
+        use crate::domain::earlyoom::{Threshold, trigger};
         // `/etc/default/earlyoom` of earlyoom-1.9.0-2.fc44, its lists cut.
         let fedoras = "-r 0 -m 4 -M 409600 --prefer '^(Web Content)$' --avoid '^(dnf|sway)$'";
         for args in [
@@ -1197,8 +1197,8 @@ mod tests {
             let options = options_after_the_remedy(args, 1);
             let trigger = trigger(&options);
             assert_eq!(
-                (trigger.available.as_str(), trigger.waits_for_swap),
-                ("10 %", false),
+                (trigger.available, trigger.waits_for_swap),
+                (Threshold::Percent(10.0), false),
                 "{args}: {options:?}"
             );
         }

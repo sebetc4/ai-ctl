@@ -381,6 +381,7 @@ mod tests {
     use super::*;
     use crate::application::lifecycle::GpuMemory;
     use crate::application::ports::{Liveness, RunningModel};
+    use crate::domain::earlyoom::Threshold;
     use crate::domain::gateway::Release;
 
     fn listen() -> std::net::SocketAddr {
@@ -720,7 +721,7 @@ mod tests {
             available_mib: 40000,
             reserve: Reserve::Kept(8192),
             models: Some(vec![share("a", 11801, 4600), share("b", 2000, 1900)]),
-            earlyoom: Some(Earlyoom::Acts("10 %".into())),
+            earlyoom: Some(Earlyoom::Acts(Threshold::Percent(10.0))),
         }
     }
 

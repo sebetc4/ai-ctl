@@ -416,7 +416,7 @@ impl Doctor<'_> {
             self.available_ram_check(inventory),
             self.guard_check(inventory),
             self.user_systemd_check(),
-            self.earlyoom_check(),
+            self.earlyoom_check(inventory),
         ]
     }
 
@@ -513,7 +513,7 @@ impl Doctor<'_> {
     }
 
     /// What stops a program when another than a model fills the RAM.
-    fn earlyoom_check(&self) -> Check {
+    fn earlyoom_check(&self, inventory: Option<&Inventory>) -> Check {
         const NAME: &str = "earlyoom";
         let state = match ram::earlyoom(self.protection) {
             Ok(state) => state,
@@ -521,6 +521,29 @@ impl Doctor<'_> {
         };
         let steps: &[&str] = match &state {
             Earlyoom::Acts(available) => {
+                let reserve = inventory.and_then(|inventory| inventory.gateway().ram_reserve_mib);
+                if let (Some(reserve_mib), Ok(total_mib)) = (reserve, self.memory.total_mib())
+                    && available.at_most_mib(total_mib) >= u64::from(reserve_mib)
+                {
+                    let tenth_mib = total_mib / 10;
+                    let remedy = if u64::from(reserve_mib) > tenth_mib {
+                        format!("{EARLYOOM_OPTIONS}\n{EARLYOOM_RESTART}")
+                    } else {
+                        format!(
+                            "raise `ram_reserve_mib` above {tenth_mib} under [gateway] in {}",
+                            self.inventory.location().display()
+                        )
+                    };
+                    return Check::warn(
+                        NAME,
+                        format!(
+                            "stops a program at {available} available at the most, within the \
+                             {reserve_mib} MiB kept for the rest of the machine \
+                             (ram_reserve_mib): it may stop a model the guard let start"
+                        ),
+                        fix(remedy),
+                    );
+                }
                 return Check::ok(
                     NAME,
                     format!(
@@ -2372,6 +2395,36 @@ mod tests {
         assert_eq!(
             state(Probed::Failed("Access denied".into())),
             (Status::Warn, "Access denied".into(), vec![])
+        );
+    }
+
+    #[test]
+    fn an_earlyoom_that_acts_above_the_reserve_comes_with_what_sets_it_right() {
+        let reserving = |reserve_mib| {
+            let mut parts = inventory_parts("/models");
+            parts.gateway.ram_reserve_mib = Some(reserve_mib);
+            FakeStore(Ok(Some(Inventory::new(parts).unwrap())))
+        };
+        let mut host = healthy_host();
+        host.memory.total = 15_700;
+        host.protection = FakeProtection::running("-r 0 -M 6553600,4194304 -s 100,100");
+        let found = ram_check(&host, reserving(2048), "earlyoom");
+        assert_eq!(found.status, Status::Warn);
+        assert_eq!(
+            found.remedy,
+            Some(format!("{EARLYOOM_OPTIONS}\n{EARLYOOM_RESTART}"))
+        );
+
+        host.protection = FakeProtection::running("-m 10,6 -s 100,100");
+        assert_eq!(
+            ram_check(&host, reserving(2048), "earlyoom").status,
+            Status::Ok
+        );
+        let found = ram_check(&host, reserving(1570), "earlyoom");
+        assert_eq!(found.status, Status::Warn);
+        assert!(
+            found.remedy.unwrap().starts_with("raise `ram_reserve_mib`"),
+            "ai-ctl's own options would change nothing"
         );
     }
 

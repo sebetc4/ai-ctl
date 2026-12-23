@@ -46,7 +46,8 @@ writes it, and `doctor` proposes it to an inventory that sets none.
 | 64 GiB | 8192 | 6370 |
 
 Raise it for a machine whose own programs take more, lower it for one that serves models alone, above
-`earlyoom`'s threshold either way.
+`earlyoom`'s threshold either way: under it, a model the guard let start may be stopped, which `doctor`
+warns of.
 
 ### What Is Checked
 
