@@ -10,8 +10,8 @@ is the one the adapter runs. Each section names the report that records the capt
 
 When a tool's output changes with a new version, capture it again and update its row.
 
-`inventory.toml` is no capture: it is the inventory `tests/gateway_config.rs` generates its snapshots from,
-written for the tests.
+`inventory.toml` is no capture: it is an inventory written for the tests. `tests/gateway_config.rs`
+generates its snapshots from it, and `tests/cli.rs` reads its `ram_reserve_mib` in `status`.
 
 ## Host and Toolchain
 
@@ -35,7 +35,7 @@ roadmap `v2-review-fixes`: `phase-5-closing-review-report.md` where marked (5).
 | `nvidia-ctk-cdi-list.txt` | `nvidia-ctk cdi list`; the GPU's UUID replaced with zeros |
 | `gcc-15-dumpfullversion.txt` | `g++-15 -dumpfullversion`, GCC 15.3.1 |
 | `nvcc-13.2.txt` | `nvcc --version`, CUDA 13.2.86, since removed |
-| `nvcc-13.5-list-gpu-arch.txt` | `nvcc --list-gpu-arch`, CUDA 13.5.79, on 2026-12-22 (roadmap `hardware-agnostic`: `phase-1-any-nvidia-card-report.md`) |
+| `nvcc-13.5-list-gpu-arch.txt` | `nvcc --list-gpu-arch`, CUDA 13.5.79 |
 | `host_config-13.2-excerpt.h` | Excerpt of CUDA 13.2's `targets/x86_64-linux/include/crt/host_config.h`: the compiler checks, `#if __GNUC__ > 15` among them |
 | `os-release-fedora44.txt` | `/etc/os-release`, Fedora 44 Workstation (2) |
 | `dnf-repolist-enabled.txt` | `dnf repolist --enabled` (2) |

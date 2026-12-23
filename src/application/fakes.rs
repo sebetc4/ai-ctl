@@ -1049,7 +1049,7 @@ impl FakeProtection {
 
     /// earlyoom acts on the RAM alone.
     pub fn healthy() -> Self {
-        Self::running("-r 0 -M 6553600,4194304 -s 100,100")
+        Self::running("-r 0 -m 10,6 -s 100,100")
     }
 }
 

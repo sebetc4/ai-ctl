@@ -70,7 +70,7 @@ impl<T> Probed<T> {
 
 /// The compute capability of the oldest cards ai-ctl supports, the RTX 20
 /// series: CUDA 13 compiles for none older.
-pub const OLDEST_CARD: (u32, u32) = (7, 5);
+const OLDEST_CARD: (u32, u32) = (7, 5);
 
 /// The NVIDIA GPU and its driver. Memory is in bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,7 +91,7 @@ pub struct Gpu {
 }
 
 impl Gpu {
-    /// Why ai-ctl does not support the card, `None` from [`OLDEST_CARD`] on.
+    /// Why ai-ctl does not support the card, `None` from the RTX 20 series on.
     pub fn unsupported(&self) -> Option<String> {
         let (major, minor) = self.compute_capability;
         let (oldest_major, oldest_minor) = OLDEST_CARD;

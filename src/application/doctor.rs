@@ -2323,7 +2323,7 @@ mod tests {
             outcome(&ram_check(&host, guarded(), NAME)),
             (
                 Status::Ok,
-                "stops a program at 6400 MiB available at the most, whatever the swap",
+                "stops a program at 10 % available at the most, whatever the swap",
                 None
             )
         );

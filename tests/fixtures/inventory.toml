@@ -1,6 +1,6 @@
-# The inventory `tests/gateway_config.rs` generates a configuration from: one model of each kind, and
-# a second of sd-server's, which makes videos, each with the fields its kind takes. Written for the
-# tests, not captured: its files are on no disk.
+# The inventory `tests/gateway_config.rs` generates a configuration from, and `tests/cli.rs` runs
+# `status` on: one model of each kind, and a second of sd-server's, which makes videos, each with the
+# fields its kind takes. Written for the tests, not captured: its files are on no disk.
 
 version = 2
 models_dir = "/models"
