@@ -209,12 +209,13 @@ ai-ctl build update --jobs 8 llama.cpp
 ai-ctl build list [PROJECT]
 ```
 
-Lists the installed builds of each project, newest first, one line per build: its id, its date,
-the commit's first ten digits, the CUDA toolkit and the host compiler; `*` marks the current one.
-A directory that is not a readable build is listed as such. A `current` link that names no
-installed build, whether the build is gone or its directory is not a readable build, is a warning
-on stderr with its remedy, which proposes no build made for another card. The list itself does not
-tell one: `doctor` does, for the current build.
+Lists the installed builds of each project, newest first, one line per build: its id, its date, the
+commit's first ten digits, the CUDA toolkit and the host compiler; `*` marks the current one. A
+project with no build comes with the command that makes one, or with why the machine's card runs
+none. A directory that is not a readable build is listed as such. A `current` link that names no
+installed build, whether the build is gone or its directory is not a readable build, is a warning on
+stderr with its remedy, which proposes no build made for another card. The list itself does not tell
+one: `doctor` does, for the current build.
 
 | Argument | Default | Meaning |
 |---|---|---|

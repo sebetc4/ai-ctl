@@ -801,6 +801,12 @@ impl Current {
     }
 }
 
+/// Why `recipe`'s project is not built for the machine's card, `None` when it
+/// is or when the card is unknown.
+fn probed_card_refusal(gpu: &dyn GpuProbe, recipe: &Recipe) -> Option<String> {
+    gpu.gpu().found().and_then(|gpu| card_refusal(recipe, gpu))
+}
+
 /// The build `current` names for `recipe`'s project, or the error that tells
 /// how to get one on `gpu`'s card, or why that card runs none.
 fn installed_on(
@@ -811,15 +817,13 @@ fn installed_on(
 ) -> Result<Build> {
     current
         .installed(store, recipe.project, &serves_card(gpu))
-        .map_err(
-            |err| match gpu.gpu().found().and_then(|gpu| card_refusal(recipe, gpu)) {
-                Some(problem) => anyhow!(
-                    "the current build of {} cannot be used, nor another made: {problem}",
-                    recipe.project
-                ),
-                None => err,
-            },
-        )
+        .map_err(|err| match probed_card_refusal(gpu, recipe) {
+            Some(problem) => anyhow!(
+                "the current build of {} cannot be used, nor another made: {problem}",
+                recipe.project
+            ),
+            None => err,
+        })
 }
 
 /// The current build of `project`.
@@ -880,6 +884,8 @@ pub struct Listing {
     pub builds: Vec<Build>,
     pub current: Option<BuildId>,
     pub unreadable: Vec<Unreadable>,
+    /// Why the card runs none, when no build is readable.
+    pub refusal: Option<String>,
 }
 
 /// The installed builds of `project`, or of every project with a recipe.
@@ -903,6 +909,10 @@ pub fn list(
                 warn(format!("{err:#}"));
             }
             Ok(Listing {
+                refusal: builds
+                    .is_empty()
+                    .then(|| probed_card_refusal(gpu, recipe))
+                    .flatten(),
                 project: recipe.project,
                 builds,
                 current,
@@ -3678,6 +3688,21 @@ mod tests {
                 assert!(warnings[0].contains(problem), "{warnings:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_project_without_a_build_says_why_the_card_runs_none() {
+        let refusal = |gpu, project| {
+            let builds = FakeBuilds::default();
+            let mut listed = list(&builds, &FakeGpu(gpu), Some(project), &mut |_| {}).unwrap();
+            listed.remove(0).refusal
+        };
+        let basalt = refusal(card((8, 6)), "basalt").unwrap();
+        assert!(basalt.starts_with("basalt runs on the RTX 50 series alone"));
+        let too_old = refusal(card((6, 1)), "llama.cpp").unwrap();
+        assert!(too_old.contains("ai-ctl supports no card older than"));
+        assert_eq!(refusal(card((8, 6)), "llama.cpp"), None);
+        assert_eq!(refusal(Probed::Missing, "basalt"), None);
     }
 
     #[test]

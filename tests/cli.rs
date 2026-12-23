@@ -208,14 +208,17 @@ fn build_list_on_a_fresh_machine_says_how_to_build() {
     let config = root.path().join("config");
     let output = ai_ctl(&config, &["build", "list"]);
     assert!(output.status.success(), "{output:?}");
+    // Basalt's line follows the card of the machine the test runs on.
+    let listed = String::from_utf8_lossy(&output.stdout);
+    let (any_card, basalt) = listed.split_at(listed.find("basalt: ").unwrap());
     assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
+        any_card,
         "llama.cpp: no build yet; `ai-ctl build llama.cpp` makes one\n\
          whisper.cpp: no build yet; `ai-ctl build whisper.cpp` makes one\n\
          stable-diffusion.cpp: no build yet; `ai-ctl build stable-diffusion.cpp` makes one\n\
-         audio.cpp: no build yet; `ai-ctl build audio.cpp` makes one\n\
-         basalt: no build yet; `ai-ctl build basalt` makes one\n"
+         audio.cpp: no build yet; `ai-ctl build audio.cpp` makes one\n"
     );
+    assert!(basalt.starts_with("basalt: no build"), "{basalt}");
 }
 
 /// Runs `build outdated` with `git` a script that prints `listing`.

@@ -348,11 +348,14 @@ pub fn render_list(listings: &[Listing]) -> String {
     let mut out = String::new();
     for listing in listings {
         if listing.builds.is_empty() && listing.unreadable.is_empty() {
-            let _ = writeln!(
-                out,
-                "{}: no build yet; `ai-ctl build {}` makes one",
-                listing.project, listing.project
-            );
+            let project = listing.project;
+            let _ = match &listing.refusal {
+                Some(problem) => writeln!(out, "{project}: no build; {problem}"),
+                None => writeln!(
+                    out,
+                    "{project}: no build yet; `ai-ctl build {project}` makes one"
+                ),
+            };
             continue;
         }
         let _ = writeln!(out, "{}", listing.project);
@@ -748,6 +751,7 @@ mod tests {
                 dir: "/data/builds/llama.cpp/notes".into(),
                 reason: "cannot read build.json".into(),
             }],
+            refusal: None,
         };
         assert_eq!(
             render_list(&[listing]),
@@ -759,16 +763,22 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_list_says_how_to_build() {
-        let listing = Listing {
+    fn an_empty_list_says_how_to_build_or_why_the_card_runs_none() {
+        let mut listing = Listing {
             project: "llama.cpp",
             builds: vec![],
             current: None,
             unreadable: vec![],
+            refusal: None,
         };
         assert_eq!(
-            render_list(&[listing]),
+            render_list(&[listing.clone()]),
             "llama.cpp: no build yet; `ai-ctl build llama.cpp` makes one\n"
+        );
+        listing.refusal = Some("this card runs none".into());
+        assert_eq!(
+            render_list(&[listing]),
+            "llama.cpp: no build; this card runs none\n"
         );
     }
 
@@ -779,6 +789,7 @@ mod tests {
             builds: vec![build("b1", "2026-10-09T20:36:00Z")],
             current: Some(id("b9")),
             unreadable: vec![],
+            refusal: None,
         };
         assert_eq!(
             render_list(&[listing]),
