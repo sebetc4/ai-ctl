@@ -28,7 +28,7 @@ vram_margin_mib = 1024
 ram_reserve_mib = ${RAM_RESERVE_MIB}
 
 
-# --- llama.cpp: chat. RTX 20 to RTX 50, this model from 6 GB on. -----------------------------------
+# --- llama.cpp: chat. RTX 20 to RTX 50, this model from 8 GB on. -----------------------------------
 # ai-ctl build llama.cpp
 # hf download unsloth/Qwen3-4B-GGUF Qwen3-4B-Q8_0.gguf \
 #   --revision 22c9fc8a8c7700b76a1789366280a6a5a1ad1120 --local-dir <models_dir>/llm/qwen3-4b
