@@ -152,7 +152,7 @@ mod tests {
     fn a_threshold_is_the_lower_of_its_share_of_the_machine_and_its_size() {
         let at_most = |args| read(args).available.at_most_mib(15_700);
         assert_eq!(at_most("-m 10,6"), 1570);
-        assert_eq!(at_most("-M 6553600,4194304"), 6400);
+        assert_eq!(at_most("-M 5242880,3145728"), 5120);
         assert_eq!(at_most("-m 4 -M 409600"), 400);
         assert_eq!(at_most("-m 1 -M 409600"), 157);
         assert_eq!(at_most("-s 100"), 1570);
@@ -199,8 +199,8 @@ mod tests {
         assert!(!read("-s100.0").waits_for_swap);
         assert!(!read("-s 100.0,100.0").waits_for_swap);
         assert!(read("-s 99.99").waits_for_swap);
-        assert_eq!(told("-M 6553600.5 -s 100"), expected("6400 MiB", false));
-        assert_eq!(told("-M6553600.5,4194304.5"), expected("6400 MiB", true));
+        assert_eq!(told("-M 5242880.5 -s 100"), expected("5120 MiB", false));
+        assert_eq!(told("-M5242880.5,3145728.5"), expected("5120 MiB", true));
         assert_eq!(told("-M 1023.9"), expected("0 MiB", true));
         assert_eq!(
             told("-m 4.5 -M 409600.0"),

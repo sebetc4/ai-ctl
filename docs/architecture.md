@@ -120,7 +120,7 @@ concurrent I/O operations, with `#[async_trait]` only where a port must be async
 |---|---|
 | Domain | Unit tests in the module |
 | Application | Use cases run against test doubles of their ports |
-| Infrastructure | Parsers and adapters tested on outputs captured on this machine, in `tests/fixtures/`, each listed with its capture in `tests/fixtures/README.md`: `nvcc`, `podman`, `/proc`, llama-swap's `/running` and `/logs/stream`, llama-server's and Basalt's `/props`, `/tokenize`, `/detokenize`, `/apply-template` and `/metrics`…; integration tests where the real dependency is cheap. The GPU is read through NVML, which no unit test calls; the binary's tests of `doctor` and `status` load it, and assert nothing that depends on it |
+| Infrastructure | Parsers and adapters tested on outputs captured on this machine, in `tests/fixtures/`, each listed with its capture in `tests/fixtures/README.md`: `nvcc`, `podman`, `/proc`, llama-swap's `/running` and `/logs/stream`, llama-server's and Basalt's `/props`, `/tokenize`, `/detokenize`, `/apply-template` and `/metrics`…; integration tests where the real dependency is cheap. The GPU is read through NVML, which no unit test calls; the binary's tests of `doctor`, `status` and `build list` load it, and assert nothing that depends on it |
 | Presentation | Rendering tests in the module; command-line parsing and the binary's commands in `tests/` |
 
 The tests follow four conventions:

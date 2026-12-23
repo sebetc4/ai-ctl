@@ -2432,17 +2432,17 @@ mod tests {
             assert_eq!(found.status, Status::Warn, "{options} {reserve_mib}");
             (found.detail, found.remedy.unwrap())
         };
-        let former = "-r 0 -M 6553600,4194304 -s 100,100";
-        let (detail, commands) = remedy(former, 2048);
+        let sized = "-r 0 -M 5242880,3145728 -s 100,100";
+        let (detail, commands) = remedy(sized, 2048);
         assert_eq!(
             detail,
-            "stops a program at 6400 MiB available at the most, where `ram_reserve_mib` keeps 2048: \
+            "stops a program at 5120 MiB available at the most, where `ram_reserve_mib` keeps 2048: \
              it may stop a model the guard let start"
         );
         assert_eq!(commands, format!("{EARLYOOM_OPTIONS}\n{EARLYOOM_RESTART}"));
 
         // A tenth of the RAM, what the commands set, is no lower than these reserves.
-        let (_, both) = remedy(former, 1500);
+        let (_, both) = remedy(sized, 1500);
         assert!(both.starts_with(COMMANDS), "{both}");
         assert!(both.contains(&format!("{RAISE} 1570 ")), "{both}");
         let (_, raise) = remedy("-m 10,6 -s 100,100", 1570);
