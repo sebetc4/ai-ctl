@@ -2119,6 +2119,66 @@
       "test": "application::build::tests::a_card_too_old_is_refused_before_its_tools_are_asked_for",
       "review": "2026-12-22-hardware-agnostic-phase-1",
       "finding": 17
+    },
+    {
+      "id": "M228",
+      "kind": "an if let taking its else",
+      "file": "src/application/build.rs",
+      "text": "gpu.gpu().found().and_then(|gpu| card_refusal(recipe, gpu))",
+      "replacement": "None::<String>",
+      "test": "application::build::tests::a_warning_proposes_no_build_the_card_refuses",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 7
+    },
+    {
+      "id": "M229",
+      "kind": "a check removed",
+      "file": "src/application/build.rs",
+      "text": "current => installed_on(current, store, gpu, recipe).map(Some)",
+      "replacement": "current => current.installed(store, recipe.project, &serves_card(gpu)).map(Some)",
+      "test": "application::build::tests::a_warning_proposes_no_build_the_card_refuses",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 7
+    },
+    {
+      "id": "M230",
+      "kind": "an unknown taken for a refusal",
+      "file": "src/application/build.rs",
+      "text": ".is_none_or(|gpu| unlike_card(build, gpu).is_none())",
+      "replacement": ".is_some_and(|gpu| unlike_card(build, gpu).is_none())",
+      "test": "application::build::tests::a_warning_proposes_any_build_when_the_card_cannot_be_read",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 19
+    },
+    {
+      "id": "M231",
+      "kind": "a status changed",
+      "file": "src/application/doctor.rs",
+      "text": "Check::skip(\"Toolchain\", UNSUPPORTED_CARD)",
+      "replacement": "Check::ok(\"Toolchain\", UNSUPPORTED_CARD)",
+      "test": "application::doctor::tests::a_card_too_old_skips_what_the_card_decides",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 21
+    },
+    {
+      "id": "M232",
+      "kind": "a status changed",
+      "file": "src/application/doctor.rs",
+      "text": "Check::skip(\"Builds\", UNSUPPORTED_CARD)",
+      "replacement": "Check::ok(\"Builds\", UNSUPPORTED_CARD)",
+      "test": "application::doctor::tests::a_card_too_old_skips_what_the_card_decides",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 21
+    },
+    {
+      "id": "M233",
+      "kind": "a check removed",
+      "file": "src/application/doctor.rs",
+      "text": "if gpu.found().and_then(Gpu::unsupported).is_some() {",
+      "replacement": "if false {",
+      "test": "application::doctor::tests::a_card_too_old_skips_what_the_card_decides",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 9
     }
   ]
 }

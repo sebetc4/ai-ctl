@@ -141,16 +141,15 @@ Checks everything the stack needs on this machine and prints one line per check 
 `ok`, `warn`, `fail`, or `skip` when something it depends on is absent, and the command that fixes
 each problem. `doctor` reads only: it never installs anything and never runs `sudo`. The sections
 are GPU and driver, Toolchain, Containers (image backends only), Power, RAM, Builds, Inventory and
-Gateway; the
-[README](../README.md#diagnose-the-machine) lists each section's checks. Builds and Inventory
-cover every backend kind: the build of each project a model runs on, and each model's files as
-its server reads them. Toolchain checks `uv` when a model runs on a build of Basalt, the one whose
-making needs it, and the card runs it. The checks judge the machine's own card: GPU fails on one
-older than the RTX 20 series, which ai-ctl does not support, Toolchain and Builds then being skipped;
-CUDA toolkit fails on a toolkit that does not compile for the card; Builds reports
-a build made for another card and the models on an engine that does not run on it; Gateway
-configuration fails on a model whose `vram_mib` exceeds its usable memory, its build installed or
-not.
+Gateway; the [README](../README.md#diagnose-the-machine) lists each section's checks. Builds and
+Inventory cover every backend kind: the build of each project a model runs on, and each model's
+files as its server reads them. Toolchain checks `uv` when a model runs on a build of Basalt, the
+one whose making needs it, and the card runs it. The checks judge the machine's own card: GPU fails
+on one older than the RTX 20 series, which ai-ctl does not support, and Toolchain, Builds and
+Gateway configuration are then skipped; CUDA toolkit fails on a toolkit that does not compile for the
+card; Builds reports a build made for another card and the models on an engine that does not run on
+it; Gateway configuration fails on a model whose `vram_mib` exceeds its usable memory, its build
+installed or not.
 
 | Option | Default | Meaning |
 |---|---|---|

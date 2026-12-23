@@ -359,6 +359,46 @@
       "review": "2026-12-22-hardware-agnostic-phase-1",
       "finding": 26,
       "reason": "older and documents only: a line for each warning at the next change of docs/llm/basalt.md and docs/gpu/llama-swap.md"
+    },
+    {
+      "fingerprint": "performance | src/application/build.rs | list + project_standing + serves_card + use_remedy",
+      "axis": "performance",
+      "effect": "none",
+      "title": "serves_card reads the whole GPU again for each build it is asked about",
+      "state": "kept",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 1,
+      "reason": "its fix is none: the card is rightly left unread while there is no build to propose, and a second read costs under a millisecond"
+    },
+    {
+      "fingerprint": "the CLI's contract | assets/inventory.toml + docs/audio/audio-cpp.md + docs/bench.md + docs/image/models.md + docs/llm/llama-cpp.md + docs/openwebui.md + docs/stack.md | top level",
+      "axis": "the CLI's contract",
+      "effect": "misleading",
+      "title": "Documents still give one laptop's models and defaults as what the inventory ships or serves",
+      "state": "open",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 11,
+      "reason": "documents that phases 3 and 4 of roadmap hardware-agnostic move whole or rewrite: phase 4 names each line, README examples included"
+    },
+    {
+      "fingerprint": "the CLI's contract | assets/inventory.toml + docs/commands.md + docs/toolchain.md | top level",
+      "axis": "the CLI's contract",
+      "effect": "misleading",
+      "title": "The fresh machine's setup downloads models the inventory init installs does not name",
+      "state": "open",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 12,
+      "reason": "the procedure phase 4 of roadmap hardware-agnostic replaces: it names the order, the missing step and the two directories of the Basalt pack"
+    },
+    {
+      "fingerprint": "the CLI's contract | docs/gpu/llama-swap.md | top level",
+      "axis": "the CLI's contract",
+      "effect": "maintenance",
+      "title": "the gateway's log carries a warning of a request for a model llama-swap does not serve, which no document explains",
+      "state": "open",
+      "review": "2026-12-23-hardware-agnostic-phase-2",
+      "finding": 17,
+      "reason": "older and a document only: a line for it where docs/gpu/llama-swap.md next changes, with the entries on the other warnings of the log"
     }
   ]
 }

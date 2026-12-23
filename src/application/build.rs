@@ -124,8 +124,7 @@ impl Builder<'_> {
         );
 
         let gpu = self.gpu.gpu();
-        let card_problem = |gpu: &Gpu| gpu.unsupported().or_else(|| recipe.card_problem(gpu));
-        if let Some(problem) = gpu.found().and_then(card_problem) {
+        if let Some(problem) = gpu.found().and_then(|gpu| card_refusal(recipe, gpu)) {
             bail!(problem);
         }
 
@@ -606,6 +605,11 @@ pub(super) fn unlike_card(build: &Build, gpu: &Gpu) -> Option<String> {
     })
 }
 
+/// Why `recipe`'s project is not built for `gpu`'s card, `None` when it is.
+fn card_refusal(recipe: &Recipe, gpu: &Gpu) -> Option<String> {
+    gpu.unsupported().or_else(|| recipe.card_problem(gpu))
+}
+
 /// Whether a build may be proposed on `gpu`'s card, any when it is unknown. The
 /// card is read only once there is a build to propose.
 fn serves_card(gpu: &dyn GpuProbe) -> impl Fn(&Build) -> bool {
@@ -797,6 +801,27 @@ impl Current {
     }
 }
 
+/// The build `current` names for `recipe`'s project, or the error that tells
+/// how to get one on `gpu`'s card, or why that card runs none.
+fn installed_on(
+    current: Current,
+    store: &dyn BuildStore,
+    gpu: &dyn GpuProbe,
+    recipe: &Recipe,
+) -> Result<Build> {
+    current
+        .installed(store, recipe.project, &serves_card(gpu))
+        .map_err(
+            |err| match gpu.gpu().found().and_then(|gpu| card_refusal(recipe, gpu)) {
+                Some(problem) => anyhow!(
+                    "the current build of {} cannot be used, nor another made: {problem}",
+                    recipe.project
+                ),
+                None => err,
+            },
+        )
+}
+
 /// The current build of `project`.
 pub fn current(store: &dyn BuildStore, project: &str) -> Result<Current> {
     let Some(id) = store.current(project)? else {
@@ -872,11 +897,8 @@ pub fn list(
             let replaced_by = "`ai-ctl build use` or `ai-ctl build`";
             let current = current_or_none(store.current(recipe.project), replaced_by, warn);
             if let Some(id) = &current
-                && let Err(err) = lookup(id.clone(), &builds, &unreadable).installed(
-                    store,
-                    recipe.project,
-                    &serves_card(gpu),
-                )
+                && let Err(err) =
+                    installed_on(lookup(id.clone(), &builds, &unreadable), store, gpu, recipe)
             {
                 warn(format!("{err:#}"));
             }
@@ -1084,9 +1106,7 @@ fn project_standing(
     let build = current(store, recipe.project)
         .and_then(|current| match current {
             Current::None => Ok(None),
-            current => current
-                .installed(store, recipe.project, &serves_card(gpu))
-                .map(Some),
+            current => installed_on(current, store, gpu, recipe).map(Some),
         })
         .unwrap_or_else(|err| {
             warn(format!("{err:#}"));
@@ -3616,6 +3636,70 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_warning_proposes_no_build_the_card_refuses() {
+        for (recipe, compute_capability, problem) in [
+            (&LLAMA_CPP, (6, 1), "ai-ctl supports no card older than"),
+            (&BASALT, (8, 6), "basalt runs on the RTX 50 series alone"),
+        ] {
+            let mut reading = Reading::of_every_project();
+            reading.builds = FakeBuilds {
+                current: Some(id("v0.8.0")),
+                other_currents: BTreeMap::from([("basalt".into(), id("v0.8.0"))]),
+                ..FakeBuilds::default()
+            };
+            reading
+                .sources
+                .project_tags
+                .insert("basalt", vec!["v0.10.0"]);
+            let gpu = FakeGpu(card(compute_capability));
+            let project = Some(recipe.project);
+            let mut listed = Vec::new();
+            list(&reading.builds, &gpu, project, &mut |warning| {
+                listed.push(warning)
+            })
+            .unwrap();
+            let mut compared = Vec::new();
+            outdated(
+                &reading.sources,
+                &reading.builds,
+                &reading.inventory,
+                &reading.releases,
+                &gpu,
+                project,
+                &mut |warning| compared.push(warning),
+            )
+            .unwrap();
+            for warnings in [listed, compared] {
+                assert_eq!(warnings.len(), 1, "{warnings:?}");
+                assert!(!warnings[0].contains("`ai-ctl build"), "{warnings:?}");
+                assert!(warnings[0].contains(problem), "{warnings:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_warning_proposes_any_build_when_the_card_cannot_be_read() {
+        let builds = FakeBuilds {
+            current: Some(id("v0.8.0")),
+            builds: vec![faithful(&LLAMA_CPP, "v0.9.0")],
+            ..FakeBuilds::default()
+        };
+        let mut warnings = Vec::new();
+        list(
+            &builds,
+            &FakeGpu(Probed::Missing),
+            Some("llama.cpp"),
+            &mut |warning| warnings.push(warning),
+        )
+        .unwrap();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(
+            warnings[0].contains("`ai-ctl build use llama.cpp v0.9.0`"),
+            "{warnings:?}"
+        );
     }
 
     #[test]

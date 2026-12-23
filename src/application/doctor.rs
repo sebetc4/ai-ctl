@@ -53,6 +53,8 @@ const VRAM_REMEDY: &str = "run the display on the integrated GPU (hybrid graphic
 const CDI_REMEDY: &str = "sudo systemctl enable --now nvidia-cdi-refresh.path nvidia-cdi-refresh.service   # the toolkit then writes /var/run/cdi/nvidia.yaml at boot and when the kernel modules or nvidia-ctk change";
 const CDI_REFRESH_REMEDY: &str = "sudo systemctl start nvidia-cdi-refresh.service   # writes /var/run/cdi/nvidia.yaml again from the libraries on disk";
 const PROFILE_REMEDY: &str = "busctl set-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile s performance   # or choose Performance in the system menu";
+/// Why the checks that depend on the card are skipped on one the GPU check fails.
+const UNSUPPORTED_CARD: &str = "ai-ctl does not support the card";
 /// The models a check names before it counts the others.
 const UNCHECKED_SHOWN: usize = 3;
 const EARLYOOM_INSTALL: &str = "sudo dnf install earlyoom";
@@ -269,6 +271,9 @@ impl Doctor<'_> {
     /// check of its own, and skips this one.
     fn config_check(&self, gpu: &Probed<Gpu>) -> Check {
         const NAME: &str = "Gateway configuration";
+        if gpu.found().and_then(Gpu::unsupported).is_some() {
+            return Check::skip(NAME, UNSUPPORTED_CARD);
+        }
         match self.configurator().prepare_on(gpu) {
             Ok(prepared) => Check::ok(
                 NAME,
@@ -540,7 +545,7 @@ impl Doctor<'_> {
     /// What a build needs, on a card ai-ctl supports.
     fn toolchain_checks(&self, inventory: Option<&Inventory>, gpu: Option<&Gpu>) -> Vec<Check> {
         if gpu.and_then(Gpu::unsupported).is_some() {
-            return vec![Check::skip("Toolchain", "ai-ctl does not support the card")];
+            return vec![Check::skip("Toolchain", UNSUPPORTED_CARD)];
         }
         let installs_python = installs_python(&used_projects(inventory), gpu);
         toolchain::inspect(self.toolchain, gpu, installs_python).checks
@@ -550,7 +555,7 @@ impl Doctor<'_> {
     /// one; the others are reported when they have one.
     fn build_checks(&self, inventory: Option<&Inventory>, gpu: Option<&Gpu>) -> Vec<Check> {
         if gpu.and_then(Gpu::unsupported).is_some() {
-            return vec![Check::skip("Builds", "ai-ctl does not support the card")];
+            return vec![Check::skip("Builds", UNSUPPORTED_CARD)];
         }
         let used = used_projects(inventory);
         let mut checks: Vec<Check> = RECIPES
@@ -2486,6 +2491,24 @@ mod tests {
                     )
                     .as_str()
                 )
+            );
+        }
+    }
+
+    #[test]
+    fn a_card_too_old_skips_what_the_card_decides() {
+        let report = diagnose_builds(
+            card((7, 0)),
+            &healthy_host(),
+            installed(),
+            &FakeBuilds::default(),
+            &FakePrograms::default(),
+        );
+        for name in ["Toolchain", "Builds", "Gateway configuration"] {
+            assert_eq!(
+                outcome(check(&report, name)),
+                (Status::Skip, "ai-ctl does not support the card", None),
+                "{name}"
             );
         }
     }
