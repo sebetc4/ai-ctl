@@ -376,8 +376,8 @@ How llama-swap and llama-server handle an API key was checked on 2026-10-16, wit
 v263 and llama-server `b11538` in front of a fake upstream that logged each request's headers:
 
 - llama-swap with `apiKeys` takes a key as `Authorization: Bearer <key>` or as
-  `x-api-key: <key>`. It answers 401 without one on every route but `/health`,
-  `/upstream/<model>/…` included.
+  `x-api-key: <key>`. It answers 401 without one on every route that reads data or runs a model,
+  `/upstream/<model>/…` included; [security.md §2](security.md#2-what-listens) lists the others.
 - It forwards the client's header to the backend unchanged, so a backend started with the same
   key accepts every request that passed the gateway. Its own requests carry no key: `/health`,
   which is public in llama-server, and `/v1/models`, whose 401 it ignores.

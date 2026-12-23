@@ -5,6 +5,9 @@
 # lines with no space after it, or write your own. Then `ai-ctl doctor` says what is missing, and
 # `ai-ctl down` and `ai-ctl up` apply it.
 #
+# Each download names the commit it was read at. Check its files before their first use, as ai-ctl's
+# docs/stack.md says under "Where Models Come From".
+#
 # An example's budgets, vram_mib and ram_mib, are its peaks on an RTX 5090 Laptop with 24 GB and 64 GB of
 # RAM, its context full or its largest image made: measure a model's own on this machine.
 
@@ -15,7 +18,7 @@ models_dir = "${MODELS_DIR}"
 
 [gateway]
 # The address every client uses. One that other machines can reach is refused unless `expose = true` is
-# set here; the API key guards every request but /health either way.
+# set here; either way, a request that reads data or runs a model needs the API key.
 listen = "127.0.0.1:8080"
 # GPU memory, in MiB, that models running together leave free. When the NVIDIA card also runs the
 # display, raise it by what the display holds.
@@ -27,7 +30,8 @@ ram_reserve_mib = ${RAM_RESERVE_MIB}
 
 # --- llama.cpp: chat. RTX 20 to RTX 50, this model from 6 GB on. -----------------------------------
 # ai-ctl build llama.cpp
-# hf download unsloth/Qwen3-4B-GGUF Qwen3-4B-Q8_0.gguf --local-dir <models_dir>/llm/qwen3-4b
+# hf download unsloth/Qwen3-4B-GGUF Qwen3-4B-Q8_0.gguf \
+#   --revision 22c9fc8a8c7700b76a1789366280a6a5a1ad1120 --local-dir <models_dir>/llm/qwen3-4b
 
 #[[backends]]
 #id = "llama-native"
@@ -57,7 +61,8 @@ ram_reserve_mib = ${RAM_RESERVE_MIB}
 
 # --- whisper.cpp: speech to text. RTX 20 to RTX 50, this model from 6 GB on. ------------------------
 # ai-ctl build whisper.cpp
-# hf download ggerganov/whisper.cpp ggml-large-v3-turbo.bin --local-dir <models_dir>/stt/whisper-large-v3-turbo
+# hf download ggerganov/whisper.cpp ggml-large-v3-turbo.bin \
+#   --revision 5359861c739e955e79d9a303bcbc70fb988958b1 --local-dir <models_dir>/stt/whisper-large-v3-turbo
 
 #[[backends]]
 #id = "whisper-native"
@@ -78,7 +83,7 @@ ram_reserve_mib = ${RAM_RESERVE_MIB}
 # --- audio.cpp: text to speech. RTX 20 to RTX 50, this model from 10 GB on. -------------------------
 # ai-ctl build audio.cpp
 # hf download audio-cpp/audio.cpp-gguf Voxtral-4B-TTS-2603-GGUF/voxtral-4b-tts-2603-bf16.gguf \
-#   --local-dir <models_dir>/tts/voxtral-4b-tts
+#   --revision 02f5de92a82339ebb722ea6fdadc14b7bec43a7f --local-dir <models_dir>/tts/voxtral-4b-tts
 
 #[[backends]]
 #id = "audio-native"
@@ -102,11 +107,12 @@ ram_reserve_mib = ${RAM_RESERVE_MIB}
 # --- stable-diffusion.cpp: images. RTX 20 to RTX 50, this model from 24 GB on, with 32 GB of RAM. ---
 # ai-ctl build stable-diffusion.cpp
 # hf download unsloth/Qwen-Image-2.1-Turbo-GGUF qwen-image-2.1-turbo-Q8_0.gguf \
-#   --local-dir <models_dir>/image/qwen-image-2.1-turbo
+#   --revision bd53e520a64472adaff780da0b2f2d7eb1605e30 --local-dir <models_dir>/image/qwen-image-2.1-turbo
 # hf download Qwen/Qwen-Image-2.1 vae/diffusion_pytorch_model.safetensors \
-#   --local-dir <models_dir>/image/qwen-image-2.1-turbo
+#   --revision d26bb61231c349cf6b7896fa83353113880e1ba3 --local-dir <models_dir>/image/qwen-image-2.1-turbo
 # hf download Qwen/Qwen3-VL-8B-Instruct-GGUF Qwen3VL-8B-Instruct-Q8_0.gguf \
-#   mmproj-Qwen3VL-8B-Instruct-F16.gguf --local-dir <models_dir>/image/qwen-image-2.1-turbo
+#   mmproj-Qwen3VL-8B-Instruct-F16.gguf \
+#   --revision f982a07559d4a2f6c8744d840bf6fccab30eea96 --local-dir <models_dir>/image/qwen-image-2.1-turbo
 
 #[[backends]]
 #id = "sd-native"
@@ -140,7 +146,7 @@ ram_reserve_mib = ${RAM_RESERVE_MIB}
 # --- Basalt: chat. RTX 50 alone, this model from 24 GB on, with 32 GB of RAM. -----------------------
 # sudo dnf install uv; ai-ctl build basalt
 # hf download jesdga/Qwen3.8-27B-Basalt Qwen3.8-27B-QUASAR-NVFP4.basalt \
-#   --local-dir <models_dir>/llm/qwen3.8-27b-basalt
+#   --revision 10c9a90e0bf9e0809c37ae439c735647b835b74e --local-dir <models_dir>/llm/qwen3.8-27b-basalt
 
 #[[backends]]
 #id = "basalt-native"

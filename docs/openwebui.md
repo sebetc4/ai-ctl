@@ -66,7 +66,8 @@ first.
 
 ## 3. The Key
 
-Every request to the gateway but `/health` needs ai-ctl's key ([stack.md §7](stack.md#7-client-configuration)).
+Every request that reads data or runs a model needs ai-ctl's key
+([stack.md §7](stack.md#7-client-configuration)).
 OpenWebUI holds it in five settings, each pasted by hand: the chat's connection (§4), speech to
 text (§5), text to speech (§6), image generation and image editing (§7). Copy it to the clipboard
 without showing it:

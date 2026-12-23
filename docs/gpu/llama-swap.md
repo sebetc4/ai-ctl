@@ -60,7 +60,7 @@ What follows from it:
 
 ## The Backends
 
-An inventory serves up to five backends, each with one model or more. The models below are the RTX 5090
+An inventory's backends are of five kinds, each backend with one model or more. The models below are the RTX 5090
 Laptop's, each one's `vram_mib` its peak measured there:
 
 | Domain | Backend | What it is | GPU notes |

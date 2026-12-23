@@ -261,7 +261,7 @@ fn scenario() -> Result<Option<String>> {
         "`status` before any request reported {gateway:?}"
     );
 
-    // Nothing but the health check answers without the key.
+    // A route that reads data or runs a model asks for the key.
     for (method, path) in [
         ("GET", "/v1/models"),
         ("GET", "/running"),

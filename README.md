@@ -224,8 +224,9 @@ with the `kill` command that ends them: ai-ctl never stops a backend itself. On 
 `up` does nothing when the configuration is unchanged and refuses otherwise; `down`, then `up`,
 applies a changed inventory, build or llama-swap release, or the configuration of another ai-ctl.
 
-Every request to the gateway but `/health` needs ai-ctl's API key, which the first `up` creates in
+Every request that reads data or runs a model needs ai-ctl's API key, which the first `up` creates in
 `~/.local/state/ai-ctl/api-key`, readable by you only; the models' own servers hold it too.
+[docs/security.md](docs/security.md) §2 lists the routes that answer without it.
 [docs/stack.md](docs/stack.md) §7 says how OpenCode and the agents' client read it,
 [docs/openwebui.md](docs/openwebui.md) where OpenWebUI holds it.
 
@@ -329,7 +330,8 @@ ai-ctl completions fish > ~/.config/fish/completions/ai-ctl.fish
 
 The declarative list of what the gateway serves: backends, and the models they run, with their
 flags and VRAM budgets. ai-ctl generates the gateway configuration from it. The one
-`init` installs, [assets/inventory.toml](assets/inventory.toml), explains each setting in its comments.
+`init` installs, [assets/inventory.toml](assets/inventory.toml), gives an example of each engine; the
+table below gives every key.
 
 ```toml
 version = 2

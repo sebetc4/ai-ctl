@@ -459,8 +459,8 @@ pub enum InventoryError {
     NonFiniteValue { scope: String, flag: String },
     #[error(
         "gateway.listen `{0}` is not a loopback address, so the gateway would serve the network; \
-         set `expose = true` under [gateway] to allow it, every request but /health then needing \
-         ai-ctl's API key"
+         set `expose = true` under [gateway] to allow it, every request that reads data or \
+         runs a model then needing ai-ctl's API key"
     )]
     ExposedListen(SocketAddr),
     #[error(
@@ -2022,7 +2022,7 @@ mod tests {
             Inventory::new(parts).unwrap_err().to_string(),
             "gateway.listen `0.0.0.0:8080` is not a loopback address, so the gateway would \
              serve the network; set `expose = true` under [gateway] to allow it, every \
-             request but /health then needing ai-ctl's API key"
+             request that reads data or runs a model then needing ai-ctl's API key"
         );
     }
 

@@ -149,14 +149,14 @@ The gateway configuration generated for `tests/fixtures/inventory.toml`, a model
 it is committed.
 
 `tests/gateway_lifecycle.rs` runs `up`, a chat request through the gateway and `down` with the
-installed llama-swap and the real process, API and inventory adapters, in a scratch state
-directory; it checks that nothing but `/health` answers without the API key, and that the model's
-own server holds the key too. It has no libtest harness (`harness = false` in `Cargo.toml`): llama-swap runs the test
-binary itself as the model's llama-server, recognised by its `--alias` argument, and a fake GPU
-lists those fake llama-servers alive, so `down` waits for them as it waits for real ones. It is
-skipped, with the reason printed, when no llama-swap is installed, when port 5800, llama-swap's
-first model port, is taken, or when the user's systemd does not answer: the model's guard is the real
-binary, and makes a real scope.
+installed llama-swap and the real process, API and inventory adapters, in a scratch state directory;
+it checks that the gateway's models, state, log and unload answer 401 without the API key and
+`/health` 200, and that the model's own server holds the key too. It has no libtest harness
+(`harness = false` in `Cargo.toml`): llama-swap runs the test binary itself as the model's
+llama-server, recognised by its `--alias` argument, and a fake GPU lists those fake llama-servers
+alive, so `down` waits for them as it waits for real ones. It is skipped, with the reason printed,
+when no llama-swap is installed, when port 5800, llama-swap's first model port, is taken, or when
+the user's systemd does not answer: the model's guard is the real binary, and makes a real scope.
 
 `tests/guard.rs` runs the binary's `guard` with a script for `systemd-run`, two starts at once among
 its cases, then with the real one in two tests, a scope's limit and `status` reading what the model

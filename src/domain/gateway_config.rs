@@ -87,9 +87,9 @@ const UI_SESSION_REASON: &[&str] = &[
 /// Why llama-swap answers only a client that holds ai-ctl's API key,
 /// written beside its `apiKeys`.
 const API_KEYS_REASON: &[&str] = &[
-    "Every request but /health needs ai-ctl's API key, which `ai-ctl up` passes to",
-    "llama-swap in its environment, and llama-swap to each backend in its own;",
-    "sd-server and Basalt read it from the file `up` keeps it in.",
+    "Every request that reads data or runs a model needs ai-ctl's API key, which",
+    "`ai-ctl up` passes to llama-swap in its environment, and llama-swap to each",
+    "backend in its own; sd-server and Basalt read it from the file `up` keeps it in.",
 ];
 
 /// The paths under `/upstream/<model>` that start no stopped model:
@@ -2204,9 +2204,9 @@ mod tests {
 # memory only otherwise, and loses it when it stops.
 logToStdout: "proxy,upstream"
 
-# Every request but /health needs ai-ctl's API key, which `ai-ctl up` passes to
-# llama-swap in its environment, and llama-swap to each backend in its own;
-# sd-server and Basalt read it from the file `up` keeps it in.
+# Every request that reads data or runs a model needs ai-ctl's API key, which
+# `ai-ctl up` passes to llama-swap in its environment, and llama-swap to each
+# backend in its own; sd-server and Basalt read it from the file `up` keeps it in.
 apiKeys: ["${env.AI_CTL_API_KEY}"]
 
 # llama-swap keeps a line a request here, for the language models as for the

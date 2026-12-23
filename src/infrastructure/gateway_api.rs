@@ -69,8 +69,8 @@ fn proxy_address(url: &str) -> Option<SocketAddr> {
         .ok()
 }
 
-/// llama-swap's API on the loopback, which every route but `/health` answers
-/// only with ai-ctl's API key.
+/// llama-swap's API on the loopback: every route that reads data or runs a
+/// model answers only with ai-ctl's API key.
 pub struct LlamaSwapApi {
     key: KeyFile,
 }
