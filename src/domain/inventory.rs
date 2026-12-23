@@ -332,9 +332,9 @@ pub struct Gateway {
 }
 
 impl Gateway {
-    /// llama-server's `fit-target` in the shipped defaults: a model started
-    /// beside another finds the memory its `--fit` keeps free, and moves no
-    /// layer to the CPU.
+    /// llama-server's own default for `--fit-target`: a model started beside
+    /// another finds the memory its `--fit` keeps free, and moves no layer to
+    /// the CPU.
     pub const DEFAULT_VRAM_MARGIN_MIB: u32 = 1024;
 }
 

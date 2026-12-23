@@ -46,16 +46,13 @@ ram_reserve_mib = ${RAM_RESERVE_MIB}
 #repo = "unsloth/Qwen3-4B-GGUF"
 #dir = "llm/qwen3-4b"
 #ctx_size = 8192
-#vram_mib = 5084
+#vram_mib = 5618
 #ram_mib = 1372
 # Unloaded after 30 minutes idle; without it, a model stays until another needs its memory.
 #ttl = 1800
 #files = { model = "Qwen3-4B-Q8_0.gguf" }
 #
 #[models.flags]
-# The context's cache in 8 bits, half the memory of llama-server's own default.
-#cache-type-k = "q8_0"
-#cache-type-v = "q8_0"
 # Past conversations kept in RAM, in MiB. llama-server keeps 8192 by default, more than a machine of 16 GB
 # has left for it: raise it with the RAM, and ram_mib with it.
 #cache-ram = 1024
@@ -139,12 +136,12 @@ ram_reserve_mib = ${RAM_RESERVE_MIB}
 #llm_vision = "mmproj-Qwen3VL-8B-Instruct-F16.gguf"
 #
 #[models.flags]
-# The weights wait in RAM, each part on the card for its step alone: whole, they pass its memory.
+# The weights wait in RAM, each part on the card for its step alone, which leaves the card to the
+# image's own work: the largest, 2048×2048, takes nearly all of 24 GB even so.
 #offload-to-cpu = true
 # What this model was distilled for: 8 steps, with no guidance.
 #steps = 8
 #cfg-scale = 1.0
-#sampling-method = "euler"
 #sigmas = "qwen-image-2.1-turbo"
 
 
@@ -170,7 +167,6 @@ ram_reserve_mib = ${RAM_RESERVE_MIB}
 #files = { model = "Qwen3.8-27B-QUASAR-NVFP4.basalt" }
 #
 #[models.flags]
-# The context's cache in 4 bits and one request at a time: what lets this context fit in 24 GB.
+# The context's cache in 4 bits, which lets this context fit in 24 GB.
 #kv = "nvfp4"
-#max-running = 1
 # To read images, which Basalt leaves off by default, add `vision = "dynamic"`: the budgets hold them.
