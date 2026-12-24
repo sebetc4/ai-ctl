@@ -19,7 +19,7 @@ the user, which can read everything ai-ctl reads.
 | Another user of the machine | The gateway's port and every backend's port, on loopback | The API key, in a file and in process environments only the user can read; not on a backend's port taken before the backend binds it (§2), nor on the gateway's port taken while the gateway is down (§3), nor on a port of the host the web UI was opened at, to which the browser sends the UI's session (§3) |
 | A web page open in the user's browser | The same ports, through the requests the browser sends for it | The API key. CORS does not (§5) |
 | A container | The host's loopback, when its network leads there | The API key |
-| The network: the LAN, and over IPv6 whoever routes to the machine's global address | Nothing while `listen` is a loopback address. With `expose = true`, the gateway on `listen`'s addresses, every IPv4 and IPv6 address of the machine for `0.0.0.0` (§4) | Loopback. With `expose = true`, the key alone, sent in clear, once the firewall lets the port in (§4) |
+| The network: the LAN, and over IPv6 whoever routes to the machine's global address | Nothing while `listen` is a loopback address. With `expose = true`, the gateway on `listen`'s addresses, every IPv4 and IPv6 address of the machine for `0.0.0.0` (§4) | Loopback. With `expose = true`, the key alone, sent in clear, wherever the firewall lets the port in, as Fedora Workstation's does by default (§4) |
 | Code that runs as the user | Everything | Nothing: it can read the key (§3) |
 | Whoever writes the inventory, a release, a source tree, a model or an image ai-ctl runs, or pushes a tag of ai-ctl | Code run as the user | The checks of §7, which narrow who can change what runs, not what it does |
 
@@ -103,7 +103,7 @@ Loopback keeps the network out, not the machine's other users: every local proce
 ([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)); its backend binds it when the
 model starts on demand, and frees it when its `ttl` unloads it. A process that binds that port
 before the backend makes llama-server fail to bind and exit, but only after llama-swap's first
-health check: on 2026-10-18, llama-server `b11700` with the GPU visible exited 0.40 to 0.87 s
+health check: on an RTX 5090 Laptop, on 2026-10-18, llama-server `b11700` with the GPU visible exited 0.40 to 0.87 s
 after its start on a taken port, the official image 0.76 to 1.39 s, and llama-swap checks
 0.25 s after the start. llama-swap takes the
 squatter's 200 for the backend and forwards it every request for the model, the client's
@@ -292,10 +292,10 @@ log stream and use the GPU (finding 1 of the review of 2026-10-15).
   `cors-origins = "http://<name>:<port>"` under `[defaults.sd-server]` of the inventory. That
   opens the image models to that origin's pages too, with credentials: a page served there that
   holds the key reads their answers.
-- ai-ctl does not touch the firewall, which may be all that stands before an exposed gateway, or
-  nothing: Fedora Workstation's default zone lets in every port above 1024
-  (`/usr/lib/firewalld/zones/FedoraWorkstation.xml`), over IPv4 and IPv6 alike, so that the
-  gateway is on the network at once unless that zone was narrowed.
+- ai-ctl does not touch the firewall. Fedora Workstation's default zone lets in every port above
+  1024 (`/usr/lib/firewalld/zones/FedoraWorkstation.xml`, firewalld 2.4.4 on Fedora 44), over IPv4
+  and IPv6 alike: unless that zone was narrowed, an exposed gateway is on the network at once, the
+  key its one guard.
 - A client that holds the key and listens on the network opens the gateway to whoever reaches the
   client, whatever `listen` says: see OpenWebUI in §6.
 
@@ -532,8 +532,8 @@ Each run is held to ffmpeg's format and protocol whitelists, a file or a pipe
 
 ### Models
 
-ai-ctl neither downloads nor verifies models (user's decision, 2026-10-10, in
-[stack.md §5](stack.md#where-models-come-from)). A GGUF carries the chat template llama-server
+ai-ctl neither downloads nor verifies models
+([stack.md](stack.md#where-models-come-from)). A GGUF carries the chat template llama-server
 applies to every request, and a poisoned template changes the answers while the weights stay
 untouched. Doctor's remedy for a missing model file is
 `hf download <repo> <files> --revision <commit> --local-dir <dir>`. `<commit>` stays a placeholder
@@ -599,7 +599,7 @@ runs no code of the repository, only `gh` on the build's artifact, its sum check
 
 ai-ctl creates the state directory, and each directory under it, at mode 0700, so only the user
 reads the logs and the configuration, whatever the home directory's or `XDG_STATE_HOME`'s mode.
-The files in it take the mode the umask leaves (0644 under Fedora's default), the key's 0600 aside. A state
+The files in it take the mode the umask leaves (0644 under Fedora 44's default umask), the key's 0600 aside. A state
 directory already there keeps its mode: one made by an older ai-ctl, at 0755, is narrowed by hand
 with `chmod 700` on it and its `gateway` and `logs` directories. At llama-server's default verbosity, the log holds model loads, file paths, timings
 and token counts, not prompts or answers. The audio and image servers, as ai-ctl runs them, write
@@ -634,7 +634,7 @@ and the configuration directory keep the umask's mode: they hold no secret.
   probed in network namespaces on 2026-10-19.
 - Phase 0 of the `v2-review-fixes` roadmap, whose report records each probe and the live check of
   2026-10-16: the gateway `ai-ctl up` started, OpenCode and OpenWebUI through it.
-- [stack.md](stack.md) §5, §6.4 and §7; [llm/llama-cpp.md](llm/llama-cpp.md) §4; [llm/basalt.md](llm/basalt.md) §2.
+- [stack.md](stack.md), Where Models Come From, §6.4 and §7; [llm/llama-cpp.md](llm/llama-cpp.md) §4; [llm/basalt.md](llm/basalt.md) §2.
 - llama-swap v263's embedded guides *CORS and browser access* and *API keys*, extracted from the
   binary.
 - llama-swap v277's `internal/server/auth.go`, its refusal of Basic credentials across sites,
