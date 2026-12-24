@@ -1,11 +1,9 @@
 # LLM: llama.cpp
 
 llama.cpp's `llama-server` serves GGUF models. ai-ctl builds it, `ai-ctl build llama.cpp`, or runs
-its official images, and the gateway serves the inventory's `llama-server` models with it: today
-`qwen3.8-27b-llama`, the 27B should Basalt fail ([stack.md](../stack.md#decisions), 2026-12-15).
-This document says why llama.cpp, weighed against vLLM and SGLang in October 2026 before Basalt
-was measured; how it runs, from a native build or an official image; the 27B's VRAM budget; its
-arguments and settings behind the gateway; and what llama-server does natively. The models, the
+its official images, and the gateway serves the inventory's `llama-server` models with it.
+This document says what llama.cpp brings; how it runs, from a native build or an official image;
+and its arguments and settings behind the gateway. The
 gateway's common settings and the clients are in [stack.md](../stack.md), Basalt in
 [basalt.md](basalt.md), the GPU's sharing in [gpu/llama-swap.md](../gpu/llama-swap.md).
 
@@ -21,42 +19,6 @@ gateway's common settings and the clients are in [stack.md](../stack.md), Basalt
 | Router mode | Several models behind one endpoint, one in VRAM, switched by the request's `model` field. |
 | MTP | With one request, about 1.4× announced on dense models with 2 draft tokens. |
 | Startup | Loading in ~10–20 s *(estimated)*, against minutes for vLLM and SGLang (compilation, preallocation). |
-
-## 2. vLLM: a Second Engine, Tested on a Criterion
-
-**What would make it interesting:**
-
-- **NVFP4 W4A4** on Blackwell really uses the FP4 tensor cores. It speeds up **prefill** above all,
-  the weak point of a laptop GPU facing 40K-token agent prompts.
-- NVIDIA publishes `Qwen3.6-27B-NVFP4` (June 2026) and Unsloth an NVFP4 Qwen3.6-27B with MTP.
-
-**What holds it back here:**
-
-- vLLM's recipe of Qwen3.8-27B in NVFP4 does not fit in 24 GB (§1): it would mean going back to
-  Qwen3.6-27B, clearly weaker at agentic work ([stack.md §5](../stack.md#5-models)). Basalt's own
-  NVFP4 pack of the 27B fits ([basalt.md](basalt.md)).
-- The community figures for "one RTX 5090" (~80 tok/s, 218K context with NVFP4 and MTP) come from
-  the **desktop** card, which has 32 GB. They do not transfer to this 24 GB laptop.
-- Prefix caching for hybrid models (Gated DeltaNet) is still **experimental**: `align` mode, block
-  boundaries of 784 tokens on the 27B in LMCache's recipe. A July 2026 change added
-  `--enable-mamba-fine-grained-prefix-cache`, which can reuse a prefix ending mid-block, but only
-  under conditions (align mode, MTP or EAGLE speculative decoding); it is off by default.
-- One vLLM process serves one model, and startup is slow.
-- With sequential sub-agents, its main strength — the multi-request scheduler — goes unused.
-
-**Criterion to run the test**: **prefill dominates** the tasks' time — for example every call sends
-more than 30–40K new tokens and the prompt cache reuses little. Then compare "Qwen3.6-27B NVFP4 +
-vLLM" with "Qwen3.8-27B + llama.cpp" using the protocol of [bench.md](../bench.md).
-
-## 3. SGLang: Abandoned for This Machine
-
-- Same constraints as vLLM (everything in VRAM, Hugging Face formats), with no advantage of its own
-  here.
-- RadixAttention shines when **many concurrent requests** share a prefix. Sequentially, llama.cpp's
-  prompt cache already covers the case of an agent sending the same system prompt 20 times.
-- Few reliable reports on consumer RTX 50 cards. LMCache does not validate it for the hybrid Qwen
-  models.
-- **Only exception**: an orchestrator written with SGLang's frontend language.
 
 ## 4. Native Build or Official Image
 
@@ -107,25 +69,6 @@ and SELinux enforcing:
   guard marks a native one.
 - `--env LLAMA_API_KEY`: the key's variable, which llama-swap sets for the model's command, passes
   into the container.
-
-## 5. The 27B's VRAM Budget
-
-Estimated from its parts:
-
-| Item | GiB |
-|---|---|
-| UD-Q4_K_M weights | 15.4 |
-| MTP head + draft context | ~2.0 |
-| KV q8_0, 96K tokens | 3.2 |
-| DeltaNet state (1 slot) | ~0.15 |
-| Compute buffers (ubatch 1024) | ~1.5 |
-| **Total** | **~22.2** |
-
-Measured on 2026-12-20 by `ai-ctl bench run`, llama.cpp v1.2.0's native build, on the upload of
-2026-11-11, the context filled to its limit: 20876 MiB at its peak, 1.8 GiB under the estimate,
-and the inventory's `vram_mib` since; a 2048×2048 image read at the end of a conversation of 91K
-tokens raised nothing, the projector being on the CPU. It leaves 3.1 GiB of the GPU's 24043 usable
-MiB, provided the display runs on the iGPU.
 
 ## 6. Arguments Behind the Gateway
 
@@ -178,69 +121,6 @@ release, such as one from a commit, keeps the setting, its fix unknown.
 - **Idle unload**: the gateway's `ttl` stops an idle backend after 30 minutes; the next request
   starts it again. llama-server's own `--sleep-idle-seconds` is not used: it keeps the process and
   would reload the model on the next request, whatever else holds the VRAM by then.
-
-
-## 8. What llama-server Now Does
-
-| llm-ctl v1 feature | Native equivalent (October 2026) |
-|---|---|
-| `model list/info/switch` | INI presets, `GET /models`, `POST /models/load` and `/unload`, automatic switch with `--models-max 1` |
-| Readiness | `/health` (503 while loading), model states in `GET /models` |
-| `--lora` | `--lora`, `--lora-scaled`, `lora` per request on `/completion` |
-| `--draft` | `--spec-type` (`draft-mtp`, `draft-simple`, `draft-eagle3`, `ngram-*`…), `--spec-draft-model` |
-| `--warm` (prefix warming) | Automatic prompt cache in RAM; `--slot-save-path` with `POST /slots/{id}?action=save\|restore` |
-| Fitting into VRAM | `--fit` (on by default), `--fit-target` |
-| Freeing VRAM when idle | `--sleep-idle-seconds` |
-| OpenAI gateway | Chat completions, completions, Responses API, Anthropic Messages, routing by `model`. No Ollama API. |
-| Model registry and downloads | `-hf`, local cache, downloads through the router |
-
-## 9. Corrections to the March 2026 Analysis
-
-| March 2026 claim | October 2026 |
-|---|---|
-| llama.cpp: "basic per-session" KV, no sharing between requests | Wrong: prompt cache in RAM, slots, unified KV pool |
-| llama-server: sequential processing, flat throughput whatever the concurrency | Wrong: continuous batching on by default |
-| vLLM excluded because SGLang is faster on one GPU | On consumer Blackwell with hybrid Qwen models, vLLM is the most credible second engine (NVFP4 W4A4, MTP, Unsloth recipes); SGLang the least |
-| RadixAttention computes a system prompt sent 20 times only once | vLLM (prefix caching) and llama.cpp (prompt cache) do it too; sequentially, the advantage disappears |
-| Prebuilt llama.cpp binaries target sm_89, so compile for `120` | The official images ship `120a-real` kernels; a native build must target `120a` to match them |
-
----
-
-## Decisions
-
-### 2026-11-14 — llama.cpp built from its releases `vX.Y.Z`
-
-Decided with the user at the opening of the roadmap `release-0-3-1`, built in its phase 0: ai-ctl
-builds llama.cpp at its releases `vX.Y.Z`, which `latest`, `build outdated` and `build update`
-take, and never at its nightly tags `b<N>`. A release is built with `LLAMA_BUILD_IS_DEV=OFF`, as
-llama.cpp asks of a build from a release tag, so that `--version` prints `1.0.0` and not
-`1.0.0-dev`; llama.cpp's own binaries and images of a release are those of the nightly on its
-commit, which print `1.0.0-dev`. An installed `b<N>` build is not migrated: it reads as built from
-a commit, `build update` builds the newest release beside it, and `build use` goes back to it. It
-shapes §4 here, [stack.md §1](../stack.md#1-decisions-at-a-glance),
-[toolchain.md §5](../toolchain.md#5-machine-setup), and the recipe in [builds.md](../builds.md).
-
-- Set aside: the nightly tags `b<N>`, several a day, pre-releases built as development builds: a
-  production with several users runs the releases a project publishes, not its nightlies.
-- Set aside: code that recognises an installed `b<N>` build by its commit and renames it after
-  its release; building the release beside it costs a rebuild of the same commit, 16 s with
-  ccache on 2026-11-14.
-- Set aside: `LLAMA_BUILD_IS_DEV=OFF` among the options an installed build is compared with,
-  which would have had `doctor` fail, and `up` refuse, every installed nightly; the option only
-  changes the version the server prints.
-- Facts: llama.cpp has published a release `vX.Y.Z` each week since v0.8.0, of 2026-10-28,
-  marked Latest on GitHub; its `b<N>` are pre-releases, 99 of the 100 releases on its GitHub
-  page on 2026-11-14. `v1.0.0`, `b12359` and `v1.0.0-b12359-b1b770d` name one commit,
-  `b1b770d` (`git ls-remote`, 2026-11-14). `LLAMA_BUILD_IS_DEV`, on by default, sets the version
-  alone, its comment asking it off "when making a release from a release tag" (`CMakeLists.txt`
-  at `v1.0.0`), and `docs/release.md` asking it of "distributors building from a release tag".
-  The release `v1.0.0` links to the binaries of the nightly `b12359`, on its commit, and its
-  images are that nightly's, tagged again; `release.yml` and the Dockerfiles leave the option on
-  (`make-release.yml` and `release.yml` at `v1.0.0`, read in the review of 0.3.1, 2026-11-25).
-  llama.cpp's own CUDA 13 binaries have been built with CUDA 13.5 since 2026-11-06 (the backend
-  updates tour, 2026-11-13 and 2026-11-14).
-- Revisit: when llama.cpp stops publishing `vX.Y.Z` each week, or a fix ai-ctl needs waits in a
-  nightly for longer than a release.
 
 ---
 

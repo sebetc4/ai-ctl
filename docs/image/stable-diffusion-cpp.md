@@ -5,8 +5,7 @@ a VAE and one or more text encoders. It answers OpenAI's image endpoints, the
 stable-diffusion-webui API and job routes of its own, which make the videos.
 ai-ctl builds it, `ai-ctl build stable-diffusion.cpp`, and the gateway serves the inventory's
 `sd-server` models with it. This document says how it builds, runs, gets ready and answers, and what
-guards it, and what it meets with each model measured; [models.md](models.md) gives the models it
-serves. This machine built and measured
+guards it. This machine built and measured
 release `master-1203-da1c031` (2026-12-06), whose facts are dated 2026-12-06 and 2026-12-07, probed with nvcc 13.5.37, g++ 16.2.1 and
 llama-swap v277; it serves `master-1278-f5917dd`, built on 2026-12-21, whose facts are dated so. Every other fact below was probed on this machine
 on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `95b30906`,
@@ -21,7 +20,7 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
   The rest are 206 older `master-<hash>` tags and two `workflow-` tags. A pattern of
   `master-<N>-<hash>`, ordered by `<N>`, picks the releases.
 - **The release built.** `master-1278-f5917dd` is the current build, the one the gateway serves.
-  The models of [models.md](models.md) were measured on `master-1203-da1c031`, which can no longer
+  The models of an RTX 5090 Laptop were measured on `master-1203-da1c031`, which can no longer
   be built (below). `master-1257-9496c7b`, the newest release on 2026-12-18, is installed beside
   the current build for Ideogram 4.6 dev, which #2565 adds in `master-1218`, its bench run on it
   (roadmap `image-video-models`); no other model was measured on it. `ai-ctl build
@@ -118,8 +117,7 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
   no weight, the first request carried the load, which its job reported as its `loading` stage,
   and the VRAM llama-swap saw after the start was not the model's; with `--eager-load` that first
   job read every weight at once, without it each weight on its first use. Up to
-  `master-1098`, `--eager-load` loaded the weights before the server listened. [models.md](models.md) gives
-  each model's load.
+  `master-1098`, `--eager-load` loaded the weights before the server listened.
 - **Routes** (`examples/server/main.cpp`, `examples/server/routes_openai.cpp`):
   - `/`;
   - `GET /v1/models` answers one fixed model, `sd-cpp-local`;
@@ -201,7 +199,7 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
   `failed to listen on: <address>` and returns 1 (`examples/server/main.cpp:396-426` at
   `master-1257-9496c7b`). Until `master-1203` it logged "listening on" before `svr.listen` and
   returned 0 on its failure (2026-10-21), which ai-ctl's `listen-failure.patch` turned into 1,
-  the patch taken out of the recipe on 2026-12-18 (Decisions).
+  the patch taken out of the recipe on 2026-12-18.
   - The vendored cpp-httplib sets `SO_REUSEPORT` in place of `SO_REUSEADDR` on Linux, as
     whisper.cpp's does, so the server cannot bind a port where another process's
     connection is in TIME-WAIT, for up to 60 s. Reproduced with `python3 -m http.server` on the
@@ -211,8 +209,8 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
     (`thirdparty/httplib.h:2303`), the server setting no socket option.
   - A server binds a port a server of its own kind still listens on (2026-10-28,
     `master-1017-be48649`): both listen, and the kernel shares the connections between them.
-  - Decided: ai-ctl binds it with `SO_REUSEADDR` alone, as llama-server, by a patch of its own,
-    `reuse-address.patch` (§3; the user, 2026-10-28), set before `bind_to_port` since
+  - ai-ctl binds it with `SO_REUSEADDR` alone, as llama-server, by a patch of its own,
+    `reuse-address.patch` (§3), set before `bind_to_port` since
     `master-1213`. Probed on 2026-12-18 on `master-1257-9496c7b` as ai-ctl built it, Anima Turbo
     loaded: a second `sd-server` on the first's port exited 1 with
     `[E] failed to listen on: http://127.0.0.1:18977`, and one started on a port in TIME-WAIT after
@@ -288,7 +286,7 @@ on 2026-10-20 unless dated otherwise, at release `master-975-95b3090` (commit `9
 - **Up to `master-1098`** the sources held no key, and a pre-routing handler echoed the
   request's `Origin` with `Access-Control-Allow-Credentials: true`: any page could generate
   images on the GPU and read them. ai-ctl's builds of those releases carried a patch of its
-  own, `api-key.patch`, which the release's own key replaced (Decisions).
+  own, `api-key.patch`, which the release's own key replaced.
 
 ---
 
@@ -308,95 +306,6 @@ These facts come from the OpenWebUI image installed on this machine, version 0.1
   (`routers/images.py:614–618`, `:913–917`), and the steps come from the server's command line.
 
 ---
-
-## 5. What Each Model Meets
-
-What stable-diffusion.cpp met with each model this machine measured, served
-([models.md](models.md)) or set aside ([models-set-aside.md](models-set-aside.md),
-[first-three-models.md](first-three-models.md)): the release it was seen at, and the project's issue
-that reports it, None where this machine knows of none. A fault probed again at
-`master-1278-f5917dd`, the build ai-ctl serves, says so; the others were not.
-
-| Model | What it meets | Seen at | Upstream |
-|---|---|---|---|
-| Z-Image Turbo | Its publisher's attention weights, in three parts, are not loaded: `invalid tensor part`, the loader reading the first part alone (`ZImageConfig::detect_from_weights`) | `master-1196`, 2026-12-06 | None; ai-ctl's `z-image-parts.patch` (§1, Decisions) |
-| Z-Image Turbo | A reference sent to `POST /v1/images/edits` ends its server at the first step, `z_image.hpp:871: GGML_ASSERT(txt->ne[1] + img->ne[1] == pe->ne[3])`, with a core dump of 10.2 GB; llama-swap answers 502 and starts it again at the next request | `master-1203`, 2026-12-10; again at `master-1278`, 2026-12-21 | None |
-| The families without an edit | Nothing refuses a reference at the route: Z-Image L2P answers 500 `diffusion compute failed`, Krea 2 Turbo 500 `this text encoder accepts at most 0 media images`, Anima Turbo a mosaic of the photograph's colours, HiDream-O1-Image Dev, Iris-3B Turbo, ERNIE-Image Turbo, MOSS-Image SFT and SenseNova U1.5 an image that ignores it | `master-1203`, 2026-12-10 | None; their entries declare `image_input = false` |
-| HiDream-O1-Image Dev | Its edit ignores the reference, the native path dropping it, with the entry's sampler as with Euler and its publisher's noise for editing | `master-1203`, 2026-12-07 | None |
-| FLUX.3 Image Klein, Qwen-Image 2.1 Turbo | A mask sent to `POST /v1/images/edits` answers 500 at once, `mask_image requires init_image`: the route sends its images as references | `master-1203`, 2026-12-10 | #2603, in `master-1235`, sends a masked edit's first image as its `init_image`; not measured |
-| SenseNova U1.5 | It aborts at its first step, `GGML_ASSERT` in `conv2d.cu`: its convolutions stay in BF16, which CUDA's direct convolution, the `auto` choice, does not take | `master-1196`, 2026-12-06 | None; its entry sets `conv-direct = "auto,diffusion=off"` |
-| MiniMax-H3 FL2VA, HyperFlow H3 Flash FL2VA | At 1920×1088 and 124 frames, the fewest HyperFlow takes, the server dies as sampling begins, `CUDA error: an illegal memory access` in `ggml_backend_cuda_synchronize`, which the kernel logs as Xid 31, a write to an unmapped address. The clip's length decides it: at one step, 90 and 107 frames answer 200. With `--flash-attn off`, 124 frames abort on `ggml.c:7251: GGML_ASSERT(cgraph->n_nodes < cgraph->size)` | `master-1203`, 2026-12-06; HyperFlow again at `master-1278`, 2026-12-21 | None, #2225 being a split across GPUs; the family's largest size here 1280×736 |
-| LTX-2.5 distilled | It lost the prompt from about 25 frames on, where Lightricks' pipeline follows it on the same grid; gone at `master-1278`, two briefs followed at 121 frames, 2026-12-21 | `master-1203`, 2026-12-06 | #2220, fixed by #2594 in `master-1234` |
-| LTX-2.5 distilled | At 1920×1088 the VAE's decode asks 38,760 MiB in one buffer, is retried in temporal tiles and ends the server without a line | `master-1203`, 2026-12-06 | None; its largest size here 1280×736 |
-| LingBot-Video Dense | The still of an image-to-video job no longer reaches the text encoder since #2396, the move to DGL of 2026-11-22, the model's page still saying it does; a request passes it by `prompt_images` and `<image:…>` | `master-1203`, 2026-12-07; again at `master-1278`, 2026-12-21, the still's job taking the text encoding cached for the same prompt without it | None |
-| Fibo 2.0 Dev | A reference is refused from 2048×2048 on, "Reference images exceed the 4096-token context", where `master-1098` served it | `master-1203`, 2026-12-07 | #2623, fixed by #2627 in `master-1253`; not measured |
-| ERNIE-Image Turbo | Its publisher's text encoder, its tensors named `language_model.model.…`, is not loaded | `master-1203`, 2026-12-09 | None; a third party's repackaging ([models.md](models.md#2026-12-09--ernie-image-turbo-is-served-on-baidus-text-encoder-as-aratako-repackages-it)) |
-| Z-Image, ERNIE-Image | Their pages under `docs/` link Qwen3-4B-Instruct-2507 and Ministral-3-3B-Instruct-2512, where their publishers' encoders are Qwen3-4B and Ministral-3-3B-Base-2512; on the Instruct model ERNIE-Image Turbo's image lacked the laptop its prompt asked for | `master-1203`, 2026-12-07 | None |
-| Qwen-Image 2.1 | The guidance of 6.0 and the 20 steps of `docs/qwen_image_2.1.md` make a dark prompt's image near black | `master-1203`, 2026-12-06 | None |
-
----
-
-## Decisions
-
-### 2026-12-18 — sd-server's failed bind is its own; ai-ctl patches its bind alone
-
-The user's word in phase 3 of the roadmap `image-video-models`, on adding Ideogram 4.6 dev to the
-bench: ai-ctl's recipe changed so as to build the releases that serve it, the bench's night run on
-the working tree's binary and the release waiting for the inventory's task (that phase's report).
-The recipe drops `listen-failure.patch` and applies `reuse-address.patch` before `bind_to_port`
-(§1, §2).
-
-- Set aside: keeping `listen-failure.patch`, rebased, which would patch what `sd-server` does
-  itself since `master-1213`; releasing 0.4.2 before the bench's night; leaving Ideogram 4.6 dev out
-  until a later update.
-- Facts: `ai-ctl build stable-diffusion.cpp --ref master-1257-9496c7b` stopped on 2026-12-18,
-  `listen-failure.patch` not applying, `reuse-address.patch` failing on that patch's context alone
-  (`git apply --check` at `master-1218-1f84309` and `master-1257-9496c7b`); the server's failed bind
-  returns 1 at `master-1257-9496c7b`; the probes of §2 on the build the new recipe made.
-- Revisit: when `sd-server` sets its own socket options, which would end `reuse-address.patch`.
-
-### 2026-12-07 — sd-server takes the key from ai-ctl's file, by its own `--api-key-file`
-
-The session's call in phase 2 of the roadmap `image-video-models`, on moving the build to
-`master-1203-da1c031`: no patch carries the key (§3).
-
-- Set aside: a patch reading `LLAMA_API_KEY`, as the two speech servers have, a patch to carry at
-  each release; `--api-key`, which shows the key on the command line.
-- Facts: since `master-1131`, `sd-server` requires the key by its own option, and since
-  `master-1133` answers 403 to a foreign origin (§3, probed on 2026-12-07). It costs an exception to
-  [security.md §3](../security.md#3-the-api-key): a model started after the key file changed
-  takes the new key while the gateway keeps the old one until `down` and `up`.
-- Revisit: when the key's file changes form, or `sd-server` reads its key from its environment.
-
-### 2026-12-07 — Z-Image's attention weights are loaded in three parts, by a patch of ai-ctl's
-
-The session's call in phase 1 of the roadmap `image-video-models`, on 2026-12-06, carried into
-ai-ctl's recipe in its phase 2 as `z-image-parts.patch` (§1): sd.cpp's loader sums the three parts
-of a Z-Image `qkv` weight, as diffusers' `to_q`, `to_k` and `to_v` give it, where it read the first
-part alone. Without it, Z-Image Turbo, converted by sd-cli from its publisher's diffusers shards
-([models.md §3](models.md#3-downloads)), does not load: `invalid tensor part`, the loader finding
-1 key-value head for 30 (`ZImageConfig::detect_from_weights`). With it, the model made its image in
-10.3 s, its load included.
-
-- Set aside: Z-Image Turbo left out until a release loads its publisher's weights, a model phase 1
-  kept.
-- Facts: no release up to `master-1203-da1c031` sums the parts, and no issue of the project's was
-  open on it on 2026-12-06; the patch applies to `master-1204-682da3a` (2026-12-07).
-- Revisit: at each move of the build to a newer release, whose notes are read for a loader that
-  takes the three parts; the patch is then removed.
-
-### 2026-12-07 — A video is asked by one request that waits for it
-
-The session's call in phase 2 of the roadmap `image-video-models`, put to the user with the note
-to ai-task: `POST /upstream/<model>/sdcpp/v1/vid_gen?wait=true`, by ai-ctl's
-`wait-for-job.patch`, with `upstream.ignorePaths` written for the jobs' routes (§2). It is the one
-form where llama-swap sees the model busy, from the queue to the result.
-
-- Set aside: the polled job as it is, a clip of up to 13 minutes lost to any other client's
-  request; a wait on the job's own route, the job unguarded between the submission's answer and
-  the wait, which a request already queued takes.
-- Facts: the probes of 2026-12-07 through llama-swap v277 (§2).
-- Revisit: when llama-swap counts a job as a request in flight, or sd-server's API waits natively.
 
 ## Sources
 

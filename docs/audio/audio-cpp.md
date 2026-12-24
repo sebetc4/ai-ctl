@@ -7,8 +7,7 @@ safetensors. ai-ctl builds it, `ai-ctl build audio.cpp`, and the gateway serves 
 what guards it, and which models it serves. Every fact below was probed on this
 machine on 2026-10-20 unless dated otherwise, at release `v0.9.2` (commit `0097d365`,
 2026-10-15), with nvcc 13.4.92, g++ 16.2.1 and llama-swap v263. ai-ctl's build has been at
-`v0.9.5` (commit `61c7838b`, 2026-11-14) since 2026-11-16, with nvcc 13.5.37: §4 gives its key's
-probe and §5 the peaks the inventory budgets.
+`v0.9.5` (commit `61c7838b`, 2026-11-14) since 2026-11-16, with nvcc 13.5.37.
 
 ---
 
@@ -20,10 +19,6 @@ probe and §5 the peaks the inventory budgets.
 - **Releases.** 28 tags. The releases are `vX.Y.Z`, beside suffixed tags
   (`v0.9.2-drama3-base-small`, `v0.8.2-audio8-perf-hotfix`), older `release-0.N` tags and test
   tags. A strict `vX.Y.Z` pattern picks the plain releases.
-- **Why it stays whole** (user's decision, 2026-10-20). audio.cpp is kept for benches and
-  comparisons, not only for the uses whisper.cpp does not cover. It serves the text-to-speech
-  models kept (Qwen3-TTS, Fish Audio S2 Pro and Voxtral 4B TTS) and Qwen3-ASR beside whisper.cpp
-  for speech-to-text ([whisper-cpp.md](whisper-cpp.md)).
 
 ---
 
@@ -148,8 +143,8 @@ probe and §5 the peaks the inventory budgets.
   `https://attacker.example` gets 404. But a JSON body is parsed whatever its `Content-Type`, so
   a `POST` with `Content-Type: text/plain`, which a page sends without preflight, is executed. A
   page can thus run a synthesis on the GPU or `unload_all_models`, without reading the answer.
-- **Decided: a patch of ai-ctl's own** (user's decision, 2026-10-20), the same decision as for
-  whisper.cpp ([whisper-cpp.md §3](whisper-cpp.md#3-the-key)), with the same options set aside.
+- **A patch of ai-ctl's own** makes the server require the key, as for
+  whisper.cpp ([whisper-cpp.md §3](whisper-cpp.md#3-the-key)).
   ai-ctl's recipe applies it to every build: `src/domain/patches/audio.cpp/api-key.patch`.
 - **The prototype**, against `v0.9.2` (`app/server/request_dispatch.h`, `app/server/main.cpp`,
   +29):
@@ -171,67 +166,17 @@ probe and §5 the peaks the inventory budgets.
 
   Behind llama-swap, with `env: ["LLAMA_API_KEY=${env.AI_CTL_API_KEY}"]`, the health check
   passes without a key, and a speech and the voice list answer 200 with it.
-- **Rebased on `v0.9.3`** (2026-10-28), whose `RequestDispatcher::handle` takes an
-  `additional_routes` argument and which both runtimes still call for every request: the same
-  added lines, the check still at the top. Probed on the server ai-ctl built: without the key it
-  exits 1; without the key or with a wrong one, a `GET` of the voices, the speech `POST`, an
-  `OPTIONS` preflight and a `text/plain` `POST` from another origin get 401; with `Bearer` or
-  `X-Api-Key`, they pass; no `Access-Control-*` header.
-- **Rebased on `v0.9.4`** (2026-11-09), where `app/server/main.cpp` gained an include beside the
-  patch's and an option before its check: the same added lines, the check still at the top of
-  `RequestDispatcher::handle`, which both runtimes still call for every request. `POST
-  /v1/models/load`, which `v0.9.4` sends to a loader of installed packages, stays behind it.
-  Probed on the server ai-ctl built: without the key it exits 1, "LLAMA_API_KEY is not set";
-  without the key or with a wrong one, `GET /`, `GET /v1/models`, the voices, the speech `POST`,
-  `POST /v1/models/load`, `/v1/models/unload`, `/v1/tasks/run`, an `OPTIONS` preflight and a
-  `text/plain` `POST` from another origin get 401, and `GET /health` 200; with `Bearer` or
-  `X-Api-Key`, the voices answer 200; no `Access-Control-*` header.
-- **Rebased on `v0.9.5`** (2026-11-16): the patch applies at an offset of 8 lines, the check
-  still at the top of `RequestDispatcher::handle`, which both runtimes still call for every
-  request. Probed on the server ai-ctl built, Qwen3-TTS with `lazy_load` on: the same answers as
-  at `v0.9.4`, route by route, and SIGTERM ends it with 0.
 
 ---
 
 ## 5. Models
 
-The rule of [stack.md §5](../stack.md#where-models-come-from) applies: the publisher's files when
+A model's files are its publisher's when
 audio.cpp reads their format, failing that the project's own GGUF conversions in
-`audio-cpp/audio.cpp-gguf`. The project's GGUF of Qwen3-TTS is therefore not used, since audio.cpp
+`audio-cpp/audio.cpp-gguf`, each checked as [stack.md](../stack.md#where-models-come-from) says. The project's GGUF of Qwen3-TTS is therefore not used, since audio.cpp
 reads Qwen's safetensors. Fish Audio publishes `fishaudio/s2-pro` as two safetensors shards and a
 `codec.pth`, a pickle, under names audio.cpp's spec does not read. Mistral publishes Voxtral as
 `consolidated.safetensors` with voices as `.pt` pickles. Both come from the project's GGUF.
-
-| Directory | Family, task | Repository and commit | Files | Licence |
-|---|---|---|---|---|
-| `tts/qwen3-tts-1.7b-base` | `qwen3_tts`, TTS with voice cloning | `Qwen/Qwen3-TTS-12Hz-1.7B-Base` `fd4b2543` | the package's eight files, 4.2 GiB | Apache-2.0 |
-| `tts/fish-audio-s2-pro` | `fish_audio`, TTS with voice cloning | `audio-cpp/audio.cpp-gguf` `02f5de92` | Q8_0 (6.32 GB) and BF16 (10.23 GB) GGUF | Fish Audio Research License, non-commercial |
-| `tts/voxtral-4b-tts` | `voxtral_tts`, TTS with 20 preset voices, no cloning | `audio-cpp/audio.cpp-gguf` `02f5de92` | BF16 GGUF (8.03 GB) | CC-BY-NC-4.0 |
-| `stt/qwen3-asr-1.7b` | `qwen3_asr`, speech-to-text | `Qwen/Qwen3-ASR-1.7B-hf` `bcd2b5b7` | seven files, 4.1 GB | Apache-2.0 |
-
-```bash
-hf download Qwen/Qwen3-TTS-12Hz-1.7B-Base \
-  config.json generation_config.json merges.txt model.safetensors tokenizer_config.json \
-  vocab.json speech_tokenizer/config.json speech_tokenizer/model.safetensors \
-  --revision fd4b254389122332181a7c3db7f27e918eec64e3 \
-  --local-dir "$MODELS_DIR/tts/qwen3-tts-1.7b-base"
-hf download audio-cpp/audio.cpp-gguf \
-  Fish-Audio-S2-Pro-GGUF/fish-audio-s2-pro-q8_0.gguf Fish-Audio-S2-Pro-GGUF/fish-audio-s2-pro-bf16.gguf \
-  --revision 02f5de92a82339ebb722ea6fdadc14b7bec43a7f \
-  --local-dir "$MODELS_DIR/tts/fish-audio-s2-pro"
-hf download audio-cpp/audio.cpp-gguf \
-  Voxtral-4B-TTS-2603-GGUF/voxtral-4b-tts-2603-bf16.gguf \
-  --revision 02f5de92a82339ebb722ea6fdadc14b7bec43a7f \
-  --local-dir "$MODELS_DIR/tts/voxtral-4b-tts"
-hf download Qwen/Qwen3-ASR-1.7B-hf \
-  chat_template.jinja config.json generation_config.json model.safetensors processor_config.json \
-  tokenizer.json tokenizer_config.json \
-  --revision bcd2b5b7f32b480ab5790554cfa8347f246a14f3 \
-  --local-dir "$MODELS_DIR/stt/qwen3-asr-1.7b"
-```
-
-Every file was checked on 2026-10-20 or 2026-10-21. Each LFS file's SHA-256 equalled the Hub's
-`lfs.oid` at the commit above, and each small file's git blob SHA-1 equalled its `oid`.
 
 - **Qwen3-TTS** is the eight files of audio.cpp's package `qwen3_tts_1_7b_base_safetensors`,
   exactly what Qwen publishes. It clones a voice, and a request without a reference fails with
@@ -251,107 +196,6 @@ Every file was checked on 2026-10-20 or 2026-10-21. Each LFS file's SHA-256 equa
   default `casual_male`; `fr_male` and `fr_female` among them). It speaks en, fr, es, de, it, pt,
   nl, ar and hi. With no `seed` in the request, the acoustic seed is random, so two runs of one
   sentence differ.
-
-**Measured** with each server alone on the GPU, which held 15 MiB before. Each start was cold,
-after `POSIX_FADV_DONTNEED` on the weights, with `lazy_load` false.
-
-The text-to-speech request was one English and one French sentence:
-- the cloning models took JFK's English recording as the reference voice, a placeholder until the
-  user's;
-- Voxtral took `neutral_female` for the English and `fr_female` for the French.
-
-The answer is a 16-bit mono WAV, at 24 kHz for Qwen3-TTS and Voxtral and 44.1 kHz for Fish.
-
-| Model, weights | Ready, cold | Peak VRAM | English | French |
-|---|---|---|---|---|
-| Qwen3-TTS, native | 2.67 s | 6025 MiB | 3.13 s for ~8 s of audio | 2.04 s for ~10 s |
-| Qwen3-TTS, `weight_type` `q8_0` | 5.89 s | 4759 MiB | 2.79 s | 1.89 s |
-| Fish S2 Pro, Q8_0 | 6.78 s | 7953 MiB | 4.59 s for ~9.5 s | 4.56 s for ~10 s |
-| Fish S2 Pro, BF16 | 12.26 s | 11199 MiB | 6.36 s | 5.97 s |
-| Voxtral 4B TTS, Q8_0 (2026-10-21), not kept | 2.36 s | 5305 MiB | 2.07 s for 11.1 s | 1.16 s for 7.8 s |
-| Voxtral 4B TTS, BF16 (2026-10-21) | 3.92 s | 8459 MiB | 2.64 s for 10.5 s | 1.44 s for 6.7 s |
-
-Qwen3-ASR 1.7B was ready in 2.35 s, cold, with a peak of 4903 MiB. It transcribed JFK's 11 s in
-0.47 s and a French WAV of 9.5 s in 0.31 s, both word for word. Its comparison with whisper on
-the user's recordings, and the use each reader keeps, are in
-[whisper-cpp.md §4](whisper-cpp.md#4-models).
-
-**The outputs read back** by whisper large-v3, large-v3-turbo and Qwen3-ASR, each request with its
-language. This is a reading by machine of synthetic speech: it ranks the outputs, not the
-readers, and the ear decides. The French sentence was "Le vif renard brun saute par-dessus le
-chien paresseux. Ceci est un essai de synthèse vocale locale sur une seule carte graphique."
-
-- Every English output was read word for word, except "A quick" for "The quick" in turbo's
-  reading of Voxtral Q8_0.
-- Voxtral's French, at both precisions, was read word for word by all three readers.
-- Fish BF16's French was read exactly by Qwen3-ASR, and as "Les vifs renards bruns sautent…" by
-  both whisper models.
-- Fish Q8_0's French first sentence was misread by all three readers.
-- Qwen3-TTS's French was poor at both precisions, for large-v3-turbo and Qwen3-ASR alike.
-
-**Compared on the user's voice**, from 2026-10-21 to 2026-10-28, each server alone on the GPU. The
-reference of both cloning models is the user's French recording, 37 s, converted to 16-bit mono at
-44.1 kHz and taken whole, since neither family's spec sets a limit on its length. With it,
-Qwen3-TTS's French is intelligible where JFK's reference made it poor. Voxtral took `fr_male` and
-`fr_female` in French, `neutral_male` and `neutral_female` in English. The text was one French and
-one English paragraph, each with a date and an hour. A request without `seed` takes a random one,
-so each output is one draw:
-
-| Model, weights | French: time for audio | English: time for audio |
-|---|---|---|
-| Qwen3-TTS, native | 14.5 s for 17.3 s | 6.7 s for 21.4 s |
-| Qwen3-TTS, `q8_0` | 13.3 s for 16.3 s | 4.9 s for 18.6 s |
-| Fish S2 Pro, Q8_0 | 10.9 s for 18.6 s | 10.0 s for 19.6 s |
-| Fish S2 Pro, BF16 | 13.5 s for 17.3 s | 13.4 s for 19.6 s |
-| Voxtral 4B TTS, Q8_0, the male voices | 3.7 s for 20.2 s | 3.1 s for 20.0 s |
-| Voxtral 4B TTS, BF16, the male voices | 4.9 s for 19.0 s | 4.4 s for 19.9 s |
-
-Qwen3-TTS's French times above are each the first request after a start. On 2026-10-23, on the
-seeds 11, 22 and 33 at each precision, that first request took 8.8 to 9.6 s for 17 s of French.
-After it, the French took 3.6 to 4.4 s for 17 to 18 s, and the English 3.5 to 4.6 s for 16 to
-20 s: warm, Qwen3-TTS is as fast as Voxtral BF16. Fish S2 Pro Q8_0 with its tags took 9.9 to
-10.9 s for 18.6 to 22.0 s.
-
-**The peaks the inventory budgets**, measured on 2026-11-16 at `v0.9.5` through ai-ctl's gateway,
-every model unloaded before each request, NVML's memory sampled every 100 ms from idle to the
-answer, no other process on the GPU but the desktop's 4 MiB (`nvidia-smi pmon`). The peaks above
-were taken with JFK's 11 s as the reference and as the audio. Behind the gateway, the cloning
-models take the longest reference of the user's voice library, 38.56 s; on 2026-10-29, with one
-of 40.6 s since cut, Fish S2 Pro Q8_0 beside Qwen3-TTS and Voxtral answered 500 "failed to
-allocate Fish DAC codec encode graph". The French text is one paragraph of 227 characters, then
-the same four times, no request giving `language`. Each cell gives the answer's time, the load
-included, and the peak:
-
-| Model | Request | One paragraph | Four | Larger peak, 2026-10-29 |
-|---|---|---|---|---|
-| Qwen3-TTS, native | reference of 38.56 s | 14.6 s, 6686 MiB | 19.1 s, 6902 MiB | 6914 MiB |
-| Qwen3-TTS, `q8_0` | reference of 38.56 s | 15.8 s, 5318 MiB | 20.0 s, 5530 MiB | 5542 MiB |
-| Fish S2 Pro, Q8_0 | reference of 38.56 s | 16.8 s, 10084 MiB | 40.3 s, 10084 MiB | 10310 MiB |
-| Fish S2 Pro, BF16 | reference of 38.56 s | 25.5 s, 12610 MiB | 53.9 s, 12610 MiB | 12768 MiB |
-| Voxtral 4B TTS, BF16 | `fr_female` | 7.9 s, 8444 MiB | 15.3 s, 8446 MiB | 8446 MiB |
-
-The reference weighs on Fish, whose codec encodes it whole, and the text a little on Qwen3-TTS:
-Fish's peaks fell by 226 and 158 MiB with a reference 2 s shorter. Qwen3-ASR reads audio in
-chunks of 30 s at most (`audio_chunk_duration_sec`, `model_specs/qwen3_asr.json`): it peaked at
-5550 MiB on 60 s of French, in 6.8 s, as on 180 s, in 9.0 s, 5548 MiB on 2026-10-29, where
-whisper large-v3 stayed at 3896 MiB. Each budget of the inventory is the larger peak.
-
-The user's verdicts by ear, on 2026-10-23 and 2026-10-28:
-- **Qwen3-TTS** is the most natural in French, strikingly realistic at its best, at both
-  precisions. The seed changes the delivery more than the precision does: the best output of each
-  precision came from a different seed. Every French output says "vingt et un heure" for "vingt
-  et une heure". In English, with the French reference, it keeps a French accent and says "2026"
-  in French in six outputs of six, `language` `en` included; an English reference was not
-  probed.
-- **Fish S2 Pro** copies the voice well, but its delivery is slow and empty of emotion at both
-  precisions. With its tags, its English gains a real emotion and comes well above Qwen3-TTS's;
-  its French stays flat.
-- **Voxtral 4B TTS** has little dynamism, little emotion and less personality on its presets. Its
-  BF16 is a little better than its Q8_0; read back by whisper, it renders the date and the hour,
-  where the Q8_0's `fr_female` read "21 arches 45". It is the only model with voices ready
-  without a reference recording.
-- A reading back by machine judges the numbers badly: whisper wrote the hour "21h45" in the
-  French outputs where the ear hears "vingt et un heure".
 
 ---
 

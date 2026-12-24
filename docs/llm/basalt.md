@@ -4,14 +4,12 @@
 CUDA engine under a server written in Python, `basalt serve`, which reads one file per model, its
 `.basalt` pack, the weights in NVFP4 with their drafters and vision tower inside. Its server speaks
 the APIs of OpenAI and Anthropic, `/v1/chat/completions`, `/v1/responses` and `/v1/messages` among
-them (`docs/api.md` at v0.10.0). At 8K it decodes the 27B at 154 tokens a second, where llama.cpp
-gives 79, and Qwen4-35B-A3B at 320 ([bench-results.md](../bench-results.md)).
+them (`docs/api.md` at v0.10.0).
 
 ai-ctl builds it, `ai-ctl build basalt`, and the gateway serves the inventory's `basalt` models
-with it: `qwen3.8-27b-basalt` and `qwen4-35b-a3b-basalt`
-([stack.md](../stack.md#decisions), 2026-12-15). This document says how it builds, runs, loads
-and fails, and its arguments and settings behind the gateway. The models and their packs, their
-budgets and the clients are in [stack.md](../stack.md), llama.cpp in [llama-cpp.md](llama-cpp.md),
+with it. This document says how it builds, runs, loads
+and fails, and its arguments and settings behind the gateway. The gateway's common settings and
+the clients are in [stack.md](../stack.md), llama.cpp in [llama-cpp.md](llama-cpp.md),
 the GPU's sharing in [gpu/llama-swap.md](../gpu/llama-swap.md).
 
 ---
@@ -45,7 +43,7 @@ the GPU's sharing in [gpu/llama-swap.md](../gpu/llama-swap.md).
   a conversation of 147,087, by some 30 MiB, nothing else on the GPU; after 140K tokens the GPU
   peaked at 23,893 MiB while it read, its `vram_mib` (the refusal probed on 2026-12-20 on v0.8.0, the
   rest on 2026-12-21 on v0.10.0, roadmap
-  `basalt-adoption`; [stack.md](../stack.md#decisions)). Qwen4-35B-A3B read it after 521K.
+  `basalt-adoption`). Qwen4-35B-A3B read it after 521K.
 - **While it loads and when it fails.** `/health` answers 503 until the model is loaded, without a
   `loaded` key while Basalt checks the model's flags, then 200 with `"loaded": true`. A load Basalt
   refuses, such as a context whose KV the free VRAM cannot hold, has `/health` answer 200 with
@@ -98,10 +96,9 @@ take out those llama-swap would pass on from its own environment.
 By `[defaults.basalt]` unless a model says otherwise:
 
 - **`max-running = 1`**: one request at a time, which gets the whole context.
-- **`kv = "nvfp4"`**: about half of `int8`'s memory, which lets the contexts of
-  [stack.md §6.2](../stack.md#62-vram-budgets) fit the card. Its answers show no loss against
-  `int8` up to 70K tokens, the deepest measured
-  ([stack.md, Decisions](../stack.md#2026-12-21--the-kv-in-nvfp4-set-per-model)). Should a model's
+- **`kv = "nvfp4"`**: about half of `int8`'s memory, which lets longer contexts
+  fit the card. Its answers show no loss against
+  `int8` up to 70K tokens, the deepest measured. Should a model's
   turn incoherent at longer contexts, `kv = "int8"` under its own `[models.flags]` changes that
   model alone, at the gateway's next `down` then `up`, nothing built again. Its `vram_mib` and
   `ram_mib`, measured in `nvfp4`, are then measured again. Qwen4-35B-A3B keeps its 524,288 tokens,

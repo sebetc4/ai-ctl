@@ -2,8 +2,7 @@
 
 What native builds need on Fedora with an NVIDIA GPU, how to install it on a fresh machine, how to
 change the CUDA version or the Fedora release without breaking the driver, what else ai-ctl needs
-on the machine, from the container tooling to the gateway, and the record of what was run on this
-machine. ai-ctl never installs anything: `ai-ctl doctor` checks every point below
+on the machine, from the container tooling to the gateway. ai-ctl never installs anything: `ai-ctl doctor` checks every point below
 and prints these commands as remedies.
 
 ---
@@ -212,9 +211,6 @@ order a fresh machine takes it.
      --local-dir "$MODELS_DIR/llm/qwen4-35b-a3b/basalt"
    ```
 
-   The speech and image models' downloads are in their documents
-   ([audio/](audio/README.md), [image/models.md](image/models.md#3-downloads)).
-
 4. **Inventory and check**: `ai-ctl init --models-dir "$MODELS_DIR"` installs the inventory, then
    `ai-ctl doctor` checks every point of this section and prints a remedy for each problem.
 5. **Native build**: `ai-ctl build llama.cpp` compiles the newest release, `vX.Y.Z`, for the
@@ -237,134 +233,6 @@ says what each option does.
   with the `busctl` command `ai-ctl doctor` prints.
 - Display on the iGPU (hybrid mode), to keep the whole VRAM.
 - Monitoring: `nvidia-smi`, `curl -s localhost:8080/models`.
-
----
-
-## 6. Record of This Machine
-
-Newest first. Every change to the driver, the toolkit, the compilers or their repositories, and
-to the cargo tools the reviews run, is recorded here with the commands run.
-
-### 2026-11-14 — CUDA 13.5 beside 13.4
-
-Before: CUDA 13.4 toolkit (`nvcc` 13.4.92), `/usr/local/cuda` on `/usr/local/cuda-13.4`; driver
-620.70.06, whose CUDA version is 13.5. `nvcc` 13.5's `crt/host_config.h`, read from its package
-before the install, accepts GCC 16 at most, as 13.4's does.
-
-```bash
-sudo dnf install cuda-toolkit-13-5
-```
-
-`dnf history` transaction 397, 2026-11-14 10:24 UTC: 62 packages of 13.5 from `cuda-fedora44`,
-no driver package among them.
-
-After: `nvcc` 13.5.37 under `/usr/local/cuda-13.5`, which `/usr/local/cuda` and
-`/usr/local/cuda-13` now point at; `doctor` picks it with the default `g++` 16.2.1. 13.4 stays
-installed until the backends built with 13.5 are checked, to go back by §3; the builds made with
-13.4 still load its libraries, through their `RUNPATH`.
-
-### 2026-11-12 — Driver 615.78.08 → 620.70.06; NVIDIA Container Toolkit 1.20.1 → 1.20.2
-
-Before: driver and kernel module 615.78.08 from RPM Fusion (CUDA 13.4), CUDA 13.4 toolkit
-(`nvcc` 13.4.92) from `cuda-fedora44`, NVIDIA Container Toolkit 1.20.1, kernel `7.3.3-200.fc44`.
-
-```bash
-sudo dnf upgrade
-```
-
-`dnf history` holds the transactions (times in UTC):
-
-| ID | Time | What |
-|---|---|---|
-| 392 | 2026-11-12 19:45 | `dnf upgrade`: `akmod-nvidia` and `xorg-x11-drv-nvidia-cuda`, with their eight NVIDIA dependencies, 615.78.08 → 620.70.06 from `rpmfusion-nonfree-updates`; `nvidia-container-toolkit`, its base and its two libraries, 1.20.1 → 1.20.2 from `nvidia-container-toolkit` |
-| 393 | 2026-11-12 19:53 | akmods: `kmod-nvidia` 620.70.06 for kernel `7.3.3-200.fc44` |
-
-`dnf history info 392` lists the packages. Until the reboot, the loaded module stayed at
-615.78.08 under the libraries of 620.70.06: `nvidia-smi` failed with "Failed to initialize NVML:
-Driver/library version mismatch", and so did `doctor`'s GPU check, which made `build` refuse.
-
-After the reboot on 2026-11-13: driver and kernel module 620.70.06, whose CUDA version is 13.5
-(`nvidia-smi`: CUDA UMD 13.5). `nvidia-cdi-refresh` ran at boot and rewrote
-`/var/run/cdi/nvidia.yaml` for 620.70.06, no command typed. The toolkit was not touched: `nvcc`
-13.4.92; the backends built with it run on the new driver (`llama-server --list-devices` of
-b12227 lists the GPU) and `doctor` passes. The fallback kernel `7.2.15-200.fc44` keeps
-`kmod-nvidia` 615.78.08.
-
-### 2026-11-06 — Rust 1.97.1 → 1.99.1, pinned by the repository; rustup 1.29.0 → 1.29.3
-
-Before: rustup 1.29.0, installed from rustup.rs in `~/.cargo/bin`, its `stable` toolchain at
-1.97.1 of 2026-07-14, the default; no toolchain file in the repository. rustup's newest stable was
-1.99.1, of 2026-10-13.
-
-```bash
-rustup show active-toolchain   # in the repository, rust-toolchain.toml written
-rustup toolchain install       # the toolchain the file names
-```
-
-After: `1.99.1-x86_64-unknown-linux-gnu`, its minimal profile with `clippy` and `rustfmt`, active
-in the repository by `rust-toolchain.toml`: rustc 1.99.1 (58cf8f9c3 2026-10-13), cargo 1.99.1,
-clippy 0.1.99, rustfmt 1.10.0. `rustup show active-toolchain` installed it, rustup installing a
-toolchain file's toolchain at its first use; `rustup toolchain install` then found it installed
-and updated rustup itself to 1.29.3, of 2026-11-02, rustup's self-update being on. `stable` stays
-at 1.97.1, the default outside the repository. The cargo tools in `~/.cargo/bin` were not
-touched; in the repository they run on 1.99.1.
-
-### 2026-11-02 — cargo-deny 0.20.2
-
-Before: no `cargo-deny`; `cargo-audit` 0.22.2 and `cargo-mutants` 27.1.0 in `~/.cargo/bin`,
-installed on 2026-10-13, before this record held the cargo tools. rustc 1.97.1.
-
-```bash
-cargo install --locked cargo-deny@0.20.2
-```
-
-After: `cargo-deny` 0.20.2 in `~/.cargo/bin`, built in 58 s with the versions its own
-`Cargo.lock` pins: crates.io's newest release, of 2026-07-09, which needs Rust 1.88. The code
-review's check of the crates runs `cargo deny check` under `deny.toml`.
-
-### 2026-10-15 — Driver 615.71.09 → 615.78.08
-
-Before: driver 615.71.09 from RPM Fusion, CUDA 13.4 toolkit (`nvcc` 13.4.92) from
-`cuda-fedora44`.
-
-The update came from GNOME Software, which applies packages through PackageKit and
-`dnf5daemon-server`: no command was typed. `dnf history` holds the transactions (times in UTC):
-
-| ID | Time | What |
-|---|---|---|
-| 341 | 2026-10-15 10:49 | `dnf5daemon-server`: `akmod-nvidia` and `xorg-x11-drv-nvidia-cuda`, with their eight NVIDIA dependencies, 615.71.09 → 615.78.08 from `rpmfusion-nonfree-updates` |
-| 342 | 2026-10-15 10:51 | akmods: `kmod-nvidia` 615.78.08 for kernel `7.2.10-200.audio.fc44` |
-| 344 | 2026-10-16 08:45 | akmods: `kmod-nvidia` 615.78.08 for kernel `7.2.10-200.fc44` |
-
-`dnf history info 341` lists the packages.
-
-After: driver and kernel module 615.78.08, whose CUDA version is still 13.4 (`nvidia-smi`: CUDA
-UMD 13.4). The toolkit was not touched: `nvcc` 13.4.92. `nvidia-cdi-refresh` rewrote
-`/var/run/cdi/nvidia.yaml`, which now mounts `libcuda.so.615.78.08`.
-
-### 2026-10-09 — CUDA 13.2 → 13.4
-
-Before: Fedora 44, driver 615.71.09 from RPM Fusion (CUDA 13.4), the unversioned `cuda-toolkit`
-meta-package at 13.2.2 from `cuda-fedora43`, whose newest toolkit is 13.2; that repository excluded
-the driver packages. `nvcc` 13.2 accepted GCC 15 at most, so builds used `g++-15` (`gcc15-c++`).
-
-```bash
-sudo dnf config-manager addrepo --from-repofile=https://developer.download.nvidia.com/compute/cuda/repos/fedora44/x86_64/cuda-fedora44.repo
-sudo dnf install cuda-toolkit-13-4
-sudo dnf remove cuda-toolkit cuda-toolkit-13-2
-sudo dnf config-manager setopt cuda-fedora43-x86_64.enabled=0
-sudo dnf upgrade
-sudo dnf remove cuda-opencl-13-2 cuda-driver-devel-13-2 cuda-toolkit-13-2-config-common
-sudo dnf config-manager setopt cuda-fedora44-x86_64.exclude='nvidia-*,kmod-nvidia*,xorg-x11-*nvidia*,libnvidia-*,dnf-plugin-nvidia'
-```
-
-The `dnf` transactions are in `dnf history` (330 to 333); the `config-manager` calls are not, and
-their place in this order is approximate.
-
-After: `nvcc` 13.4.92 under `/usr/local/cuda-13.4`, no 13.2 package left, `cuda-fedora43`
-disabled, `cuda-fedora44` without driver packages. `nvcc` 13.4 accepts GCC 16, so `doctor` picks
-the default `g++` 16.2.1. The driver was not touched: `dnf history` shows no driver package in
-these transactions.
 
 ---
 

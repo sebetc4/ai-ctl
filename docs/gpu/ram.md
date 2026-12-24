@@ -114,11 +114,6 @@ With no model running, it stops another program at the same threshold, a browser
 stops Basalt's engine alone, the request gets a 503 that says so, and the next one starts the engine again
 in the same scope, under the same limit.
 
-Tried on 2026-12-20 around `qwen3.8-27b-basalt`, another program taking 44 GiB: at 5450 MiB available
-`earlyoom` chose Basalt's engine, `oom_score` 1387 by its mark, which ended in 1.0 s and gave its RAM back. It
-stopped nothing else, VS Code and the desktop among what lived, and the next request was answered in 4.5 s,
-the engine's restart included.
-
 ---
 
 ## Measuring a Model's RAM
@@ -137,39 +132,7 @@ what it holds: it lists the models the guard checked and started in a scope.
 A chat model keeps its past conversations in RAM: one long prompt does not reach its peak. Each was given
 conversations that fill its context, each new, until two in a row added less than 64 MiB.
 
-Measured on 2026-12-20, the Basalt models on 2026-12-21, each model alone, through the gateway and the
-guard, its scope read every 50 ms; Basalt v0.10.0, llama.cpp v1.2.0, whisper.cpp v1.9.5, audio.cpp v0.9.5:
-
-| Model | `ram_mib` | What took it there |
-|---|---|---|
-| `qwen3.8-27b-basalt` | 8896 | Four conversations of 144K tokens, flat at 8415 from the second, then a 2048×2048 image |
-| `qwen4-35b-a3b-basalt` | 8125 | Four conversations of 521K tokens, flat at 7972 from the third, then a 2048×2048 image; 8118 after nine, flat too; on v0.8.0 it climbed to 14035 |
-| `qwen3.8-27b-llama` | 18784 | Eight conversations of 95K tokens, its 16 GiB prompt cache full at the fifth, then a 2048×2048 image |
-| `whisper-large-v3-turbo`, `whisper-large-v3` | 768, 769 | 30 minutes of audio, twice |
-| `qwen3-asr-1.7b` | 1255 | The same |
-| `voxtral-4b-tts` | 1203 | A text of 1,899 characters, twice |
-| `qwen3-tts`, `qwen3-tts-q8` | 4191, 4116 | That text, in the voice library's longest reference, 38.56 s |
-| `fish-s2-pro-q8`, `fish-s2-pro-bf16` | 3875, 6358 | Its load; 3107 and 3396 after the same requests |
-
-An image or video model keeps its weights in RAM, which the GPU takes at each step. Each made its
-largest request on this machine: an image at 2048×2048, where the measures end
-([models.md](../image/models.md), its decision of 2026-12-07), an edit at that size for the two that
-take an image, and its largest clip ([§2](../image/models.md#2-requests)). Measured on 2026-12-21 the
-same way, on stable-diffusion.cpp `master-1278-f5917dd`:
-
-| Model | `ram_mib` | What took it there |
-|---|---|---|
-| `sensenova-u1.5` | 2240 | A 2048×2048 image |
-| `z-image-turbo` | 11361 | The same |
-| `moss-image-sft` | 15396 | The same |
-| `qwen-image-2.1-turbo` | 18506 | A 2048×2048 image, then an edit at that size |
-| `flux-3-image-klein` | 19559 | The same |
-| `krea-2-turbo` | 21978 | A 2048×2048 image |
-| `ernie-image-turbo` | 23048 | The same |
-| `ideogram-4` | 26496 | The same |
-| `lingbot-video-dense` | 10446 | A clip of 121 frames at 1280×720, 45 minutes |
-| `hyperflow-h3-flash-fl2va` | 31762 | A clip of 124 frames at 1280×736 |
-| `ltx-2.5-distilled` | 33345 | A clip of 121 frames at 1280×736 |
+An image or video model keeps its weights in RAM, which the GPU takes at each step.
 
 ---
 
@@ -186,37 +149,6 @@ same way, on stable-diffusion.cpp `master-1278-f5917dd`:
   answer, as from cron.
 
 ---
-
-## Decisions
-
-### 2026-12-17 — A check before a start, and a scope for each server
-
-The user's, after the RAM filled on 2026-12-07 and 2026-12-09 under image models whose weights sit in RAM.
-
-- **Set aside: a fixed cap of RAM for each backend** (2026-12-09). What a model may take depends on what
-  the machine does at that moment.
-- **Set aside: ai-ctl watching the RAM and unloading models** (2026-12-09). The real time is the system's
-  job.
-- **Set aside: a RAM pool in the `capacity` router.** It is native, but counts declared figures against a
-  fixed total, blind to the desktop.
-- **Set aside: the servers left in llama-swap's group.** A gateway started from an editor's terminal runs
-  in the editor's group, and a kill of that group takes the editor along.
-- **Set aside: a small server that would answer the reason** in a refused model's place: llama-swap would
-  take the model for a running one.
-
-### 2026-12-17 — `earlyoom` for the whole system
-
-The user's, who installs it: it stops programs that are not ai-ctl's.
-
-- **Set aside: `systemd-oomd`**, which Fedora runs. Its pressure trigger would act in the editor's slice,
-  and its swap trigger passes over a group that holds under 5 % of the swap (oomd.conf(5)), as a model's
-  scope, which takes none. Aimed at a scope by `ManagedOOMMemoryPressure=kill`, it took 7 to 20 s of
-  pressure inside that scope.
-
-Facts behind both, probed with systemd 259 on 2026-12-17 and 2026-12-20: `systemd-run --user --scope`
-costs 13 ms and replaces itself with the command; a process past its scope's limit was killed in 1.3 s,
-the editor and the desktop untouched; and it replaces a `$NAME` in the command's arguments unless
-`--expand-environment=no` is given, which the guard does.
 
 ## Sources
 

@@ -60,38 +60,23 @@ What follows from it:
 
 ## The Backends
 
-An inventory's backends are of five kinds, each backend with one model or more. The models below are the RTX 5090
-Laptop's, each one's `vram_mib` its peak measured there:
+An inventory's backends are of five kinds, each backend with one model or more:
 
-| Domain | Backend | What it is | GPU notes |
-|---|---|---|---|
-| LLM | Basalt (`basalt serve`), [llm/basalt.md](../llm/basalt.md) | Its own NVFP4 packs, a CUDA engine under a Python server; OpenAI and Anthropic APIs; `qwen3.8-27b-basalt` and `qwen4-35b-a3b-basalt` | 23893 and 23413 MiB, measured on 2026-12-21 at v0.10.0, their contexts filled, the 27B reading an image: each runs alone |
-| LLM | llama.cpp (`llama-server`), [llm/llama-cpp.md](../llm/llama-cpp.md) | GGUF inference, OpenAI and Anthropic APIs; `qwen3.8-27b-llama`, the 27B should Basalt fail | 20876 MiB for the 27B, measured on 2026-12-20 at v1.2.0: it runs alone |
-| Speech-to-text | whisper.cpp (`whisper-server`), [audio/whisper-cpp.md](../audio/whisper-cpp.md) | ggml; `/v1/audio/transcriptions` | 2213 and 3895 MiB for large-v3-turbo and large-v3 |
-| Speech, all tasks | audio.cpp (`audiocpp_server`), [audio/audio-cpp.md](../audio/audio-cpp.md) | ggml; TTS, voice cloning, ASR (110+ model families); `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/tasks/run` | 5550 MiB for Qwen3-ASR, 5530 to 12610 MiB for the five TTS models, measured on 2026-11-16 at v0.9.5 built with CUDA 13.5, the cloning ones with the voice library's longest reference, 38.56 s |
-| Image and video | stable-diffusion.cpp (`sd-server`), [image/stable-diffusion-cpp.md](../image/stable-diffusion-cpp.md) | ggml; `/v1/images/generations`, `/v1/images/edits`, and its own jobs for videos | 19031 to 23937 MiB for the eight image and three video models, measured in 2026-12 at `master-1203-da1c031`, each the highest peak its requests reached, their weights in RAM (2 to 33 GiB): each runs alone but Z-Image Turbo, which leaves room for a whisper model |
+| Domain | Backend | What it is |
+|---|---|---|
+| LLM | Basalt (`basalt serve`), [llm/basalt.md](../llm/basalt.md) | Its own NVFP4 packs, a CUDA engine under a Python server; OpenAI and Anthropic APIs |
+| LLM | llama.cpp (`llama-server`), [llm/llama-cpp.md](../llm/llama-cpp.md) | GGUF inference, OpenAI and Anthropic APIs |
+| Speech-to-text | whisper.cpp (`whisper-server`), [audio/whisper-cpp.md](../audio/whisper-cpp.md) | ggml; `/v1/audio/transcriptions` |
+| Speech, all tasks | audio.cpp (`audiocpp_server`), [audio/audio-cpp.md](../audio/audio-cpp.md) | ggml; TTS, voice cloning, ASR (110+ model families); `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/tasks/run` |
+| Image and video | stable-diffusion.cpp (`sd-server`), [image/stable-diffusion-cpp.md](../image/stable-diffusion-cpp.md) | ggml; `/v1/images/generations`, `/v1/images/edits`, and its own jobs for videos |
 
 The clients are OpenCode, OpenWebUI, scripts, and Claude Code's agents through the agents'
 client. Several backends default to port 8080; behind llama-swap each gets its own (below).
 
-**Several models per use** (user's decision, 2026-10-20). Speech-to-text, text-to-speech and image
+**Several models per use.** Speech-to-text, text-to-speech and image
 generation may each have several models, on one backend or several. Each is an entry of the
 inventory, and llama-swap serves them side by side, so that a client picks by the request's
-`model` the one suited to its need, and a new model or backend can be tried beside the others. A
-comparison drops a model that fails, or whose every use others serve better, as the bench of the
-image models did ([image/models.md, Decisions](../image/models.md#decisions)). Set aside: one model per use, chosen
-once.
-
-### To Come
-
-- **Python backends**: Voxtral through vLLM-Omni and Fish Speech, each a server run from a Python
-  environment of its own, as Basalt's build holds one ([llm/basalt.md](../llm/basalt.md#1-the-engine));
-  ai-ctl has no recipe for them yet. audio.cpp serves Voxtral 4B TTS and Fish S2 Pro meanwhile.
-- **stable-diffusion.cpp's own web UI**, served by `sd-server` through the gateway with the key,
-  for the editing OpenWebUI lacks: a mask, the seed, the steps, the strength.
-- **The agents' client**, in its own repository: a command-line tool with a skill that says when
-  delegating pays, its first task image generation, calling only the gateway; an MCP adapter on
-  the same core later, if a client without a shell needs one.
+`model` the one suited to its need, and a new model or backend can be tried beside the others.
 
 ---
 
@@ -167,29 +152,6 @@ take references `text+image->image` with `image_generation`, `image_to_image` an
 The question was whether to keep ai-ctl for LLMs only and create one controller per domain (audio,
 image, video…). A controller that does not know the others' state may start a backend and load a
 model while the VRAM is already taken. Four options were weighed.
-
-### A. One independent controller per domain — rejected
-
-The domain-specific part is small: a backend's command line, its health check, its model format.
-The common part is large: four of the six backends are ggml projects built with the same CMake/CUDA
-recipe, and lifecycle, VRAM accounting, ports, diagnostics and benchmarks are shared. Three
-controllers mean three copies of that, plus a coordination protocol to invent — and without it, two
-controllers load models into the same VRAM.
-
-### B. Controllers coordinating through a shared lock and VRAM budgets — rejected
-
-A file lock with declared budgets serialises the controllers, but it fails on two points:
-
-- **It does not see the traffic.** Clients talk to the backends directly, so the lock cannot tell
-  whether a backend is in the middle of a generation before stopping it.
-- **Backends load on their own.** llama-server in router mode reloads its model on the first request
-  after `--sleep-idle-seconds`: 22 GB arrive while the lock gave the VRAM to another backend.
-
-The arbiter has to sit on the path of the requests.
-
-### C. A gateway written for ai-ctl — rejected
-
-It would reimplement llama-swap, which already covers every backend listed above.
 
 ### D. llama-swap as the single entry point — accepted
 
@@ -303,20 +265,6 @@ read in v284's `internal/server/server.go`:
   2026-12-21).
 
 ---
-
-## Decisions
-
-### 2026-12-21 — The figures of each request are kept by llama-swap's own store
-
-Decided by the user in the roadmap `image-video-models`: the figures of real use, for the language models
-and the image models alike, outlive the gateway's stops, so that a model never asked for shows and one can be
-judged by its use. llama-swap keeps them itself: ai-ctl gives it a place on the disk, always, with
-no setting of its own (What llama-swap Offers, the activity store).
-
-- Set aside: a database of ai-ctl's, which would write again what llama-swap keeps; the captures
-  kept too (`persistCaptures`), which hold the prompts and the answers.
-- Facts: the probes of 2026-12-21 above.
-- Revisit: when llama-swap meters the videos' route, or its store needs a limit.
 
 ## Sources
 

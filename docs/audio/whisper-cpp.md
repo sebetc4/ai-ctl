@@ -61,12 +61,9 @@ nvcc 13.4.92, g++ 16.2.1 and llama-swap v263.
   2026-10-30, 2.2 s of French sent by OpenWebUI without a language was detected as Icelandic
   (`is`, p = 0.96); with OpenWebUI's Language set to `fr`, 3.8 s were read right.
 
-  Decided: ai-ctl gives `whisper-server` `-l auto` as a default of its own, which the kind's
+  ai-ctl gives `whisper-server` `-l auto` as a default of its own, which the kind's
   `[defaults.whisper-server]` and the model's flags override, so that an inventory written by
-  hand does not decode French as English without a word (the user, 2026-10-28, phase 2 of
-  `audio-image-backends`). Set aside: `language = "auto"` in the inventory's
-  `[defaults.whisper-server]` alone, which an inventory that leaves it out loses. To weigh again
-  if the short dictations' misreadings make a fixed language the better default.
+  hand does not decode French as English without a word.
 - **Audio.** Without `--convert`, the upload is decoded in memory (`read_audio_data`). WAV and
   MP3 give the same text (`samples/jfk.wav`, `samples/jfk.mp3`).
 - **Readiness.** The model loads before the server binds its port, so nothing answers during
@@ -79,8 +76,8 @@ nvcc 13.4.92, g++ 16.2.1 and llama-swap v263.
   - it cannot bind a port in TIME-WAIT, after `python3 -m http.server` or a stopped `sd-server`:
     it exits 1, "couldn't bind to server socket".
 
-  Decided: ai-ctl binds it with `SO_REUSEADDR` alone, by a patch of its own,
-  `reuse-address.patch` (§3; the user, 2026-10-28). Probed on the server ai-ctl built: the second
+  ai-ctl binds it with `SO_REUSEADDR` alone, by a patch of its own,
+  `reuse-address.patch` (§3). Probed on the server ai-ctl built: the second
   server exits 1 with that message, and a port in TIME-WAIT no longer stops it. The patch applies from
   `v1.9.6` on, where the server also binds a unix socket when its host ends in `.sock`, which ai-ctl
   never gives it.
@@ -100,13 +97,11 @@ nvcc 13.4.92, g++ 16.2.1 and llama-swap v263.
   request without a key and with `Origin: https://attacker.example` gets its transcription and
   `Access-Control-Allow-Origin: *`. Any local process or web page can therefore use the GPU
   through it, or `POST /load` a path on the host, and a file that fails to load ends the server.
-- **Decided: a patch of ai-ctl's own** (user's decision, 2026-10-20), as for audio.cpp's
+- **A patch of ai-ctl's own**, as for audio.cpp's
   server ([audio-cpp.md §4](audio-cpp.md#4-the-key)); `sd-server` has guarded itself since
   `master-1131` ([stable-diffusion-cpp.md §3](../image/stable-diffusion-cpp.md#3-the-key)). It makes the
   server require the key llama-swap's `env:` hands it, as [security.md §3](../security.md#3-the-api-key)
-  guarantees for llama-server. Set aside: serving it without a key as a written exception,
-  which opens it to any page and any local account; waiting for upstream or for llama-swap to
-  reach unix sockets; a network namespace, not probed. ai-ctl's recipe applies it to every build:
+  guarantees for llama-server. ai-ctl's recipe applies it to every build:
   `src/domain/patches/whisper.cpp/api-key.patch`, then `reuse-address.patch` (§2).
 - **The prototype**, against `v1.9.5` (`examples/server/server.cpp`, +23 −4):
   - the server reads `LLAMA_API_KEY` before the model loads and, without it, exits 1 with
@@ -134,8 +129,8 @@ nvcc 13.4.92, g++ 16.2.1 and llama-swap v263.
 ## 4. Models
 
 Each file comes from `ggerganov/whisper.cpp` on Hugging Face, the account of whisper.cpp's author,
-which `models/download-ggml-model.sh` downloads from. Its licence is MIT. The provenance rule and
-the checks are those of [stack.md §5](../stack.md#where-models-come-from). On 2026-10-20, each
+which `models/download-ggml-model.sh` downloads from. Its licence is MIT. The
+checks are those of [stack.md](../stack.md#where-models-come-from). On 2026-10-20, each
 file's SHA-256 equalled the Hub's LFS hash at the commit below, and its SHA-1 equalled the one
 whisper.cpp's `models/README.md` gives at `v1.9.5`:
 
@@ -148,42 +143,10 @@ hf download ggerganov/whisper.cpp ggml-large-v3-turbo.bin \
   --local-dir "$MODELS_DIR/stt/whisper-large-v3-turbo"
 ```
 
-Each model was measured with its server alone on the GPU, which held 15 MiB before. Each start was
-cold, after `POSIX_FADV_DONTNEED` on the model file. The request was `samples/jfk.wav`, 11 s of
-English:
-
-| Model | File | Ready, cold | Peak VRAM | One request |
-|---|---|---|---|---|
-| large-v3 | 3.10 GB | 1.84 s (1.15 s from the page cache) | 3895 MiB | 0.34 s |
-| large-v3-turbo | 1.62 GB | 1.09 s | 2213 MiB | 0.20 s |
-
 Both read the sample word for word. Each speech-to-text model of the GPU is also an entry of the
 inventory; the policy for several models of one use is in
 [gpu/llama-swap.md](../gpu/llama-swap.md#the-backends). Qwen3-ASR, under audio.cpp, is the other
 speech-to-text model ([audio-cpp.md §5](audio-cpp.md#5-models)).
-
-**Compared on the user's recordings** on 2026-10-21, the three readers each alone on the GPU, each
-recording sent once with its language and once without; all 18 readings were the same both ways.
-Whisper took the MP3 as OpenWebUI sends it, Qwen3-ASR a 16 kHz mono WAV. The recordings are
-`reference-fr`, 37 s of French with its transcript, and `transcript-fr` and `transcript-en`, 60 s
-each of spontaneous speech by a French speaker:
-
-| Reader | `reference-fr`, words differing from the audio | One request: 37 s FR / 60 s FR / 60 s EN |
-|---|---|---|
-| whisper large-v3 | none | 1.17 / 2.01 / 1.54 s |
-| whisper large-v3-turbo | 1, "Ce n'est" for "Ça n'est" | 0.50 / 0.93 / 0.63 s |
-| Qwen3-ASR 1.7B | 3, "donnait" for "tenait", "ce spécimen" for "se spéculent" | 2.43 / 3.77 / 2.87 s |
-
-The words were compared lower case, without punctuation, elisions and numbers in words taken as
-the transcript's. The user's verdicts by ear, on 2026-10-23:
-- On `reference-fr`, large-v3 and turbo differ little, and both are far ahead of Qwen3-ASR, whose
-  numbers in words read less well.
-- On spontaneous speech, Qwen3-ASR follows the words as spoken, hesitations and repetitions
-  included, where both whisper models write the sentence the speaker meant. Qwen3-ASR alone is
-  right on some words and wrong on others, and adds a trailing filler where a recording is cut
-  short. All three miss "Three.js Journey" in English.
-- None fails, and each keeps a use: large-v3-turbo fast and efficient, large-v3 slower and
-  perhaps more accurate, Qwen3-ASR slow, with the transcript closest to the audio.
 
 ---
 

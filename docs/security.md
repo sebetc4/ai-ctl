@@ -1,7 +1,7 @@
 # Security
 
 Who can reach the gateway and the backends ai-ctl runs, what guards them and what does not, and
-what ai-ctl runs on the user's behalf. Every fact below was checked on this machine on 2026-10-16
+what ai-ctl runs on the user's behalf. Every fact below was checked on 2026-10-16
 unless dated otherwise, with llama-swap v263, llama-server `b11538`, podman 5.8.7 and OpenCode
 1.19.0. The behaviour of llama-swap and llama-server is recorded in
 [stack.md §7](stack.md#7-client-configuration); this document says what follows from it.
@@ -120,7 +120,7 @@ a message on a taken port: `whisper-server` and `sd-server` by ai-ctl's patches 
 `--eager-load` ai-ctl gives it, bind only once their model is loaded, which gives a squatter the
 whole load. Basalt is exposed the same way, its `/health` the entry's check; what its server does
 on a taken port was not probed. What protects the backends is who else can run a process on the
-machine: this one has one login account.
+machine.
 
 ---
 
@@ -282,7 +282,7 @@ log stream and use the GPU (finding 1 of the review of 2026-10-15).
   dual-stack socket, `*:8080` in `ss -ltn`, which serves every IPv4 and every IPv6 address of the
   machine, its global IPv6 addresses included (llama-swap v263, checked on 2026-10-19 in a network
   namespace). A global IPv6 address may be reached from beyond the LAN where the router lets IPv6
-  in, and this machine has one on its Wi-Fi interface. To serve one network only, give that
+  in. To serve one network only, give that
   interface's own address, such as `192.168.1.20:8080`, which nothing else answers on.
 - An exposed gateway still needs the key on each request, sent in clear (§3).
 - An `sd-server` model answers 403 to a client that names the gateway by a host name, such as
@@ -292,9 +292,10 @@ log stream and use the GPU (finding 1 of the review of 2026-10-15).
   `cors-origins = "http://<name>:<port>"` under `[defaults.sd-server]` of the inventory. That
   opens the image models to that origin's pages too, with credentials: a page served there that
   holds the key reads their answers.
-- ai-ctl does not touch the firewall. On this machine, the active zone, `FedoraWorkstation` on the
-  Wi-Fi interface, allows only `dhcpv6-client`: an exposed gateway would also need a port opened,
-  which firewalld opens to IPv4 and IPv6 alike.
+- ai-ctl does not touch the firewall, which may be all that stands before an exposed gateway, or
+  nothing: Fedora Workstation's default zone lets in every port above 1024
+  (`/usr/lib/firewalld/zones/FedoraWorkstation.xml`), over IPv4 and IPv6 alike, so that the
+  gateway is on the network at once unless that zone was narrowed.
 - A client that holds the key and listens on the network opens the gateway to whoever reaches the
   client, whatever `listen` says: see OpenWebUI in §6.
 
@@ -339,9 +340,7 @@ Publish OpenWebUI's container on loopback only, `-p 127.0.0.1:18000:8080`, as
 [openwebui.md §1](openwebui.md#1-the-container) gives it. podman's `-p 18000:8080` publishes it on every
 IPv4 and IPv6 address, `*:18000` in `ss -ltn` (rootless podman 5.8.7 with pasta, checked on
 2026-10-19): that gives the network a door to the gateway past `listen` and `expose`,
-with OpenWebUI's own accounts as the only guard. On 2026-10-16, the container on this machine was
-found created that way; the firewall kept the LAN out, and the container was recreated on
-loopback with the same image and volume. `ss -ltn` shows the address port 18000 listens on.
+with OpenWebUI's own accounts as the only guard. `ss -ltn` shows the address port 18000 listens on.
 
 The container reaches the gateway at `http://10.0.2.2:8080/v1` through slirp4netns's
 `allow_host_loopback`, which opens the host's whole loopback to it: the gateway, the backends and
@@ -455,18 +454,12 @@ option a recipe no longer sets, nor those it sets for a release alone, llama.cpp
 which change what the server says of itself, not what it does. A patch is matched by its name: one rebased onto a newer release keeps its name
 and its change, and one whose change differs takes a new name.
 
-Decided: a build compared with its recipe by its patches' names and its recipe's CMake options
-(the user, 2026-11-06, in the closing pass of `review-skill-v2`), and by the Python its recipe
-installs (the session's choice, 2026-12-17, told in the report of phase 1 of `basalt-adoption`). Set aside: each patch's
-content compared with the build's copy, which refuses a build of an older release made as
-intended, the patch rebased for a newer one no longer applying to it.
-
 llama.cpp is built with `LLAMA_USE_PREBUILT_UI=OFF`, so `llama-server` has no web UI. Left on,
 its build downloads the UI from the Hugging Face bucket `ggml-org/llama-ui`, falling back to the
 bucket's mutable `latest` when the release's files are missing, checks it only against a digest
 from the same place, and compiles each file's name into the server's code and each file's
 content, a symbolic link followed, into the binary: content outside the commit `build.json`
-records. b12111, built on 2026-11-04, took `latest` that way (its `build.log`).
+records.
 stable-diffusion.cpp's frontend is off, and the builds of whisper.cpp and audio.cpp fetch nothing.
 
 Basalt's build is the one that downloads, its server being written in Python. `uv`, the one on the
@@ -497,11 +490,6 @@ which the server leaves out of the formats it accepts, but a page of a PDF may h
 the key and sends a document made for it, such as a file an agent was given to read; the decoder
 runs in the server's process, as the user. Each new release of Basalt is read for its pin of
 Pillow, 13.0.0 being the first one fixed.
-
-Decided: no web UI in llama-server (the user, 2026-11-05, in the fixes of
-`audio-image-backends`' review). Set aside: the UI from an archive whose SHA-256 the recipe
-pins, that digest having no source but the bucket itself. The flag brings the UI back the day
-a user needs it.
 
 - whisper.cpp's `api-key.patch` makes `whisper-server` require the gateway's key, which it cannot
   do on its own ([whisper-cpp.md §3](audio/whisper-cpp.md#3-the-key)). The server refuses to
@@ -550,10 +538,8 @@ applies to every request, and a poisoned template changes the answers while the 
 untouched. Doctor's remedy for a missing model file is
 `hf download <repo> <files> --revision <commit> --local-dir <dir>`. `<commit>` stays a placeholder
 for a commit the user pins: a shell refuses the line as it stands. The remedy points to "Where
-Models Come From" in `docs/stack.md` for the SHA-256 and template checks. The same section holds
-the rule for models other than LLM GGUF files: from their publisher, failing that from their
-engine project's conversions. It admits Basalt's packs by name, from Basalt's author, and compares
-the template a pack carries, or the encoder Basalt renders its prompts with when it carries none,
+Models Come From" in `docs/stack.md` for the SHA-256 and template checks. The same section compares
+the template a Basalt pack carries, or the encoder Basalt renders its prompts with when it carries none,
 with the publisher's.
 
 ### Container Images
@@ -579,18 +565,13 @@ way, by the digest of its linux/amd64 manifest.
 
 ### ai-ctl Itself
 
-Since 2026-11-06, production runs the binary of a release, which the workflow
+Production runs the binary of a release, which the workflow
 `.github/workflows/release.yml` built and checked at its tag, installed by `gh release download`
 with its `SHA256SUMS` checked ([release.md §5](release.md#5-installing-a-release)). Whoever can
 push to the public repository `sebetc4/ai-ctl` a tag the release's guard accepts publishes a
 binary that runs as the user: the guard checks that the tag names `Cargo.toml`'s version and a
 dated entry, not who pushed it. The `SHA256SUMS` comes from the same release: it detects a
-corrupt download, not a replaced release. `gh`'s token lies in the GNOME keyring, which code
-run as the user reads, as it uses the SSH key in the agent. Its scopes are `repo`, `read:org`
-and `gist`, `gh`'s minimum, and `admin:public_key`, which the login added with SSH as git
-protocol (2026-11-06): that scope adds an SSH key to the account, a way in that outlives the
-agent's key, and `gh auth refresh --remove-scopes admin:public_key` drops it; `gh auth status`
-lists them.
+corrupt download, not a replaced release.
 
 The CI runs the repository's code and its tests on a GitHub-hosted runner, in Fedora 44's
 image pinned by digest, with a token that reads the repository alone. The job that publishes
@@ -618,10 +599,9 @@ runs no code of the repository, only `gh` on the build's artifact, its sum check
 
 ai-ctl creates the state directory, and each directory under it, at mode 0700, so only the user
 reads the logs and the configuration, whatever the home directory's or `XDG_STATE_HOME`'s mode.
-The files in it take the mode the umask leaves (0644 here), the key's 0600 aside. A state
+The files in it take the mode the umask leaves (0644 under Fedora's default), the key's 0600 aside. A state
 directory already there keeps its mode: one made by an older ai-ctl, at 0755, is narrowed by hand
-with `chmod 700` on it and its `gateway` and `logs` directories (done on this machine on
-2026-10-16). At llama-server's default verbosity, the log holds model loads, file paths, timings
+with `chmod 700` on it and its `gateway` and `logs` directories. At llama-server's default verbosity, the log holds model loads, file paths, timings
 and token counts, not prompts or answers. The audio and image servers, as ai-ctl runs them, write
 no prompt, answer or transcript either (probed on 2026-10-29, a request of each kind, each prompt
 with a marker):

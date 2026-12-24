@@ -37,9 +37,6 @@ podman run -d --name openwebui -p 127.0.0.1:18000:8080 \
   with: podman runs it whatever `:main` names now, and the container holds the key (§3). To move
   to a newer image, pull `:main`, check this page with it, and pin the digest
   `podman image inspect --format '{{.Digest}}' ghcr.io/open-webui/open-webui:main` prints.
-  Decided: 0.13.0, the image running here since 2026-11-04 (the user, 2026-11-05, in the fixes
-  of `audio-image-backends`' review). Set aside: 0.12.3, the image the page was first checked
-  with, older than the migration 0.13.0 made of the volume `open-webui`.
 - Environment variables apply only on the first start; after that, the settings saved in the
   interface win.
 
@@ -205,13 +202,11 @@ not fit beside the 27B: the first sentence evicts the 27B and waits for Qwen3-TT
 
 - The image size is the size the image models make. At 1024×1024, an image takes from about
   7 s to a minute and a half, depending on the model, its load apart; at 2048×2048, an edit from a
-  little over a minute to a minute and a half
-  ([image/models.md](image/models.md)). Seven image models make up to 4096×4096, sd-server's
+  little over a minute to a minute and a half. Seven image models make up to 4096×4096, sd-server's
   limit, so that a larger size, asked from the command line or by the chat model, only takes
-  longer; Krea 2 Turbo makes 2048×2048 at most, a larger size ending its server
-  ([image/models.md §2](image/models.md#2-requests)).
+  longer; Krea 2 Turbo makes 2048×2048 at most, a larger size ending its server.
 - The compression is the size of the images you attach. The chat model reads an attached image
-  with its projector on the CPU ([stack.md §5](stack.md#5-models)): about 25 s for a 1024×1024
+  with its projector on the CPU: about 25 s for a 1024×1024
   image, about 4 minutes for a 2048×2048 one or a phone's photo. OpenWebUI compresses an image
   when you upload it from your computer; a file picked from OpenWebUI's own list keeps the size
   it was uploaded at. The image model gets the compressed image too.
@@ -242,7 +237,7 @@ document that describes them.
 |---|---|---|
 | Speech to text | `whisper-large-v3-turbo`, `whisper-large-v3` ([whisper-cpp.md §4](audio/whisper-cpp.md#4-models)) | `qwen3-asr-1.7b` does not fit: it reads WAV only, and OpenWebUI sends MP3 or WebM |
 | Text to speech | `qwen3-tts`, `qwen3-tts-q8`, `fish-s2-pro-q8`, `fish-s2-pro-bf16`, `voxtral-4b-tts` ([audio-cpp.md §5](audio/audio-cpp.md#5-models)) | The first four clone the library's voices; Voxtral speaks its own 20, such as `fr_female` and `fr_male` |
-| Image generation | Any of the eight image models ([image/models.md §1](image/models.md#1-the-models-served)) | The three video models do not fit: OpenWebUI has no video engine |
+| Image generation | Any of the eight image models | The three video models do not fit: OpenWebUI has no video engine |
 | Image editing | `qwen-image-2.1-turbo`, `flux-3-image-klein` | The models that take an image, the first the better at most edits |
 
 To switch voices, type another voice in **TTS Voice**. A voice added to the library is used

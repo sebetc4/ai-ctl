@@ -25,11 +25,7 @@ is read again against the copy `IGNORED_PATHS` holds in `src/domain/gateway_conf
 replaces it; its `-version` output and checksums file are captured into `tests/fixtures/`; `llama-swap -validate` runs on the
 configuration's snapshots, their `store.path` pointed into an existing scratch directory, since
 `-validate` refuses a store whose directory does not exist or cannot be written, and the gateway runs end to end on this machine, a chat, a
-transcription, a speech, an image and a clip. v270 took that path on 2026-11-07 and 2026-11-08, v271 on
-2026-11-08 (roadmap `capabilities-status-and-updates`, phase 1), v273 on 2026-11-17 (roadmap
-`release-0-3-1`, phase 2), v277 on 2026-11-28 (phase 3), v280 on 2026-12-09 (roadmap
-`image-video-models`, phase 2), v284 on 2026-12-19 (roadmap `basalt-adoption`, phase 2), v285 on
-2026-12-21 (roadmap `image-video-models`, phase 4).
+transcription, a speech, an image and a clip.
 
 The push of the tag runs the workflow `.github/workflows/release.yml` on GitHub Actions, in the
 public repository `sebetc4/ai-ctl`. It checks the tag, checks and builds ai-ctl, and publishes
@@ -64,7 +60,7 @@ Fedora 44 being ai-ctl's only target: the binary is linked against the glibc it 
    newest rustup-init of its update root and runs it with no checksum. rustup 1.29.3 skips it
    on its own while `CI` is set, as GitHub sets it, but not in the steps run under podman
    here; the flag holds in both.
-5. cargo-deny, as `docs/toolchain.md` records it here.
+5. cargo-deny, at the version §3 pins.
 6. `cargo build --release --locked`; then `ai-ctl gateway install` with that binary, which
    installs llama-swap for the gateway's test end to end, `tests/gateway_lifecycle.rs`, which
    skips itself without it.
@@ -88,7 +84,7 @@ it holds no clone: `gh`'s `--notes-from-tag` reads the tag from a clone, and ref
 | The image, `registry.fedoraproject.org/fedora:44` | The digest of its linux/amd64 manifest | `skopeo inspect --raw docker://registry.fedoraproject.org/fedora:44`, the `amd64` entry |
 | Each action, `actions/checkout`, `upload-artifact`, `download-artifact` | Its commit, the version in a comment | `curl -fsSL https://api.github.com/repos/actions/<name>/git/ref/tags/<version>`, a release at least two weeks old |
 | rustup-init | Its version in the URL and its SHA-256 | The `.sha256` beside it on `static.rust-lang.org/rustup/archive/<version>/` |
-| The Rust toolchain | `rust-toolchain.toml`'s version; rustup checks each component against its channel's manifest | `docs/toolchain.md`, with an entry in its record |
+| The Rust toolchain | `rust-toolchain.toml`'s version; rustup checks each component against its channel's manifest | `rust-toolchain.toml` and `Cargo.toml`'s `rust-version`, together ([toolchain.md §1](toolchain.md#1-requirements)) |
 | cargo-deny | Its musl release's version and SHA-256 | The `.sha256` published beside the release's archive, and this machine's `cargo-deny` moved to the same version |
 | llama-swap | ai-ctl's own pin, `ai-ctl gateway install` ([security.md §7](security.md#llama-swap-releases)) | Its newest release, before each release of ai-ctl (§1) |
 | The crates | `Cargo.lock`'s checksums, `--locked` | `cargo update`, reviewed by the review's dependency axis |

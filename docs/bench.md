@@ -3,8 +3,7 @@
 How ai-ctl's LLM stack is measured: what a comparison holds fixed, the measures and how
 `ai-ctl bench run` takes them through the gateway, and how its GPU and memory readings read. The
 engine, the models and their settings are in [stack.md](stack.md); the command's arguments, its
-output and its saved runs in [commands.md](commands.md#bench). What the models and engines compared in
-December 2026 gave is in [bench-results.md](bench-results.md).
+output and its saved runs in [commands.md](commands.md#bench).
 
 ---
 
@@ -54,8 +53,7 @@ be another request's.
 ## Basalt
 
 Basalt is measured with the same scenarios and the same prompts, through the same routes, but reads
-neither `cache_prompt` nor `ignore_eos` (v0.10.0), which its requests leave out. Two things differ,
-decided on 2026-12-20 (roadmap `basalt-adoption`) on probes of both models through the gateway.
+neither `cache_prompt` nor `ignore_eos` (v0.10.0), which its requests leave out. Two things differ.
 
 - **A fresh prompt.** Basalt takes a prompt from its cache only when it continues a conversation it
   holds: the one in its slot, or the one it parked in RAM when a prompt that continued neither
@@ -64,10 +62,7 @@ decided on 2026-12-20 (roadmap `basalt-adoption`) on probes of both models throu
   which pays the parking of the conversation before it, about 7 ms per 1K tokens; then
   `POST /v1/cache/clear` empties the parked conversations, in RAM and on disk, of every model Basalt
   has loaded, from which the fresh prompt would be restored; the fresh request then parks the bare
-  prompt alone. Set
-  aside: a first line of its own on each fresh prompt, which would send the two engines different
-  prompts; llama-server's quarter as the request before, whose 10K tokens would park within a fresh
-  40K prompt's measure.
+  prompt alone.
 - **A reply's end.** Basalt has no `ignore_eos`, and refuses a `logit_bias` on the 27B's end tokens
   ("not supported beside other slots on this model"), its engine running one batch slot even under
   `max-running = 1`; v0.10.0 takes one on Qwen4-35B-A3B, which the bench leaves out so that both
@@ -76,8 +71,7 @@ decided on 2026-12-20 (roadmap `basalt-adoption`) on probes of both models throu
   tokens asked. On the 27B, Basalt also parses a tool call out of a reply's text, though the request
   offers no tools, where Qwen4-35B-A3B's stays text on v0.10.0, and the session sends back the
   reply's content and reasoning alone: the turn after a reply that made one reads that reply again,
-  which its `timings.cache_n` shows. Set aside: reading the calls from the stream and sending them
-  back, whose rendering by the template is unproven to give the model's own tokens. A session's
+  which its `timings.cache_n` shows. A session's
   replies follow its first ones: over six seeds on the 27B, some sessions kept to 10 to 40 tokens a
   reply and others to about 300, on v0.8.0 as on v0.10.0 (probe of 2026-12-21). Two runs' sessions
   compare on their TTFT, not on their replies.
