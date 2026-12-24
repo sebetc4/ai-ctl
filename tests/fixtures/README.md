@@ -114,6 +114,15 @@ pinned digest to the release's.
 | `llama-swap-285-version.txt` | `llama-swap -version` |
 | `llama-swap-285-checksums.txt` | `llama-swap_285_checksums.txt` of the v285 GitHub release |
 
+Captured on 2026-12-24 from the same v285, by `curl -s -i --http1.0` with the key, on a scratch
+configuration under the `capacity` router: three models whose command is llama-server v1.2.0 with
+`--embeddings --device none` and no `capacities`, and two fake upstreams each declaring the whole
+pool, nothing loaded. Report: roadmap `embedding-model`: `phase-0-probes-and-decisions-report.md`.
+
+| Fixture | Captured from |
+|---|---|
+| `llama-swap-285-models-embedding.http` | `GET /v1/models`: `embed` and `embed-limit` declare `capabilities` of `in: ["text"]`, `embeddings: true` and `context: 8192` with a `metadata` map, shown under `meta.llamaswap`; `embed-undeclared` declares neither; `filler-a` and `filler-b` are declared as a chat model is |
+
 v271 to v284 changed none of the routes below, their handlers the same as v270's (`git diff`
 between each pinned release and the next) but for `GET /props`, which ai-ctl does not call, v277's
 refusal of a cross-site request carrying Basic credentials, which ai-ctl, sending its key as a
