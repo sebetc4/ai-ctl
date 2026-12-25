@@ -1,9 +1,10 @@
 # Build Toolchain
 
 What native builds need on Fedora with an NVIDIA GPU, how to install it on a fresh machine, how to
-change the CUDA version or the Fedora release without breaking the driver, what else ai-ctl needs
-on the machine, from the container tooling to the gateway. ai-ctl never installs anything: `ai-ctl doctor` checks every point below
-and prints these commands as remedies.
+change the CUDA version or the Fedora release without breaking the driver, and what else ai-ctl
+needs on the machine, from the container tooling to the gateway. ai-ctl never installs anything:
+`ai-ctl doctor` checks every point below and prints these commands as remedies. The versions in the
+commands are examples: `doctor` names those of the machine.
 
 ---
 
@@ -16,7 +17,7 @@ and prints these commands as remedies.
 | Host compiler | A GCC the toolkit accepts | `gcc-c++`, or `gcc<N>-c++` when the default is too new | `nvcc` refuses a GCC newer than the one its `crt/host_config.h` names; 13.2 stops at GCC 15, 13.4 and 13.5 at GCC 16 |
 | CMake | 3.18 or newer; 3.24 for Basalt, which `doctor` does not check, its configure step doing so | `cmake` | ggml's CUDA backend requires it |
 | git | 2.19.2 or newer | `git` | Builds use a partial clone (`--filter=blob:none`) whose checkout fetches the files lazily: 2.19.0 made `clone` check the objects it receives, and 2.19.2 fixed the lazy fetch (git's release notes) |
-| uv | 0.9.30 or newer, for Basalt alone, which builds on an RTX 50 only | `uv` | Installs the Python Basalt's server runs on, with its packages, inside the build; 0.9.30 is the first to offer Python 3.13.12. One too old is updated by `uv self update` when `uv`'s own installer put it in `~/.local/bin`, which comes before the package's on the `PATH` |
+| uv | 0.9.30 or newer, to build Basalt, which builds on an RTX 50 only; any, for the `uvx` that reads a model's chat template ([models.md §3](models.md#3-check-its-files)) | `uv` | Installs the Python Basalt's server runs on, with its packages, inside the build; 0.9.30 is the first to offer Python 3.13.12. One too old is updated by `uv self update` when `uv`'s own installer put it in `~/.local/bin`, which comes before the package's on the `PATH` |
 | Ninja | Optional | `ninja-build` | Builds use it when it is installed: an exact progress line, and better scheduling of the CUDA compilations than Make |
 | ccache | Optional | `ccache` | Every build compiles through it when it is installed (`CMAKE_<LANG>_COMPILER_LAUNCHER`), which speeds up a rebuild; builds never use its `g++` wrapper as a compiler |
 
@@ -58,8 +59,8 @@ sudo dnf config-manager setopt cuda-fedora44-x86_64.exclude='nvidia-*,kmod-nvidi
 dnf repoquery --repo cuda-fedora44-x86_64 'nvidia-*'   # must print nothing
 ```
 
-**3. CUDA toolkit, by its versioned package.** Pick the driver's CUDA version (13.5 for driver
-620.70.06). Never install the `cuda-toolkit` or `cuda-toolkit-<major>` meta-packages: the first
+**3. CUDA toolkit, by its versioned package.** Pick the driver's CUDA version, which `doctor`
+shows, here 13.5. Never install the `cuda-toolkit` or `cuda-toolkit-<major>` meta-packages: the first
 follows NVIDIA's newest release, the second the newest of its major version, and a `dnf upgrade`
 would then install a toolkit the driver cannot run. `cuda-toolkit-<major>-<minor>` stays on its
 version. Since CUDA 13.4, no meta-package pulls in a driver.
@@ -77,7 +78,7 @@ and at `/usr/local/cuda/bin/nvcc` otherwise.
 
 ```bash
 sudo dnf install gcc-c++ cmake git ninja-build
-sudo dnf install uv   # only to build Basalt, on an RTX 50
+sudo dnf install uv   # to build Basalt, on an RTX 50, and for uvx, which docs/models.md uses
 ```
 
 When `doctor` reports that `nvcc` does not accept the default GCC, install the newest one it
@@ -134,7 +135,7 @@ target that has an install rule, as the servers of llama.cpp, whisper.cpp and
 stable-diffusion.cpp have, with a trailing `:`, room for its rewrite at install, which ai-ctl
 never runs: glibc reads that empty element as the working directory, searched before the
 system's libraries, so such a server loads a `libgomp.so.1` or a `libc.so.6` it finds in the
-directory it runs in (CMake 4.3.0 and glibc 2.43, 2026-11-18). `CMAKE_NO_BUILTIN_CHRPATH=ON`,
+directory it runs in (CMake 4.3.0, glibc 2.43). `CMAKE_NO_BUILTIN_CHRPATH=ON`,
 CMake's other way, stops the Ninja generator at configure.
 
 Basalt holds the CUDA runtime inside its binary and loads cuBLAS alone, from the toolkit its
@@ -164,61 +165,38 @@ host compiler line, and section 2, step 4 applies.
 
 ## 5. Machine Setup
 
-What ai-ctl needs on the machine beyond the toolchain, from the driver to the gateway, in the
+What ai-ctl needs on the machine beyond the toolchain, from the driver to a first model, in the
 order a fresh machine takes it.
 
 1. **Driver and CUDA toolkit**, by §2. **Avoid CUDA 13.2**: it is reported to produce gibberish
-   with some quantizations when llama.cpp is compiled from source (llama.cpp issue #21255, user
-   reports of a fix in 13.3); the evidence is thin but the cost of avoiding it is nil. The driver
-   supports up to 13.5, installed here since 2026-11-14 beside 13.4; `nvcc` 13.5 accepts
-   Fedora 44's GCC 16.
-2. **Container tooling**, only for the official-image runtime: the NVIDIA Container Toolkit, whose
-   `nvidia-cdi-refresh` units (read in toolkit 1.20.1) write the CDI specification to
+   with some quantizations when llama.cpp is compiled from source (llama.cpp issue #21255). The
+   evidence is thin, but the cost of avoiding it is nil, and `doctor` and `build` refuse it.
+2. **Container tooling**, only for the official-image runtime: podman and the NVIDIA Container
+   Toolkit, whose `nvidia-cdi-refresh` units write the CDI specification to
    `/var/run/cdi/nvidia.yaml` at boot and at each driver change:
    `sudo systemctl enable --now nvidia-cdi-refresh.path nvidia-cdi-refresh.service`. The path
-   unit watches `modules.dep`, `modules.dep.bin` and `/usr/bin/nvidia-ctk` only, so an upgrade of
-   another library the specification mounts leaves it stale: on 2026-10-18, dnf replaced
-   egl-wayland 1.1.23 by 1.1.24 after the boot, and podman refused every container with the GPU,
-   "cannot stat `/usr/lib64/libnvidia-egl-wayland.so.1.1.23`", until
-   `sudo systemctl start nvidia-cdi-refresh.service` wrote it again (finding 22 of the closing
-   review of roadmap `v2-review-fixes`, 2026-10-17). A specification generated by hand into
-   `/etc/cdi/nvidia.yaml` stays on the driver it was made for; podman prefers `/var/run/cdi` for a
-   device both define, and uses the one in `/etc/cdi` whenever `/var/run/cdi` is empty. On this
-   machine one written in January named driver 580.119.02 on 2026-10-12, under 615.71.09;
-   `ai-ctl doctor` checks that the specification in use mounts the
-   loaded driver's libraries and only paths on disk, and that no other names an older one.
-3. **Models**, with `hf download`, the chat models' about 75 GB, one directory per model under
-   `$MODELS_DIR`, grouped by use (`llm/`, `stt/`, `tts/`, `image/`), one folder per engine within
-   a chat model's; on this machine `MODELS_DIR` is `/ai/models` and `HF_HOME` is
-   `/ai/cache/huggingface`. Each download is checked before its first use, as
-   [models.md §3](models.md#3-check-its-files) says. The revisions
-   are the commits downloaded and checked: the 27B's projector and MTP head on 2026-10-10, its
-   UD3.1 file on 2026-12-07, Basalt's packs on 2026-12-19; a newer one is checked the same way
-   before it replaces them:
-
-   ```bash
-   hf download unsloth/Qwen3.8-27B-GGUF mmproj-F16.gguf MTP/mtp-Qwen3.8-27B-Q4_0.gguf \
-     --revision 4ca720788d1e01f1bff70c033e0d0028fd02e502 \
-     --local-dir "$MODELS_DIR/llm/qwen3.8-27b"
-   hf download unsloth/Qwen3.8-27B-GGUF Qwen3.8-27B-UD-Q4_K_M.gguf \
-     --revision 4af51b3542f775b0a8e4b310bfb3f17e01c306c9 \
-     --local-dir "$MODELS_DIR/llm/qwen3.8-27b"
-   hf download jesdga/Qwen3.8-27B-Basalt Qwen3.8-27B-QUASAR-NVFP4.basalt \
-     --revision 10c9a90e0bf9e0809c37ae439c735647b835b74e \
-     --local-dir "$MODELS_DIR/llm/qwen3.8-27b/basalt"
-   hf download jesdga/Qwen4-35B-A3B-Basalt Qwen4-35B-A3B-NVFP4.basalt \
-     --revision 4fb875b2d5464e9e0db9071a43d78f9786720b03 \
-     --local-dir "$MODELS_DIR/llm/qwen4-35b-a3b/basalt"
-   ```
-
-4. **Inventory and check**: `ai-ctl init --models-dir "$MODELS_DIR"` installs the inventory, then
-   `ai-ctl doctor` checks every point of this section and prints a remedy for each problem.
-5. **Native build**: `ai-ctl build llama.cpp` compiles the newest release, `vX.Y.Z`, for the
-   machine's card and makes it the current build; `ai-ctl build use` returns to an older one (see the README).
-6. **Gateway**: `ai-ctl gateway install` installs the pinned llama-swap release; `ai-ctl up` starts
-   it on `127.0.0.1:8080`, `ai-ctl status` shows it, its models and the VRAM, `ai-ctl logs` prints
-   its log, and `ai-ctl down` stops it once the models' VRAM is free (see the README). Nothing runs
-   outside `up` and `down`.
+   unit watches `modules.dep`, `modules.dep.bin` and `/usr/bin/nvidia-ctk` only (toolkit 1.20.3),
+   so an upgrade of another library the specification mounts leaves it stale, and podman then
+   refuses every container with the GPU, `cannot stat` naming the library's former file, until
+   `sudo systemctl start nvidia-cdi-refresh.service` writes it again. A specification generated by
+   hand into `/etc/cdi/nvidia.yaml` stays on the driver it was made for; podman prefers
+   `/var/run/cdi` for a device both define, and uses the one in `/etc/cdi` whenever `/var/run/cdi`
+   is empty. `ai-ctl doctor` checks that the specification in use mounts the loaded driver's
+   libraries and only paths on disk, and that no other names an older one.
+3. **ai-ctl and its inventory**: ai-ctl built or installed as the
+   [README](../README.md#build) says, a directory for the models, then
+   `ai-ctl init --models-dir <dir>`, which installs an inventory that serves no model yet.
+   `ai-ctl doctor` then checks every point of this document and prints a remedy for each problem.
+4. **Native build**: `ai-ctl build llama.cpp` compiles the newest release for the machine's card
+   and makes it the current build, and so for each engine a model runs on
+   ([builds.md](builds.md)).
+5. **Gateway**: `ai-ctl gateway install` installs the llama-swap release ai-ctl pins.
+6. **A model**, by [models.md](models.md): one of the inventory's examples or another, downloaded
+   at a commit into its directory under the models', its files checked, its entry uncommented or
+   written.
+7. **Start**: `ai-ctl up` starts the gateway on `127.0.0.1:8080`, `ai-ctl status` shows it, its
+   models and the card's memory, `ai-ctl logs` prints its log, and `ai-ctl down` stops it once the
+   models' memory is free ([commands.md](commands.md)). Nothing runs outside `up` and `down`.
 
 ### RAM Protection
 
@@ -226,13 +204,17 @@ order a fresh machine takes it.
 gives the commands that install it and set its options, and [gpu/ram.md](gpu/ram.md#when-another-program-fills-the-ram)
 says what each option does.
 
-### Laptop Hygiene
+### Power and Display
 
-- On mains power, profile `performance`. Fedora 44 ships `tuned-ppd`, which serves the power
-  profiles interface without `powerprofilesctl`: choose the profile in the system menu, or set it
-  with the `busctl` command `ai-ctl doctor` prints.
-- Display on the iGPU (hybrid mode), to keep the whole VRAM.
-- Monitoring: `nvidia-smi`, `curl -s localhost:8080/models`.
+- On mains power, profile `performance`: `doctor` warns otherwise. Fedora 44 ships `tuned-ppd`,
+  which serves the power profiles interface without `powerprofilesctl`: choose the profile in the
+  system menu, or set it with the `busctl` command `ai-ctl doctor` prints.
+- The display on the integrated GPU, on a machine that has one (hybrid graphics), so that the
+  models get the whole card. On a machine whose NVIDIA card also runs the display, raise the
+  inventory's `vram_margin_mib` by what the display holds, which `doctor` shows, and keep the
+  `vram_mib` of a model that runs alone under what is left.
+- `nvidia-smi` lists the programs on the card, and `ai-ctl status` what the gateway's models hold
+  of it.
 
 ---
 

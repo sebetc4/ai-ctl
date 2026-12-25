@@ -227,14 +227,14 @@ configuration also sets llama-swap's `upstream.ignorePaths`, so that the poll of
 `capacity` router's one pool, the GPU's usable memory less the inventory's `vram_margin_mib`, and
 llama-swap runs models of any kind together while their budgets fit in it; a model whose budget
 exceeds the pool, but not the GPU's usable memory, takes all of it, and runs alone
-([stack.md §6.4](stack.md#64-server-and-gateway-arguments)). Each entry declares what its model
+([stack.md §3.3](stack.md#33-server-and-gateway-arguments)). Each entry declares what its model
 can do, its `capabilities` — what it reads and writes, whether it calls tools, the context of one
 request —, from its kind and its entry, which llama-swap shows clients in `/v1/models` before any
 model is loaded ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). The configuration
 sets llama-swap's `store.path` to `activity.sqlite` in the gateway's directory, where llama-swap
 keeps a line a request from one `up` to the next
 ([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)). Each server's options and routes are in its document:
-[llm/llama-cpp.md](llm/llama-cpp.md#6-arguments-behind-the-gateway), [llm/basalt.md](llm/basalt.md#2-arguments-behind-the-gateway),
+[llm/llama-cpp.md](llm/llama-cpp.md#3-arguments-behind-the-gateway), [llm/basalt.md](llm/basalt.md#2-arguments-behind-the-gateway),
 [whisper-cpp.md](audio/whisper-cpp.md), [stable-diffusion-cpp.md](image/stable-diffusion-cpp.md),
 [audio-cpp.md](audio/audio-cpp.md).
 

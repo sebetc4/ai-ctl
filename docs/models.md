@@ -204,7 +204,7 @@ fit = "off"                        # until §6: a load the card cannot hold then
   warns of.
 - **`cache-ram`**, for a llama-server model, bounds the past conversations it keeps in RAM, in MiB.
   llama-server keeps 8192 by default, which a machine of 16 GB does not have to give
-  ([llm/llama-cpp.md](llm/llama-cpp.md#7-settings-not-to-miss)).
+  ([llm/llama-cpp.md](llm/llama-cpp.md#4-settings-not-to-miss)).
 - **`fit = "off"`**, for a llama-server model, while it is measured. By default llama-server moves
   layers to the CPU when the card lacks room for the model and 1024 MiB beside it, with no line in
   its log (v1.2.0): the model answers, many times slower, and the budget read in §6 would be that of

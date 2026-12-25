@@ -4,7 +4,7 @@ Who can reach the gateway and the backends ai-ctl runs, what guards them and wha
 what ai-ctl runs on the user's behalf. Every fact below was checked on 2026-10-16
 unless dated otherwise, with llama-swap v263, llama-server `b11538`, podman 5.8.7 and OpenCode
 1.19.0. The behaviour of llama-swap and llama-server is recorded in
-[stack.md §7](stack.md#7-client-configuration); this document says what follows from it.
+[stack.md §4](stack.md#4-client-configuration); this document says what follows from it.
 
 The boundary is the user's account. ai-ctl guards the gateway and the backends against other
 users, web pages, containers and the network. It does not guard them against code that runs as
@@ -62,7 +62,7 @@ the user, which can read everything ai-ctl reads.
   `--host 127.0.0.1` and reserves the flags `host` and
   `port`, so no inventory moves a backend off loopback, `expose` or not. An image backend runs
   with `--network host` and binds the same address
-  ([llm/llama-cpp.md §4](llm/llama-cpp.md#4-native-build-or-official-image)).
+  ([llm/llama-cpp.md §2](llm/llama-cpp.md#2-native-build-or-official-image)).
 - **The audio and image backends**, `whisper-server`, `sd-server` and `audiocpp_server`, on the
   same address and ports, from ai-ctl's builds only: an inventory cannot run them from an image.
   `whisper-server` and `audiocpp_server` require the key by ai-ctl's patches (§7), every route
@@ -112,7 +112,7 @@ answers, tool calls for OpenCode's agents among them. There is no race to win: t
 three rounds out of three for each runtime, end to end. ai-ctl cannot close this while llama-swap
 reaches its backends over TCP only and takes any 200 on the entry's `checkEndpoint`, `/health`,
 or `/` for `sd-server`, for the backend
-([stack.md §6.4](stack.md#64-server-and-gateway-arguments)). A `startPort` in the configuration
+([stack.md §3.3](stack.md#33-server-and-gateway-arguments)). A `startPort` in the configuration
 would not help: a configured port is as easy to find as the default, by reading the configuration
 or by scanning loopback. The audio and image servers are exposed the same way. Each exits 1 with
 a message on a taken port: `whisper-server` and `sd-server` by ai-ctl's patches (§7),
@@ -326,7 +326,7 @@ about it at start. ai-ctl leaves both as they are, on purpose:
 | Client | Gets the key | Where the key sits |
 |---|---|---|
 | ai-ctl | Reads the file at each request; its health checks send none | ai-ctl's file |
-| OpenCode | `"apiKey": "{file:~/.local/state/ai-ctl/api-key}"` in `opencode.json` ([stack.md §7.2](stack.md#72-opencode)) | ai-ctl's file; OpenCode's configuration holds no key |
+| OpenCode | `"apiKey": "{file:~/.local/state/ai-ctl/api-key}"` in `opencode.json` ([stack.md §4.2](stack.md#42-opencode)) | ai-ctl's file; OpenCode's configuration holds no key |
 | The agents' client | Reads the file at each request, and sends the key once `ai-ctl status --json` says the gateway runs at a loopback address and the client has itself checked that the PID it gives holds the listening socket ([stack.md §7.1](stack.md#71-the-agents-client)) | ai-ctl's file |
 | OpenWebUI | Pasted into five settings: its OpenAI connection, speech to text, text to speech, image generation and image editing ([openwebui.md §3](openwebui.md#3-the-key)) | Its volume, `open-webui` |
 
@@ -546,7 +546,7 @@ with the publisher's.
 
 An image backend runs under rootless `podman run` with `--network host`,
 `--security-opt label=disable`, the GPU, the models directory mounted read-only, and
-`LLAMA_API_KEY` in its environment ([llm/llama-cpp.md §4](llm/llama-cpp.md#4-native-build-or-official-image)).
+`LLAMA_API_KEY` in its environment ([llm/llama-cpp.md §2](llm/llama-cpp.md#2-native-build-or-official-image)).
 An image is therefore code that holds the key and reaches every service on the host's loopback.
 
 - An image reference may carry a digest, `<image>:<tag>@sha256:<digest>`. podman then runs the
@@ -634,7 +634,7 @@ and the configuration directory keep the umask's mode: they hold no secret.
   probed in network namespaces on 2026-10-19.
 - Phase 0 of the `v2-review-fixes` roadmap, whose report records each probe and the live check of
   2026-10-16: the gateway `ai-ctl up` started, OpenCode and OpenWebUI through it.
-- [models.md](models.md) §3; [stack.md](stack.md) §6.4 and §7; [llm/llama-cpp.md](llm/llama-cpp.md) §4; [llm/basalt.md](llm/basalt.md) §2.
+- [models.md](models.md) §3; [stack.md](stack.md) §3.3 and §4; [llm/llama-cpp.md](llm/llama-cpp.md) §2; [llm/basalt.md](llm/basalt.md) §2.
 - llama-swap v263's embedded guides *CORS and browser access* and *API keys*, extracted from the
   binary.
 - llama-swap v277's `internal/server/auth.go`, its refusal of Basic credentials across sites,

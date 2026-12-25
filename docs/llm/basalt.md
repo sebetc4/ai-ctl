@@ -61,7 +61,7 @@ the GPU's sharing in [gpu/llama-swap.md](../gpu/llama-swap.md).
   after 17.5 s and 13.8 s, the machine in use (2026-12-21).
 - **Its connections.** Its server answers in HTTP/1.0 and closes each connection after its answer,
   so llama-swap never writes to a connection the server closed, and its entry needs no
-  `disableKeepAlives` ([llama-cpp.md §6](llama-cpp.md#6-arguments-behind-the-gateway)).
+  `disableKeepAlives` ([llama-cpp.md §3](llama-cpp.md#3-arguments-behind-the-gateway)).
 - **An idle conversation** of these two models stays in VRAM until another prompt displaces it into
   RAM, one kept at a time while the RAM allows, or until the `ttl` stops the server. The move after
   15 s that the notes of v0.9.0 announce does not reach their sessions. `--conversation-idle-seconds`,

@@ -1,5 +1,5 @@
 # Shortcuts for the daily commands of the stack, until a cleaner way replaces them: ai-ctl's own
-# commands, and OpenWebUI's container, which ai-ctl does not manage (docs/stack.md §7.3).
+# commands, and OpenWebUI's container, which ai-ctl does not manage (docs/stack.md §4.3).
 # `make` alone lists the targets.
 
 BIN := target/release/ai-ctl

@@ -64,7 +64,7 @@ first.
 ## 3. The Key
 
 Every request that reads data or runs a model needs ai-ctl's key
-([stack.md §7](stack.md#7-client-configuration)).
+([stack.md §4](stack.md#4-client-configuration)).
 OpenWebUI holds it in five settings, each pasted by hand: the chat's connection (§4), speech to
 text (§5), text to speech (§6), image generation and image editing (§7). Copy it to the clipboard
 without showing it:
@@ -75,7 +75,7 @@ tr -d '\n' < ~/.local/state/ai-ctl/api-key | wl-copy
 
 When the key changes, paste it again in all five. Never type it into a login prompt a browser
 shows for the gateway, llama-swap's web UI signing in by a form of its own
-([stack.md §7](stack.md#7-client-configuration)).
+([stack.md §4](stack.md#4-client-configuration)).
 
 ---
 
@@ -111,7 +111,7 @@ do not read this list. A model added to the inventory appears turned on.
   in typing. Keep **Title Generation** (Génération du Titre).
 
 With `parallel = 1`, a question asked while an agent runs waits for the agent to finish
-([llm/llama-cpp.md §7](llm/llama-cpp.md#7-settings-not-to-miss)).
+([llm/llama-cpp.md §4](llm/llama-cpp.md#4-settings-not-to-miss)).
 
 ---
 
@@ -251,4 +251,4 @@ without restarting anything.
   `routers/audio/__init__.py`, images in `routers/images.py`, the image tools in
   `tools/builtin.py` and `utils/tools.py`, the chat's image handling in `utils/middleware.py`, and
   the labels in the frontend's English and French locales.
-- [stack.md §7](stack.md#7-client-configuration) for the key and the gateway's API.
+- [stack.md §4](stack.md#4-client-configuration) for the key and the gateway's API.

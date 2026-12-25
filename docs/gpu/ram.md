@@ -3,8 +3,8 @@
 The models share the GPU's memory through llama-swap's `capacity` router, and the machine's RAM with
 everything else: the desktop, the editor, the virtual machines. llama-swap reports the machine's RAM
 among its performance metrics, `llamaswap_memory_available_bytes` for one, and decides no start on it:
-its router reads none of them (v284, read on 2026-12-20). This document says how ai-ctl keeps a model
-from taking the RAM the rest of the machine needs, and why that way.
+its router reads none of them (v285). This document says how ai-ctl keeps a model from taking the RAM
+the rest of the machine needs, and why that way.
 
 ---
 
@@ -74,7 +74,7 @@ The client gets llama-swap's HTTP 500, `upstream command exited prematurely`, wh
 reason. The gateway's log does (`ai-ctl logs`):
 
 ```text
-error: model `qwen4-35b-a3b-basalt` needs 8125 MiB of RAM and 7416 MiB are left for it: 15608 MiB are available, less the 8192 MiB kept for the rest of the machine (ram_reserve_mib)
+error: model `qwen3-4b` needs 1372 MiB of RAM and 1016 MiB are left for it: 3064 MiB are available, less the 2048 MiB kept for the rest of the machine (ram_reserve_mib)
 ```
 
 The next request tries again. llama-swap makes room before it runs a model's command: when the refused
@@ -104,7 +104,7 @@ once however often it runs; the line's other options stay.
 |---|---|
 | `-m 10,6` | Asks a program to stop once 10 % of the RAM is available, and kills it at 6 %, on a machine of any size. The share is of what programs can use, `MemAvailable` and `AnonPages`, less than the whole: on a machine of 64 GiB whose programs could take 49,760 MiB, it acts at 4976. The reserve, an eighth of the whole, is above it, so that a start is refused before a running model is in danger |
 | `-s 100,100` | Ignores the swap. Fedora's options act only once its free part is under 10 % too, which is the stall itself |
-| `--avoid '^(qemu-.*\|code.*\|…)$'` | Chooses a virtual machine or VS Code after the rest: `earlyoom` takes 300 from their score, and keeps the last `--avoid` it is given, Fedora's, which the names join. Never `--ignore`, which spares any program of such a name, and any account names its own: one called `codehog` that fills the RAM is left alone (`earlyoom` 1.9.0 in `--dryrun`, 2026-12-21) |
+| `--avoid '^(qemu-.*\|code.*\|…)$'` | Chooses a virtual machine or VS Code after the rest: `earlyoom` takes 300 from their score, and keeps the last `--avoid` it is given, Fedora's, which the names join. Never `--ignore`, which spares any program of such a name, and any account names its own: one called `codehog` that fills the RAM is left alone (`earlyoom` 1.9.0) |
 | `--prefer`, `--avoid`'s other names, `-r 0` | Fedora's own, kept |
 
 Fedora's `-m 4` and `-M` both go: given a share and a size, `earlyoom` acts on the lower (earlyoom(1),

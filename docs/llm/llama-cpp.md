@@ -1,66 +1,67 @@
 # LLM: llama.cpp
 
-llama.cpp's `llama-server` serves GGUF models. ai-ctl builds it, `ai-ctl build llama.cpp`, or runs
-its official images, and the gateway serves the inventory's `llama-server` models with it.
-This document says what llama.cpp brings; how it runs, from a native build or an official image;
-and its arguments and settings behind the gateway. The
-gateway's common settings and the clients are in [stack.md](../stack.md), Basalt in
-[basalt.md](basalt.md), the GPU's sharing in [gpu/llama-swap.md](../gpu/llama-swap.md).
+llama.cpp's `llama-server` serves GGUF models, on every card ai-ctl supports. ai-ctl builds it,
+`ai-ctl build llama.cpp`, or runs its official images, and the gateway serves the inventory's
+`llama-server` models with it. This document says what llama.cpp brings; how it runs, from a native
+build or an official image; and its arguments and settings behind the gateway. The gateway's common
+settings and the clients are in [stack.md](../stack.md), Basalt in [basalt.md](basalt.md), the
+GPU's sharing in [gpu/llama-swap.md](../gpu/llama-swap.md), and a model's way into the inventory in
+[models.md](../models.md). What it says of llama.cpp is read at v1.2.0.
 
 ---
 
 ## 1. llama.cpp, the GGUF Engine
 
-| Argument | Detail |
+| What it brings | Detail |
 |---|---|
-| VRAM | GGUF quantizes everything, including the large embedding table (248K-token vocabulary). Qwen3.8-27B fits in 16.5 GB in UD-Q4_K_M. vLLM's recipe for the same model in NVFP4 announces 24.6 GiB (weights + FP8 KV) on one GPU: above 24 GB. |
-| Preallocation | vLLM and SGLang reserve VRAM up front. The April 2026 bench on Qwen3.5-9B showed it: 7.1 GB for llama-server in Q5_K_M against 23.6 GB for SGLang in AWQ. |
-| RAM put to use | Prompt cache in RAM (`--cache-ram`), MoE expert offload (`--n-cpu-moe`): the 64 GB serve a purpose. |
-| Router mode | Several models behind one endpoint, one in VRAM, switched by the request's `model` field. |
-| MTP | With one request, about 1.4× announced on dense models with 2 draft tokens. |
-| Startup | Loading in ~10–20 s *(estimated)*, against minutes for vLLM and SGLang (compilation, preallocation). |
+| One file a model | A GGUF holds the weights at one quantization, the tokenizer and the chat template: a model in 8 or 4 bits is a file a small card holds, and the same file runs on an RTX 20 as on an RTX 50 |
+| Memory by need | The weights, then the context asked for: a shorter `ctx_size` gives a smaller model on the card ([models.md §1](../models.md#1-choose-a-model-the-card-holds)) |
+| The APIs | OpenAI's `/v1/chat/completions`, `/v1/responses` and `/v1/embeddings`, and Anthropic's `/v1/messages`, with tool calls and a reasoning kept apart from the answer |
+| RAM put to use | Past conversations kept in RAM (`--cache-ram`), so that a client going back to an earlier one finds its context computed; the experts of an MoE model kept on the CPU (`--n-cpu-moe`) |
+| Speculative decoding | A draft checked by the model, several tokens a step: from a second, smaller model, or from a model's own MTP head (`--spec-type draft-mtp`) |
 
-## 4. Native Build or Official Image
+Its router mode, several models behind one server, is not used: llama-swap alone swaps
+([gpu/llama-swap.md](../gpu/llama-swap.md)).
 
-Facts checked on 2026-10-08 in the llama.cpp repository:
+## 2. Native Build or Official Image
 
 | | Native build | Official image |
 |---|---|---|
-| Freshness | Any commit, including an unmerged pull request; ai-ctl takes the releases `vX.Y.Z`, one a week | Rebuilt **once a day** (`cron: '12 4 * * *'`, "rather than on every push because it is expensive"); a failed run leaves it one or two days behind. Nightly tags (`b####`) come out about ten times a day. |
-| Blackwell kernels | `CMAKE_CUDA_ARCHITECTURES=120a-real` on an RTX 50, each other card taking [its own architecture](../builds.md#build) | `server-cuda`: CUDA 12.8.1, default architecture list including `120a-real`. `server-cuda13`: CUDA 13.4.1. |
+| Freshness | Any commit; ai-ctl takes the releases `vX.Y.Z` | Rebuilt once a day by llama.cpp's workflow (`cron: '12 4 * * *'`), under tags `server-cuda-b<N>` and `server-cuda13-b<N>` |
+| The card's kernels | Compiled for the machine's card alone, [its own architecture](../builds.md#build) | Compiled for ggml's default list, which holds every card from the RTX 20 to the RTX 50 series; `server-cuda` on CUDA 12.8.1, `server-cuda13` on CUDA 13.5.0 |
 | Host needs | NVIDIA driver, CUDA toolkit, a host compiler `nvcc` accepts, CMake, git | NVIDIA driver, podman, NVIDIA Container Toolkit, a CDI specification |
-| Rollback | Versioned builds kept side by side | Image tag (`server-cuda-b####`), pinned by digest |
-| Failure modes | Toolkit bugs (CUDA 13.2), compiler too new for `nvcc` | A CDI specification left on an older driver, SELinux labels, mounted paths |
+| Rollback | Versioned builds kept side by side | The image's tag, pinned by digest |
+| Failure modes | A toolkit's bugs (CUDA 13.2), a compiler too new for `nvcc` | A CDI specification left on an older driver, SELinux labels, mounted paths |
 
-The `a` in `120a` matters: it enables the instructions specific to sm_120, such as the FP4 tensor
-cores. Compiling for plain `120`, as llm-ctl v1 did, leaves them out.
-
-Neither side is faster by construction: both run native Blackwell kernels, and the remaining
-difference — a generic CPU backend in the image, a CPU-tuned one in a native build — does not count
-when the whole model sits in VRAM. ai-ctl builds natively by default for the exact commit and the
-control over flags, and keeps the images as a second runtime so the bench can settle it.
+Neither is faster by construction: both run kernels compiled for the card, and what differs, a
+generic CPU backend in the image and one tuned for the machine in a native build, does not count
+while the whole model is on the card. ai-ctl builds natively by default, for the exact commit and
+the control over the options, and takes an image as a second runtime, so that
+[the bench](../bench.md) compares the two on one model and the same flags. An image is a backend of
+the inventory whose `source` names it, for `llama-server` alone
+([README](../../README.md#the-inventory)).
 
 The gateway runs an image with the same llama-server arguments as a native build, after
 `<ai-ctl> guard --model <model> [--ram-mib <n> --reserve-mib <n>] --container -- podman run --rm
 --replace --name ai-ctl-<model> --pull=never --no-healthcheck --network host --security-opt
 label=disable --device nvidia.com/gpu=all --oom-score-adj 1000 --env LLAMA_API_KEY --volume
-<models_dir>:<models_dir>:ro <image>`, and stops it with `podman stop ai-ctl-<model>`. Name each image in the inventory
-by tag and digest, `<image>:<tag>@sha256:<digest>`: podman runs the content of the digest, which
-no registry can move as it moves a tag, and `ai-ctl up` warns of an image named by its tag only. Checked on 2026-10-10 with podman 5.8.7
-and SELinux enforcing:
+<models_dir>:<models_dir>:ro <image>`, and stops it with `podman stop ai-ctl-<model>`. Name each
+image in the inventory by tag and digest, `<image>:<tag>@sha256:<digest>`: podman runs the content
+of the digest, which no registry can move as it moves a tag, and `ai-ctl up` warns of an image named
+by its tag only.
 
-- `--security-opt label=disable`: a confined container could neither read the models (`/ai` is
-  `unlabeled_t`) nor initialise NVML through the CDI device ("Insufficient Permissions"). Without
-  SELinux separation it does both, and no label on the host changes; the container stays rootless
-  and the mount read-only.
+- `--security-opt label=disable`: under SELinux, a confined container reads the models only when
+  their directory carries a container's label, and did not initialise NVML through the CDI device
+  (podman 5.8). Without SELinux separation it does both, and no label on the host changes; the
+  container stays rootless and the mount read-only.
 - `--network host`: the server binds `127.0.0.1:${PORT}` as a native build does, with no port
   forwarder between the gateway and the server the bench measures.
 - `--no-healthcheck`: the image's `HEALTHCHECK` probes `localhost:8080`, which on the host's
   network is the gateway. llama-swap runs its own check.
-- `--pull=never`: a first pull, several GB, would outlast llama-swap's 120 s health check, so
-  `ai-ctl up` pulls a missing image before starting the gateway.
+- `--pull=never`: a first pull, several GB, would outlast llama-swap's health check, so `ai-ctl up`
+  pulls a missing image before starting the gateway.
 - `--replace`: a container left behind by a crash does not block the next start. llama-server
-  stops on SIGTERM (`tools/server/server.cpp`), which `podman stop` sends first.
+  stops on SIGTERM, which `podman stop` sends first.
 - `ai-ctl guard ... --container --`: the guard checks the machine's RAM when the model declares
   its `ram_mib` and the inventory its `ram_reserve_mib`, then gives its place to podman; the server
   is neither put in a scope nor limited, podman running it in a group of its own
@@ -70,7 +71,7 @@ and SELinux enforcing:
 - `--env LLAMA_API_KEY`: the key's variable, which llama-swap sets for the model's command, passes
   into the container.
 
-## 6. Arguments Behind the Gateway
+## 3. Arguments Behind the Gateway
 
 ai-ctl writes each `llama-server` model's command as below, `<model flags>` holding its files,
 its context size and its flags:
@@ -79,67 +80,64 @@ its context size and its flags:
 llama-server --host 127.0.0.1 --port ${PORT} --alias <model id> --metrics <model flags>
 ```
 
-`--alias` makes llama-server name the model as clients do. The key reaches it as `LLAMA_API_KEY`
-in its environment, which a `podman run` passes into its container with `--env LLAMA_API_KEY`
-([stack.md §6.4](../stack.md#64-server-and-gateway-arguments)).
+`--alias` makes llama-server name the model as clients do, and `--metrics` opens `/metrics`, which
+the bench reads. The key reaches it as `LLAMA_API_KEY` in its environment, which a `podman run`
+passes into its container ([stack.md §3.3](../stack.md#33-server-and-gateway-arguments)).
 
 A llama-server entry sets **`disableKeepAlives: true`** unless it runs a native build of llama.cpp
-v1.1.0 or later. An earlier llama-server, the images `b11541` among them, advertises
-keep-alive on a streamed response, then closes the connection, and llama-swap writes the next
-request to that closed connection when it arrives within a few tens of milliseconds: 502
-`proxy error: EOF`, 3 in 156 streamed requests in llama-swap #1205. An agent sends its requests
-back to back. The cost is one loopback connection per request. The cause, llama.cpp #29680, is
-fixed by #30492, commit `cf9a9957d` of 2026-11-15, which v1.1.0 and later hold. On 2026-12-20,
-through llama-swap v284, the 27B on the native v1.2.0 kept the connection of each of ten streamed
-responses open for the 5 s it advertises, and on the `b11541` image closed it at once each time
-(#29680's own check, on the model's port; roadmap `basalt-adoption`). 600 streamed requests
-through the gateway, without the setting, failed on neither: the window lasts about a millisecond,
-too short for a probe to show, so the server's close decides. A native build that is not a
-release, such as one from a commit, keeps the setting, its fix unknown.
+v1.1.0 or later. An earlier llama-server advertises keep-alive on a streamed response, then closes
+the connection, and llama-swap writes the next request to that closed connection when it arrives
+within about a millisecond: a 502, `proxy error: EOF`, for a client such as an agent, which sends
+its requests back to back (llama.cpp #29680, llama-swap #1205). With the setting, llama-swap opens
+one loopback connection a request. An image, and a native build that is not a release, such as one
+from a commit, keep the setting, ai-ctl not knowing whether they hold the fix.
 
-## 7. Settings Not to Miss
+## 4. Settings Not to Miss
 
-- **`parallel = 1`**: requests arriving during a generation wait their turn. To chat in OpenWebUI
-  while an agent runs, set `parallel = 2` **and** `kv-unified = true`. Without `kv-unified`, a fixed
-  `parallel` splits the context into equal parts. MTP is less effective when two slots generate at
-  once.
-- **`reasoning-effort = medium`**: Qwen3.8's default `xhigh` is too long on a laptop. If the option
-  has no effect, use `chat-template-kwargs = {"reasoning_effort":"medium"}`.
-- **`--fit`** is on by default, with a 1024 MiB margin (`--fit-target`). When VRAM runs short it
-  moves layers to the CPU instead of failing. **Check the logs** on the first start.
-- **KV in q8_0**: if outputs turn incoherent or generation becomes very slow, go back to f16 and
-  lower `ctx-size` to 49152.
-- **MTP**: check in the logs that `draft-mtp` is loaded. The acceptance rate comes from `/metrics`
+Each is a flag of the model's `[models.flags]`, or of `[defaults.llama-server]` for every model.
+The inventory `init` installs sets one, `cache-ram`, in its example: the others are llama-server's
+own defaults until a model needs otherwise.
+
+- **`cache-ram`**, the RAM its past conversations may take, in MiB: 8192 by default, more than a
+  machine of 16 GB has left for it, and counted in the model's `ram_mib`
+  ([models.md §6](../models.md#6-measure-its-vram-and-ram)). llama-server makes room before each
+  save and skips a conversation larger than the limit. A larger one serves a client that goes from
+  one long conversation to another and back: the first is still in RAM and its prefill is not
+  redone.
+- **`fit`** is on by default, with a margin of 1024 MiB (`fit-target`): when the card lacks room
+  for the model and that margin, llama-server moves layers to the CPU instead of failing, with no
+  line in its log. The model answers many times slower. `fit = "off"` makes such a load fail, which
+  [models.md §4](../models.md#4-declare-it) uses while a model is measured.
+- **`parallel`**: unset, llama-server takes four slots that share one context, so that each request
+  may take the whole `ctx_size`, and four may run at once, each slower. `parallel = 1` makes them
+  wait their turn. A `parallel` above 1 without `kv-unified = true` splits the context into equal
+  parts.
+- **The KV cache's type**, `cache-type-k` and `cache-type-v`, f16 by default: `q8_0` takes less of
+  the card for the same context. If a model's answers turn incoherent or slow on it, go back to
+  f16 and lower `ctx_size`; either way the budgets are measured again.
+- **`reasoning-effort`** sets the level a model's template reasons at when a request gives none:
+  `minimal`, `low`, `medium`, `high`, `xhigh` or `max`, as the template knows them. A model whose
+  default is its longest is slow on a small card.
+- **Speculative decoding**, for a model that comes with an MTP head: the head as its
+  `model-draft` file, `spec-type = "draft-mtp"`, and `spec-draft-n-max`, the tokens drafted a
+  step, 3 by default. `ai-ctl bench run` gives the share of drafts accepted, from `/metrics`
   (`llamacpp:spec_decode_num_accepted_tokens_total` against
-  `llamacpp:spec_decode_num_draft_tokens_total`). Try `spec-draft-n-max` from 1 to 4 (the server's
-  default is 3); beyond 2, acceptance drops sharply according to Unsloth.
-- **`cache-ram = 16384`** (the default is 8192): essential when sequential. When a client goes
-  back from agent B to agent A, A's context is still in RAM and its prefill is not redone.
-- **Hybrid models and the cache**: llama.cpp resumes the state from checkpoints
-  (`--ctx-checkpoints`, 32 per slot by default). When a client edits the beginning of the history
-  (OpenCode compaction, an edit in OpenWebUI), it restarts from the nearest checkpoint.
-- **Idle unload**: the gateway's `ttl` stops an idle backend after 30 minutes; the next request
-  starts it again. llama-server's own `--sleep-idle-seconds` is not used: it keeps the process and
-  would reload the model on the next request, whatever else holds the VRAM by then.
+  `llamacpp:spec_decode_num_draft_tokens_total`): compare the speeds of one run a value.
+- **An edited history**: llama-server keeps checkpoints of a slot's context (`ctx-checkpoints`, 32
+  a slot by default), and a client that changes the beginning of a conversation, as a compaction
+  does, restarts from the nearest one rather than from nothing.
+- **Idle unload**: the gateway's `ttl` stops an idle model's server, which frees the card
+  entirely; the next request starts it again. llama-server's own `sleep-idle-seconds` is not used:
+  it keeps the process and loads the model again at the next request, whatever else holds the card
+  by then.
 
 ---
 
 ## Sources
 
-- [llama.cpp — llama-server README (options, router mode, API)](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)
-- [llama.cpp — CUDA Dockerfile](https://github.com/ggml-org/llama.cpp/blob/master/.devops/cuda.Dockerfile), [image workflow](https://github.com/ggml-org/llama.cpp/blob/master/.github/workflows/docker.yml), [CUDA architectures](https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-cuda/CMakeLists.txt)
-- [llama.cpp — Docker images](https://github.com/ggml-org/llama.cpp/blob/master/docs/docker.md)
-- [llama.cpp PR #23269 — MTP and parallel decoding](https://github.com/ggml-org/llama.cpp/pull/23269)
+- [llama.cpp — llama-server's README (options, API)](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/README.md), [its options, `common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/common/arg.cpp)
+- [llama.cpp — CUDA Dockerfile](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/.devops/cuda.Dockerfile), [image workflow](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/.github/workflows/docker.yml), [CUDA architectures](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/ggml/src/ggml-cuda/CMakeLists.txt)
+- [llama.cpp — the prompt cache, `tools/server/server-slot-sched.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-slot-sched.cpp)
 - [llama.cpp issue #21255 — CUDA 13.2 and IQ3_S](https://github.com/ggml-org/llama.cpp/issues/21255)
-- [llama.cpp issue #22364 — presets and `load-on-startup`](https://github.com/ggml-org/llama.cpp/issues/22364)
-- [Llama-server router mode (glukhov.org)](https://glukhov.org/llm-hosting/llama-cpp/llama-server-router-mode/)
 - [llama.cpp issue #29680 — keep-alive advertised, connection closed after a stream](https://github.com/ggml-org/llama.cpp/issues/29680)
 - [llama-swap issue #1205 — 502 `proxy error: EOF` after a streamed response](https://github.com/mostlygeek/llama-swap/issues/1205), [PR #1211 — `disableKeepAlives`](https://github.com/mostlygeek/llama-swap/pull/1211)
-- [Unsloth — Qwen3.6 guide (MTP, NVFP4, sampling)](https://unsloth.ai/docs/models/qwen3.6)
-- [Unsloth — MTP guide](https://unsloth.ai/docs/models/mtp)
-- [OrcaRouter — Qwen3.8-27B with vLLM](https://www.orcarouter.ai/de/blog/qwen-3-8-27b-vllm)
-- [NVIDIA — Qwen3.6-27B-NVFP4](https://huggingface.co/nvidia/Qwen3.6-27B-NVFP4)
-- [vLLM issue #40696 — prefix caching of hybrid models](https://github.com/vllm-project/vllm/issues/40696)
-- [vLLM PR #46384 — prefix matching for hybrid models](https://github.com/vllm-project/vllm/pull/46384)
-- [LMCache — Qwen3.5 / 3.6 / 3.8 recipe](https://docs.lmcache.ai/recipes/qwen3_5.html)
-- [packet.ai — vLLM prefix caching on by default](https://packet.ai/blog/vllm-prefix-caching)

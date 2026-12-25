@@ -297,7 +297,7 @@ applies a changed inventory, build or llama-swap release, or the configuration o
 Every request that reads data or runs a model needs ai-ctl's API key, which the first `up` creates in
 `~/.local/state/ai-ctl/api-key`, readable by you only; the models' own servers hold it too.
 [docs/security.md](docs/security.md) §2 lists the routes that answer without it.
-[docs/stack.md](docs/stack.md) §7 says how OpenCode and the agents' client read it,
+[docs/stack.md](docs/stack.md) §4 says how OpenCode and the agents' client read it,
 [docs/openwebui.md](docs/openwebui.md) where OpenWebUI holds it.
 
 `down` asks llama-swap to unload every model — a generation in flight is cut short — stops it
