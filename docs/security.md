@@ -4,7 +4,8 @@ Who can reach the gateway and the backends ai-ctl runs, what guards them and wha
 what ai-ctl runs on the user's behalf. What it says of the other projects is read in their sources
 at llama-swap v285, the release ai-ctl pins, llama.cpp v1.2.0, whisper.cpp v1.9.6,
 stable-diffusion.cpp `master-1307-0a45f1e`, audio.cpp v0.9.9 and Basalt v0.11.0, with ai-ctl's
-patches applied. How llama-swap and llama-server handle a key is in
+patches applied, and of the tools around them at `uv` 0.11.3, podman 5.8.11 and Fedora 44's
+firewalld 2.4.4. How llama-swap and llama-server handle a key is in
 [stack.md §4](stack.md#4-client-configuration); this document says what follows from it.
 
 The boundary is the user's account. ai-ctl guards the gateway and the backends against other
@@ -99,10 +100,9 @@ the first check, 250 ms after the start, may come sooner, and `whisper-server`, 
 and `sd-server`, under the `--eager-load` ai-ctl gives it, bind only once their model is loaded,
 which gives a
 squatter the whole load; Basalt refuses a taken port at its start, with 2. There is no race to
-win. ai-ctl cannot close this while llama-swap takes any 200 for the backend, and a `startPort` in
-the configuration would not help: a configured port is as easy to find as the default, by reading
-the configuration or by scanning loopback. What protects the backends is who else can run a
-process on the machine.
+win. ai-ctl does not close this: llama-swap takes any 200 for the backend, and a model's port is
+found by reading the configuration or by scanning loopback. What protects the backends is who else
+can run a process on the machine.
 
 ---
 
@@ -146,10 +146,10 @@ key it reads, and gets the backend's 401, `Invalid API Key`, or
 `missing or wrong API key` from Basalt: llama-swap keeps the session's key from its upstreams. So
 the web UI lists the models, loads and unloads them and shows the logs and
 the activity, but a chat typed in it is refused by the model: a chat goes by a client that sends
-the key. A
-key on the gateway alone would leave each loaded backend open on its port, where llama-server's
-CORS allows every origin. There is one key, not one per backend: llama-swap cannot rewrite the
-header for each model, and a client holds one key. The flags `api-key` and `api-key-file` are
+the key. Each
+loaded backend asks the key on its own port too, where llama-server's CORS allows every origin,
+and all ask the same one: llama-swap forwards the client's header as it is, and a client holds
+one key. The flags `api-key` and `api-key-file` are
 reserved: a second key would open a backend to it, and `--api-key` shows on the command line to
 every user. `up` starts llama-swap without the `LLAMA_ARG_*` variables of its own environment,
 which llama-swap would pass on to each backend and llama-server would read as its options,
@@ -227,8 +227,9 @@ log stream and use the GPU.
   takes the address between that check and llama-swap's bind is not taken for the gateway
   either: `up` counts an answer only from the socket of the llama-swap it started, found in
   `/proc/net/tcp` or `tcp6` and the process's descriptors; on `0.0.0.0`, that socket is the
-  dual-stack `[::]` Go opens in its place, and `up` checks that the port is free on both. ai-ctl
-  does not change the key at each `up`: OpenWebUI would need it pasted again each time.
+  dual-stack `[::]` Go opens in its place, and `up` checks that the port is free on both. `up`
+  keeps the key from one start to the next: a key a program may have taken is changed by hand
+  (Where It Lives).
 - **The network.** With `expose = true`, the key and every prompt and answer cross the network in
   plain HTTP: ai-ctl configures no TLS. Whoever can watch the traffic takes the key.
 - **What a key holder does.** There is one key and no roles: every client that holds it can load
@@ -244,8 +245,9 @@ log stream and use the GPU.
   `POST /load` loads a model from a path, says when nothing is there, and ends when the file fails
   to load ([whisper-cpp.md §2](audio/whisper-cpp.md#2-serving)); a script sent to `sd-server` as a
   job, `POST /upstream/<model>/sdcpp/v1/dgl/jobs`, reads the images, sounds, videos, tensors and
-  media metadata the user can read, the sounds and videos through `ffmpeg` (§7), and writes under
-  `output` in the gateway's directory alone; `POST /upstream/<model>/sdcpp/v1/dgl/script` writes a
+  media metadata the user can read, the sounds and videos the server's own readers do not take
+  through `ffmpeg` (§7), and writes under `output` in the gateway's directory alone;
+  `POST /upstream/<model>/sdcpp/v1/dgl/script` writes a
   script of any text under `dgl/` in the gateway's directory, named `<name>.dgl` in folders it
   creates there, and replaces one whose text the request gives as `previous_source`, and `GET`
   reads it back; `POST /upstream/<model>/sdcpp/v1/media/upload` saves an image, a video or a sound
@@ -278,7 +280,7 @@ log stream and use the GPU.
   that holds the key reaches the image models as it does the others. The CORS headers `sd-server`
   sets for that origin stop at llama-swap, which strips an upstream's and sends its own (§5).
 - ai-ctl does not touch the firewall. Fedora Workstation's default zone lets in every port above
-  1024 (`/usr/lib/firewalld/zones/FedoraWorkstation.xml`, firewalld 2.4.4 on Fedora 44), over IPv4
+  1024 (`/usr/lib/firewalld/zones/FedoraWorkstation.xml`, Fedora 44's firewalld 2.4.4), over IPv4
   and IPv6 alike: unless that zone was narrowed, an exposed gateway is on the network at once, the
   key its one guard.
 - A client that holds the key and listens on the network opens the gateway to whoever reaches the
@@ -290,13 +292,13 @@ log stream and use the GPU.
 
 llama-swap answers every origin with `Access-Control-Allow-Origin: *`, and its preflight allows
 the `Authorization` header. llama-server allows every origin too, and warns about it at start only
-when it has no key. ai-ctl leaves both as they are, on purpose:
+when it has no key. ai-ctl leaves both as they are: CORS guards nothing here.
 
 - **`allowedOrigins` is not access control**, as llama-swap's own guide *CORS and browser access*
   puts it. A request from an origin it does not list "is still handled
   normally", only without CORS headers. A plain cross-origin `GET` sends no preflight, "so the
-  work happens and the result is thrown away"; so does a form `POST`. Restricting origins would
-  hide the answers from pages, not stop the requests.
+  work happens and the result is thrown away"; so does a form `POST`. A list of origins hides
+  the answers from the other pages, and stops none of their requests.
 - llama-swap strips the CORS headers an upstream sets on proxied responses, so a backend's own
   CORS headers never reach a page through the gateway. An empty `allowedOrigins` is refused at
   startup.
@@ -322,9 +324,9 @@ who reaches it and logs in uses the gateway through it.
 ### OpenWebUI on Loopback
 
 Publish OpenWebUI's container on loopback only, `-p 127.0.0.1:18000:8080`, as
-[openwebui.md §1](openwebui.md#1-the-container) gives it. podman's `-p 18000:8080` publishes it on every
-IPv4 and IPv6 address, `*:18000` in `ss -ltn` (rootless podman 5.8 with pasta): that gives the
-network a door to the gateway past `listen` and `expose`,
+[openwebui.md §1](openwebui.md#1-the-container) gives it. podman's `-p 18000:8080`, which names no
+address of the host, binds the port on all of them, under `slirp4netns` as under `pasta`
+(podman-run(1), 5.8.11): that gives the network a door to the gateway past `listen` and `expose`,
 with OpenWebUI's own accounts as the only guard. `ss -ltn` shows the address port 18000 listens on.
 
 The container reaches the gateway at `http://10.0.2.2:8080/v1` through slirp4netns's
@@ -333,17 +335,24 @@ every other local service. The key guards the first two.
 
 ### The `unauthorized` Lines in the Log
 
-Each model load leaves a warning in the gateway's log, right after the backend's health check:
+Right after a backend's health check, llama-swap sends it a `GET /v1/models` of its own, which
+carries no key, to learn what the server is. It goes on whatever the answer, and the model shows
+`ready`. Every backend answers it 401, and llama-server alone writes it, a warning in the
+gateway's log at each of its loads:
 
 ```
 W srv    operator(): unauthorized: Invalid API Key
 ```
 
-It is llama-swap's own `GET /v1/models` to the backend, which carries no key. llama-swap ignores
-the 401, and the model shows `ready`. It is harmless, and left as llama-swap does it. At another
-moment, such a line is a request that reached a backend without the key: one sent straight to its
-port, or one that passed the gateway on the web UI's session or on Basic credentials, by
-`/upstream/<model>/…`.
+At another moment, that line is a request that reached a llama-server without the key: one sent
+straight to its port, or one that passed the gateway on the web UI's session or on Basic
+credentials, by `/upstream/<model>/…`. `whisper-server`, `audiocpp_server`, `sd-server` and Basalt
+answer such a request 401 and write nothing of it. A request the gateway itself refuses for its
+key leaves llama-swap's line, with the client's address:
+
+```
+[INFO] unauthorized: GET /v1/models from 127.0.0.1:53412
+```
 
 ---
 
@@ -445,15 +454,18 @@ records.
 stable-diffusion.cpp's frontend is off, and the builds of whisper.cpp and audio.cpp fetch nothing.
 
 Basalt's build is the one that downloads, its server being written in Python. `uv`, the one on the
-`PATH`, fetches two things into the build. Neither the settings of a `uv.toml` around the working
-directory nor the caller's variables that choose `uv`'s indexes, versions, Python or configuration
-file, such as `UV_INDEX_URL`, `UV_EXCLUDE_NEWER` or `UV_FROZEN`, change them; a mirror of PyPI set
-that way does not serve this build. The variables of the network, of a mirror of the Python's
-releases, of the certificates and of the cache reach it, the digests checked all the same, and
+`PATH`, read here at 0.11.3, fetches two things into the build. ai-ctl runs it with `--no-config`,
+which has it read no configuration file, the user's or one around the working directory, and without
+the caller's variables that choose its indexes, versions, Python or configuration file, such as
+`UV_INDEX_URL`, `UV_EXCLUDE_NEWER`, `UV_FROZEN` or `UV_CONFIG_FILE`: none of them changes what is
+fetched, and a mirror of PyPI set that way does not serve this build. The variables of the
+network, `UV_OFFLINE`, of a mirror of the Python's releases, `UV_PYTHON_INSTALL_MIRROR`, of the
+certificates and of the cache reach it, the digests checked all the same, and
 `UV_PYTHON_DOWNLOADS=never` refuses the build:
 
 - **Python 3.13.12**, from the releases of `astral-sh/python-build-standalone` on GitHub, checked
-  against the SHA-256 that `uv` itself ships: what is trusted is the `uv` installed.
+  against the SHA-256 that `uv` itself ships in its list of Pythons: what is trusted is the `uv`
+  installed.
 - **The server's packages**, from PyPI, at the versions the commit's `uv.lock` pins and checked
   against the digests it records (`--locked`, `--require-hashes`): what is trusted is Basalt's
   commit, as for its code. Wheels alone are taken, in reading the lock (`--no-build`) as in the
@@ -467,7 +479,10 @@ release that pins it, and `basalt serve` refuses to start on a version other tha
 An image in JPEG, PNG, BMP or GIF goes to the engine's own decoder; Pillow first converts one in
 WebP, TIFF, AVIF, HEIF, TGA, PPM or QOI, and a JPEG stored turned, and the server accepts no other
 format, JPEG 2000 left out. A PDF is another path: `pypdf` reads it and, of a page the server reads
-as a scan, has Pillow decode the images, JPEG 2000 among them. A video is decoded by the machine's
+as a scan, has Pillow decode the images, JPEG 2000 among them. A `.docx`, a `.pptx` or an `.xlsx`
+is opened by Python's own `zipfile` and `xml.etree.ElementTree`, held to 64 MiB a file, 64 MiB of
+XML unpacked, 10,000 entries and 1,000 XML parts, with no bound of the server's on what an XML
+entity expands to. A video is decoded by the machine's
 FFmpeg libraries, releases 6 to 9, which the engine loads when it finds them. Each takes a client
 that holds the key and sends a file made for it, such as one an agent was given to read; the
 decoders run in the server's processes, as the user.
@@ -475,8 +490,9 @@ decoders run in the server's processes, as the user.
 - whisper.cpp's `api-key.patch` makes `whisper-server` require the gateway's key, which it cannot
   do on its own ([whisper-cpp.md §3](audio/whisper-cpp.md#3-the-key)). The server refuses to
   start without `LLAMA_API_KEY`. It answers 401 to every request but its health check that sends
-  neither `Authorization: Bearer <key>` nor `X-Api-Key: <key>`, and it no longer sends
-  `Access-Control-Allow-Origin: *`, which let any page read its answers.
+  neither `Authorization: Bearer <key>` nor `X-Api-Key: <key>`, and sends no
+  `Access-Control-Allow-Origin: *`, the header by which whisper.cpp's own server lets any page
+  read its answers.
 - stable-diffusion.cpp needs no patch for the key: `sd-server` requires it by its own
   `--api-key-file`, and answers 403 to a foreign origin; it leaves `GET /` and the `OPTIONS`
   preflight open, the preflight answered 204 before the key is asked
@@ -487,28 +503,30 @@ decoders run in the server's processes, as the user.
   guards, so that the gateway sees the model busy for the whole of a video; the held request
   takes one of the server's threads, and its client's leaving cancels the job. Its
   `z-image-parts.patch` loads Z-Image's attention weights as their publisher splits them, in
-  three parts where the loader read the first alone. Its recipe builds it with `SD_OPENSSL` off:
+  three parts where the project's own loader reads the first alone. Its recipe builds it with
+  `SD_OPENSSL` off:
   a request holding the key can make `sd-server` download over HTTPS the model files a DGL script
   names, and without OpenSSL it answers 501, "this server was
   built without HTTPS download support" (`examples/server/routes_dgl.cpp`), so that ai-ctl's
   gateway fetches no model, as it neither downloads nor verifies one (below).
 - audio.cpp's `api-key.patch` does the same for `audiocpp_server`
   ([audio-cpp.md §4](audio/audio-cpp.md#4-the-key)), at the top of the dispatch both its runtimes
-  share, `GET /health` exempt. The server ran a `text/plain` `POST`, which a page sends without a
-  preflight; without the key, such a request now gets 401.
+  share, `GET /health` exempt. audio.cpp's own server runs a `text/plain` `POST`, which a page
+  sends without a preflight; the patched one answers it 401 without the key.
 - whisper.cpp's and stable-diffusion.cpp's `reuse-address.patch` make their server bind with
   `SO_REUSEADDR` alone, as llama-server does, in place of their cpp-httplib's `SO_REUSEPORT`
   ([whisper-cpp.md §2](audio/whisper-cpp.md#2-serving),
-  [stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)). That option let a
-  second server of the user bind a port the first still listened on and take a share of its
+  [stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)). Under `SO_REUSEPORT`, a
+  second server of the user binds a port the first still listens on and takes a share of its
   connections, the key with them, without a word. With the patch, a port another process listens
   on stops the server with 1, by its own code, and a port in TIME-WAIT does not.
 
 `sd-server` runs one program of the host itself: `ffmpeg`, the one `SD_FFMPEG_PATH` names or
 else the first on the gateway's `PATH`, as the user and with llama-swap's environment,
-`AI_CTL_API_KEY` in it. It encodes a clip asked as `mp4` or `webm`, and reads the sounds and
-videos a DGL script loads by their path, any file the user can read given to its demuxers.
-Each run is held to ffmpeg's format and protocol whitelists, a file or a pipe
+`AI_CTL_API_KEY` in it. It encodes a clip asked as `mp4` or `webm` and the `.flac`, `.mp3` and
+`.m4a` sounds a DGL script saves, and reads the sounds and videos a script loads by their path
+that the server's own readers, of WAV and AVI, do not take, any such file the user can read given
+to its demuxers. Each run is held to ffmpeg's format and protocol whitelists, a file or a pipe
 ([stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)).
 
 ### Models
@@ -537,7 +555,8 @@ An image is therefore code that holds the key and reaches every service on the h
 - `up` pulls a missing image before it starts the gateway, which runs the image with
   `--pull=never`: a tag is resolved once, at the first pull.
 
-ai-ctl checks no digest itself: for a comparison bench, the warning on a bare tag is enough. The
+ai-ctl checks no digest itself: podman does, on a reference that carries one, and an image named
+by its tag alone gets `up`'s warning and runs. The
 examples of the inventory `init` installs run native builds: `up` pulls nothing until an image is declared.
 
 OpenWebUI's container, which ai-ctl does not run, holds the key too (§6):
@@ -588,8 +607,18 @@ them, the audio and image servers write no prompt, answer or transcript either: 
 writes its load, its timings, and the name of each uploaded file, which the client chooses;
 `audiocpp_server` its device, its warm-ups and its address; `sd-server` its load, its placement on
 the GPU, each request's size, seed and timings, and progress bars drawn with `\r` and `ESC[K`,
-which `ai-ctl logs` passes to the terminal as they are. Flags of the inventory can make a server
-say more, such as `audiocpp_server`'s `log`.
+which `ai-ctl logs` passes to the terminal as they are. Basalt's server writes its load, each
+request's slot, token counts and timings, and the name a client gives a document it sends. Flags
+of the inventory can make a server say more, such as `audiocpp_server`'s `log`, or Basalt's `debug`,
+which writes the text of each reply.
+
+Basalt's engine writes its own lines outside the state directory, in
+`~/.cache/basalt/<id>/engine.log`, a folder a pack, and its server repeats the warnings and errors
+among them in the gateway's log (v0.11.0). Basalt creates the folder and the file at the mode the
+umask leaves, 0755 and 0644 under Fedora 44's default: the home directory's mode alone keeps them
+from the machine's other users. A log of 10 MiB or more moves to `engine.log.1` at the engine's
+next start. The same folder takes the conversations Basalt parks on disk, when the inventory sets
+`conversation-cache-disk-mib`. ai-ctl removes nothing of it.
 
 The data directory, `~/.local/share/ai-ctl/` (sources, builds, llama-swap releases, bench runs),
 and the configuration directory keep the umask's mode: they hold no secret.
@@ -600,7 +629,12 @@ and the configuration directory keep the umask's mode: they hold no secret.
 
 - [llama-swap](https://github.com/mostlygeek/llama-swap) at v285: [its routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go), [the key and Basic credentials, `internal/server/auth.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/auth.go), [the UI's session, `internal/server/ui_auth.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/ui_auth.go), [an upstream's CORS headers, `internal/swaputil/cors.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/swaputil/cors.go), [its guide *CORS and browser access*](https://github.com/mostlygeek/llama-swap/blob/v285/docs/kb/guides/api-integration/cors.md)
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) at v1.2.0: [`tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp) for the public routes and the key, [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/common/arg.cpp) for where the key and the options are read from
-- [stable-diffusion.cpp — `examples/server/server_access.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/server_access.cpp) and [its API](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/api.md), at `master-1307-0a45f1e`
-- [Basalt — `serve/handler.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/handler.py) and [`serve/security.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/security.py), [the image formats, `serve/engine/vision.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/engine/vision.py), [a PDF's pages, `serve/api/documents.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/api/documents.py), [video input, `docs/running.md`](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/running.md), [the packages it pins, `uv.lock`](https://github.com/jesdga95/basalt/blob/v0.11.0/uv.lock), at v0.11.0
+- [stable-diffusion.cpp — `examples/server/server_access.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/server_access.cpp) and [its API](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/api.md), [what `ffmpeg` reads and encodes, `docs/dgl.md`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/docs/dgl.md) and [`src/dgl/ops/ffmpeg.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/src/dgl/ops/ffmpeg.cpp), at `master-1307-0a45f1e`
+- [whisper.cpp — its server's default headers, `examples/server/server.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/server.cpp), and [its cpp-httplib's socket options, `examples/server/httplib.h`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/httplib.h), at v1.9.6
+- [audio.cpp — its server's dispatch, `app/server/request_dispatch.h`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/app/server/request_dispatch.h), at v0.9.9
+- [Basalt — `serve/handler.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/handler.py) and [`serve/security.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/security.py), [the image formats, `serve/engine/vision.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/engine/vision.py), [a PDF's pages and Office files, `serve/api/documents.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/api/documents.py), [video input and the engine's log, `docs/running.md`](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/running.md), [the folder of that log, `serve/engine/modelfile.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/engine/modelfile.py), [the packages it pins, `uv.lock`](https://github.com/jesdga95/basalt/blob/v0.11.0/uv.lock), at v0.11.0
+- [uv](https://github.com/astral-sh/uv) at 0.11.3: [the Pythons it downloads and their SHA-256, `crates/uv-python/download-metadata.json`](https://github.com/astral-sh/uv/blob/0.11.3/crates/uv-python/download-metadata.json), [their check, `crates/uv-python/src/downloads.rs`](https://github.com/astral-sh/uv/blob/0.11.3/crates/uv-python/src/downloads.rs), [its variables, `crates/uv-static/src/env_vars.rs`](https://github.com/astral-sh/uv/blob/0.11.3/crates/uv-static/src/env_vars.rs), [its options, `crates/uv-cli/src/lib.rs`](https://github.com/astral-sh/uv/blob/0.11.3/crates/uv-cli/src/lib.rs), [its configuration files and `--no-config`](https://github.com/astral-sh/uv/blob/0.11.3/docs/concepts/configuration-files.md), [a refused download, `crates/uv/src/commands/python/install.rs`](https://github.com/astral-sh/uv/blob/0.11.3/crates/uv/src/commands/python/install.rs)
+- [podman — `--publish`](https://github.com/containers/podman/blob/v5.8.11/docs/source/markdown/options/publish.md) and [`--network`, with `slirp4netns`'s `allow_host_loopback`](https://github.com/containers/podman/blob/v5.8.11/docs/source/markdown/options/network.md), of podman-run(1) at v5.8.11
+- [Fedora's firewalld package — the zone `FedoraWorkstation.xml`](https://src.fedoraproject.org/rpms/firewalld/blob/7e6af330628dc8831845f64f70f8cc8d1d12db15/f/FedoraWorkstation.xml) and [the default zone its `firewalld.spec` gives a Workstation](https://src.fedoraproject.org/rpms/firewalld/blob/7e6af330628dc8831845f64f70f8cc8d1d12db15/f/firewalld.spec), at 2.4.4-1 on Fedora 44
 - [models.md](models.md) §3; [stack.md](stack.md) §3.3 and §4; [llm/llama-cpp.md](llm/llama-cpp.md) §2; [llm/basalt.md](llm/basalt.md) §2; [audio/whisper-cpp.md](audio/whisper-cpp.md) §3; [audio/audio-cpp.md](audio/audio-cpp.md) §4; [image/stable-diffusion-cpp.md](image/stable-diffusion-cpp.md) §3
 - [release.md](release.md), for ai-ctl's own release

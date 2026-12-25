@@ -46,7 +46,7 @@ podman run -d --name openwebui -p 127.0.0.1:18000:8080 \
 The avatar's menu, bottom left, opens two places:
 
 - **Settings** (Réglages) opens one dialog holding both your own settings, under **Personal**
-  (Personnel), and OpenWebUI's, under **Administrator** (Administrateur): every setting below is
+  (Personnel), and OpenWebUI's, under **Admin** (Administrateur): every setting below is
   there.
 - **Admin Panel** (Panneau d'administration) opens the users, evaluations and functions first; its
   Settings tab leads to the same dialog.
@@ -80,7 +80,7 @@ shows for the gateway, llama-swap's web UI signing in by a form of its own
 
 ## 4. Chat
 
-**Administrator → Connections** (Connexions), **OpenAI API** (API compatibles OpenAI):
+**Admin → Connections** (Connexions), **OpenAI API** (API compatibles OpenAI):
 
 | Setting | Value |
 |---|---|
@@ -95,12 +95,12 @@ message and taken from the cache after it, so a chat model needs a `ctx_size` we
 a chat's first message it also sends a short task request, for the chat's title. Reasoning and
 answer are streamed.
 
-**Administrator → Models** (Modèles) lists every model the gateway serves, the speech and image
+**Admin → Models** (Modèles) lists every model the gateway serves, the speech and image
 models included, and the chat's model selector offers them all, though none of them can chat.
 Turn off every model but the chat models: the selector then offers them alone. Speech and images name their model in their own settings (§5 to §7), which
 do not read this list. A model added to the inventory appears turned on.
 
-**Administrator → Interface** (Interface utilisateur), **Tasks** (Tâches):
+**Admin → Interface** (Interface utilisateur), **Tasks** (Tâches):
 
 - **Task Model** (Modèle pour les tâches) left empty, which OpenWebUI reads as the current chat
   model: a title or a follow-up never swaps in another model. Naming one model there would load
@@ -116,7 +116,7 @@ agent to finish
 
 ## 5. Speech to Text
 
-**Administrator → Audio**, **Speech-to-Text** (Reconnaissance vocale):
+**Admin → Audio**, **Speech-to-Text** (Reconnaissance vocale):
 
 | Setting | Value |
 |---|---|
@@ -142,7 +142,7 @@ instead. The first dictation loads the model.
 
 ## 6. Text to Speech
 
-**Administrator → Audio**, **Text-to-Speech**:
+**Admin → Audio**, **Text-to-Speech**:
 
 | Setting | Value |
 |---|---|
@@ -172,7 +172,7 @@ the speech model to load, and the next chat message for the chat model to load a
 
 ## 7. Images
 
-**Administrator → Images**, **Create Image** (Création d'image):
+**Admin → Images**, **Create Image** (Création d'image):
 
 | Setting | Value |
 |---|---|
@@ -194,7 +194,7 @@ the speech model to load, and the next chat message for the chat model to load a
 | **Model** (Modèle) | An image model (§8), typed |
 | **Image Size** (Taille de l'image) | `1024x1024` |
 
-**Administrator → Documents**, **Files** (Fichiers), below the retrieval settings:
+**Admin → Documents**, **Files** (Fichiers), below the retrieval settings:
 
 | Setting | Value |
 |---|---|
@@ -212,8 +212,8 @@ the speech model to load, and the next chat message for the chat model to load a
 - The **Steps** (Étapes) are not sent to an `OpenAI` engine: each model's steps are the
   inventory's.
 
-In a chat, open the input bar's **Integrations** menu and turn **Image** on, then ask for an
-image. The toggle shows only when the settings the page loaded have image generation on: reload
+In a chat, open the input bar's **Integrations** (Intégrations) menu and turn **Image** on, then
+ask for an image. The toggle shows only when the settings the page loaded have image generation on: reload
 the page after turning it on. Without the toggle, the chat model is given no image tool, and says
 so. The chat model calls OpenWebUI's `generate_image` tool with a prompt of its own; with an
 image attached, its `edit_image` tool, with the image's address, which OpenWebUI lists in the
@@ -254,6 +254,8 @@ without restarting anything.
   [`utils/tools.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/utils/tools.py), the chat's image handling in
   [`utils/middleware.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/utils/middleware.py), a connection's API type in
   [`src/lib/components/AddConnectionModal.svelte`](https://github.com/open-webui/open-webui/blob/v0.13.0/src/lib/components/AddConnectionModal.svelte),
+  the settings dialog in
+  [`src/lib/components/chat/SettingsModal.svelte`](https://github.com/open-webui/open-webui/blob/v0.13.0/src/lib/components/chat/SettingsModal.svelte),
   and the labels in the frontend's
   [English](https://github.com/open-webui/open-webui/blob/v0.13.0/src/lib/i18n/locales/en-US/translation.json) and
   [French](https://github.com/open-webui/open-webui/blob/v0.13.0/src/lib/i18n/locales/fr-FR/translation.json) locales.

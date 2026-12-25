@@ -63,6 +63,10 @@ RTX 5090 Laptop with CUDA 13.5, 24 jobs:
 | audio.cpp v0.9.9 | 5.6 GiB | 0.9 GiB |
 | Basalt v0.11.0 | 12.0 GiB | 1.3 GiB |
 
+The peak is the most anonymous and shared memory the build's processes held together, read four
+times a second in a systemd scope of the build's own; the heaviest step is the most resident memory
+one of them held in the same readings.
+
 Count half a GiB a job and compare the product with the RAM available, which `ai-ctl status`
 gives: when it passes it, lower `--jobs`, as on a machine of 16 GB with many threads. For
 stable-diffusion.cpp, count a little under one GiB for each job but one, and 7 GiB for that one,
@@ -85,7 +89,7 @@ Basalt's server is written in Python, and its build holds all it runs on: the bi
 files of the sources the server reads, `serve/`, `data/`, `tools/`, `docs/`, which its web console
 searches, `pyproject.toml` and `uv.lock`, the licences, and Python 3.13.12 in `python/`, which no other build and no package of the system
 shares. `uv` 0.9.30 or newer installs that Python, its PEP 668 mark taken off, since Basalt's `doctor` checks the
-versions of the packages only on a Python no package manager claims, then the packages `uv.lock` pins, wheels only,
+versions of the packages only on a Python no package manager claims (v0.11.0), then the packages `uv.lock` pins, wheels only,
 each checked against the digest the lock records, the list kept as `requirements.txt`. The smoke
 test is `basalt doctor` on that Python, without the packages the user installed for a Python of
 their own (`PYTHONNOUSERSITE=1`, `PYTHONPATH` and `PYTHONHOME` left out): at v0.11.0, the driver,
@@ -95,14 +99,14 @@ default is the gateway's. The build takes some 400 MB, and goes whole with `buil
 
 A build passes `doctor`'s GPU and Toolchain checks, `uv`'s with them for Basalt, or is refused with their remedies, then clones
 the repository once (`--filter=blob:none`), checks out the commit with the submodules its recipe
-names, fetched the same way, a submodule's own within it and none the commit does not hold, a submodule a kill left without a commit during its first fetch cloned again, applies the recipe's patches, installs the server's Python for Basalt, ahead of a compile that a
+names, fetched the same way, none of their own submodules and none the commit does not hold, a submodule a kill left without a commit during its first fetch cloned again, applies the recipe's patches, installs the server's Python for Basalt, ahead of a compile that a
 failed download then does not cost, configures a fresh CMake tree with every
 compiler named, builds the target, runs the new binary's smoke test, which must exit 0 and print
 its text, and its device listing, which must list a CUDA device, and installs it under its id: the
 release tag, or the commit's first ten digits. A release's build also takes the options its recipe
 sets for a release alone: llama.cpp's `LLAMA_BUILD_IS_DEV=OFF`, with which `--version` prints the
-release's version, `1.0.0`, where a commit no release tags prints `1.0.0-dev`; a commit both forms
-tag, such as `b12359`, which `v1.0.0` tags too, is built as `v1.0.0`. Nothing is installed when a step fails: a release one of the patches does not apply to is refused before the
+release's version, `1.2.0` at v1.2.0, where a commit no release tags prints `1.2.0-dev`; a commit both forms
+tag, such as `b13368`, which `v1.2.0` tags too, is built as `v1.2.0`. Nothing is installed when a step fails: a release one of the patches does not apply to is refused before the
 compile, naming the patch, and so is one of Basalt without a file its server reads, such as those before `v0.8.0`, which had no `uv.lock`; a failed compile's error quotes the last lines of
 `logs/build-<project>.log`, the other steps' errors their own cause, such as the new binary's
 output, and the build tree stays in `work/<project>/` until the next build. A build stopped by a
@@ -285,3 +289,12 @@ removal that fails stops the prune, and its error names the builds removed befor
 ai-ctl build prune --keep 3
 ai-ctl build prune --keep 0 llama.cpp   # only the current build is left
 ```
+
+---
+
+## Sources
+
+- [llama.cpp v1.2.0 — `CMakeLists.txt`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/CMakeLists.txt), its version and `LLAMA_BUILD_IS_DEV`
+- Basalt v0.11.0 — its `doctor` in [`src/program/cli/doctor.cpp`](https://github.com/jesdga95/basalt/blob/v0.11.0/src/program/cli/doctor.cpp), [`doctor_run.cpp`](https://github.com/jesdga95/basalt/blob/v0.11.0/src/program/cli/doctor_run.cpp) and [`serve/doctor.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/doctor.py); its default port in [`data/flags.toml`](https://github.com/jesdga95/basalt/blob/v0.11.0/data/flags.toml)
+- Basalt's `uv.lock` — [in v0.8.0](https://github.com/jesdga95/basalt/blob/v0.8.0/uv.lock), and absent from [v0.7.3](https://github.com/jesdga95/basalt/tree/v0.7.3), the release before it
+- [stable-diffusion.cpp `master-1307-0a45f1e` — `src/core/cuda/cute_attention.cu`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/src/core/cuda/cute_attention.cu)

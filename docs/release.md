@@ -9,10 +9,15 @@ rootless podman.
 
 ## 1. A Release
 
-A release is a tag `vX.Y.Z` on `main`, on the commit where `Cargo.toml` holds `version = "X.Y.Z"`
-and `CHANGELOG.md` heads its entry `## X.Y.Z — YYYY-MM-DD`; while in work, the entry reads
-`## X.Y.Z — unreleased`. The tag is made on that commit and pushed with it by the tooling that
-commits to `main`; no one tags by hand.
+A release is an annotated tag `vX.Y.Z` on the commit of `main` where `Cargo.toml` holds
+`version = "X.Y.Z"` and `CHANGELOG.md` heads its entry `## X.Y.Z — YYYY-MM-DD`; while in work, the
+entry reads `## X.Y.Z — unreleased`. The tag's message is that entry's lines, which the workflow
+publishes as the release's notes; it refuses a tag that is not annotated:
+
+```bash
+git tag -a vX.Y.Z -F entry.md   # entry.md: the lines of the version's entry
+git push origin main vX.Y.Z
+```
 
 Each release starts from llama-swap's newest release, since ai-ctl pins one release of it, the
 only one `ai-ctl gateway install` installs: its notes are read since the pinned release and checked
@@ -62,8 +67,10 @@ Fedora 44 being ai-ctl's only target: the binary is linked against the glibc it 
    here; the flag holds in both.
 5. cargo-deny, at the version §3 pins.
 6. `cargo build --release --locked`; then `ai-ctl gateway install` with that binary, which
-   installs llama-swap for the gateway's test end to end, `tests/gateway_lifecycle.rs`, which
-   skips itself without it.
+   installs the llama-swap ai-ctl pins. The gateway's test end to end,
+   `tests/gateway_lifecycle.rs`, needs it and the user's systemd: it skips itself in the
+   workflow's container, where that systemd does not answer, and runs under `cargo test` on a
+   machine with a session ([architecture.md](architecture.md#testing)).
 7. `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`,
    `cargo test --locked`, the release guard's own tests, `.github/scripts/test_check_release.py`,
    and `cargo deny check` under `deny.toml`.
@@ -88,7 +95,7 @@ it holds no clone: `gh`'s `--notes-from-tag` reads the tag from a clone, and ref
 | The Rust toolchain | `rust-toolchain.toml`'s version; rustup checks each component against its channel's manifest | `rust-toolchain.toml` and `Cargo.toml`'s `rust-version`, together ([toolchain.md §1](toolchain.md#1-requirements)) |
 | cargo-deny | Its musl release's version and SHA-256 | The `.sha256` published beside the release's archive, a developer's own `cargo-deny` moved to the same version |
 | llama-swap | ai-ctl's own pin, `ai-ctl gateway install` ([security.md §7](security.md#llama-swap-releases)) | Its newest release, before each release of ai-ctl (§1) |
-| The crates | `Cargo.lock`'s checksums, `--locked` | `cargo update`, reviewed by the review's dependency axis |
+| The crates | `Cargo.lock`'s checksums, `--locked` | `cargo update`; the workflow's `cargo deny check` then judges them under `deny.toml` |
 
 Two inputs are not pinned, on purpose. The packages are Fedora 44's at the run, signed by
 Fedora: its `updates` repository keeps the newest build alone, so a pinned version would break
@@ -107,7 +114,7 @@ binary. A run on GitHub gives another: the binary holds the paths of cargo's hom
   repository is public, its one writer its owner: anyone reads it and its releases, only a writer
   pushes, and a fork's pull request runs nothing, the workflow having no `pull_request` trigger.
   The guard checks what the tag names, not who pushed it, nor that its commit is on `main`,
-  which the tooling that makes the tag alone ensures.
+  which whoever makes the tag ensures.
 - **GitHub**: its runners, its Actions and the token it gives each job, scoped as §2 says.
 - **The sources of §3**: Fedora's repositories, `static.rust-lang.org`, the cargo-deny and
   llama-swap releases on GitHub, crates.io. A pin detects a change to what it pins; it does not
@@ -146,4 +153,5 @@ to try a branch before its tag, comes the same way from the run's artifact:
 
 - [GitHub's CLI — `gh release create`](https://cli.github.com/manual/gh_release_create), [its source at gh 2.97.0](https://github.com/cli/cli/blob/v2.97.0/pkg/cmd/release/create/create.go), [`gh release download`](https://cli.github.com/manual/gh_release_download)
 - [`actions/checkout`](https://github.com/actions/checkout), [`actions/upload-artifact`](https://github.com/actions/upload-artifact), [`actions/download-artifact`](https://github.com/actions/download-artifact)
-- [rustup — its archive of releases](https://static.rust-lang.org/rustup/archive/), [cargo-deny](https://github.com/EmbarkStudios/cargo-deny)
+- rustup 1.29.3 — [`src/cli/self_update.rs`](https://github.com/rust-lang/rustup/blob/1.29.3/src/cli/self_update.rs), its self-update and the `CI` check; [its other installation methods](https://github.com/rust-lang/rustup/blob/1.29.3/doc/user-guide/src/installation/other.md), the archive of its releases and their `.sha256`
+- [cargo-deny](https://github.com/EmbarkStudios/cargo-deny)
