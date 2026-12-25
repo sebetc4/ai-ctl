@@ -106,6 +106,8 @@ impl BackendKind {
                 "engine-bin",
                 "host",
                 "port",
+                // A socket passed in, which replaces both.
+                "listen-fd",
                 "alias",
                 "api-key",
                 "api-key-file",
@@ -2273,6 +2275,7 @@ mod tests {
             // The address, the name and the key, in either spelling.
             "host",
             "port",
+            "listen-fd",
             "alias",
             "api-key",
             "api-key-file",
