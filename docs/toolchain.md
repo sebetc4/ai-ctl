@@ -191,7 +191,7 @@ order a fresh machine takes it.
    `$MODELS_DIR`, grouped by use (`llm/`, `stt/`, `tts/`, `image/`), one folder per engine within
    a chat model's; on this machine `MODELS_DIR` is `/ai/models` and `HF_HOME` is
    `/ai/cache/huggingface`. Each download is checked before its first use, as
-   [stack.md](stack.md#where-models-come-from) says under "Where Models Come From". The revisions
+   [models.md §3](models.md#3-check-its-files) says. The revisions
    are the commits downloaded and checked: the 27B's projector and MTP head on 2026-10-10, its
    UD3.1 file on 2026-12-07, Basalt's packs on 2026-12-19; a newer one is checked the same way
    before it replaces them:

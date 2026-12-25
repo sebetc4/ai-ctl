@@ -507,7 +507,9 @@ and path.
 A run refuses to start unless the gateway runs the configuration this ai-ctl gives from the
 inventory and the current builds, which needs the GPU read, since the models are sized to its memory. A model whose
 context cannot hold a session's last turn, about 23K tokens, is
-refused the `session` scenario; `--scenario` runs the others. The first request loads the model:
+refused the `session` scenario; `--scenario` runs the others. The `prefill` scenario asks one token: on a
+model whose reply opens on tokens its server streams nothing of, as Qwen3's `<think>` on llama-server, it
+fails with `the stream ends without a token`, and `--scenario` runs the others. The first request loads the model:
 when it fails, the error names `ai-ctl logs`, which gives why a model did not start, such as too
 little RAM ([gpu/ram.md](gpu/ram.md#when-a-start-is-refused)). A request that fails ends the run:
 the scenarios completed before it are printed and saved as the run, then the command fails with

@@ -6,10 +6,11 @@
 # `ai-ctl down` and `ai-ctl up` apply it.
 #
 # Each download names the commit it was read at. Check its files before their first use, as ai-ctl's
-# docs/stack.md says under "Where Models Come From".
+# docs/models.md §3 says.
 #
 # An example's budgets, vram_mib and ram_mib, are its peaks on an RTX 5090 Laptop with 24 GB and 64 GB of
-# RAM, its context full or its largest image made: measure a model's own on this machine.
+# RAM, its context full or its largest image made: measure a model's own on this machine, as §6 of the same
+# document says.
 
 version = 2
 

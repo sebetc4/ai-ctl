@@ -173,7 +173,7 @@ machine on 2026-10-20 unless dated otherwise, at release `v0.9.2` (commit `0097d
 
 A model's files are its publisher's when
 audio.cpp reads their format, failing that the project's own GGUF conversions in
-`audio-cpp/audio.cpp-gguf`, each checked as [stack.md](../stack.md#where-models-come-from) says. The project's GGUF of Qwen3-TTS is therefore not used, since audio.cpp
+`audio-cpp/audio.cpp-gguf`, each checked as [models.md §3](../models.md#3-check-its-files) says. The project's GGUF of Qwen3-TTS is therefore not used, since audio.cpp
 reads Qwen's safetensors. Fish Audio publishes `fishaudio/s2-pro` as two safetensors shards and a
 `codec.pth`, a pickle, under names audio.cpp's spec does not read. Mistral publishes Voxtral as
 `consolidated.safetensors` with voices as `.pt` pickles. Both come from the project's GGUF.

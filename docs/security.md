@@ -533,12 +533,12 @@ Each run is held to ffmpeg's format and protocol whitelists, a file or a pipe
 ### Models
 
 ai-ctl neither downloads nor verifies models
-([stack.md](stack.md#where-models-come-from)). A GGUF carries the chat template llama-server
+([models.md](models.md)). A GGUF carries the chat template llama-server
 applies to every request, and a poisoned template changes the answers while the weights stay
 untouched. Doctor's remedy for a missing model file is
 `hf download <repo> <files> --revision <commit> --local-dir <dir>`. `<commit>` stays a placeholder
-for a commit the user pins: a shell refuses the line as it stands. The remedy points to "Where
-Models Come From" in `docs/stack.md` for the SHA-256 and template checks. The same section compares
+for a commit the user pins: a shell refuses the line as it stands. The remedy points to
+[models.md §3](models.md#3-check-its-files) for the SHA-256 and template checks. The same section compares
 the template a Basalt pack carries, or the encoder Basalt renders its prompts with when it carries none,
 with the publisher's.
 
@@ -634,7 +634,7 @@ and the configuration directory keep the umask's mode: they hold no secret.
   probed in network namespaces on 2026-10-19.
 - Phase 0 of the `v2-review-fixes` roadmap, whose report records each probe and the live check of
   2026-10-16: the gateway `ai-ctl up` started, OpenCode and OpenWebUI through it.
-- [stack.md](stack.md), Where Models Come From, §6.4 and §7; [llm/llama-cpp.md](llm/llama-cpp.md) §4; [llm/basalt.md](llm/basalt.md) §2.
+- [models.md](models.md) §3; [stack.md](stack.md) §6.4 and §7; [llm/llama-cpp.md](llm/llama-cpp.md) §4; [llm/basalt.md](llm/basalt.md) §2.
 - llama-swap v263's embedded guides *CORS and browser access* and *API keys*, extracted from the
   binary.
 - llama-swap v277's `internal/server/auth.go`, its refusal of Basic credentials across sites,

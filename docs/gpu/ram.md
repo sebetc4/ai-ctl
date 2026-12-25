@@ -119,20 +119,13 @@ in the same scope, under the same limit.
 ## Measuring a Model's RAM
 
 A model declares its peak, read in its own scope while it serves the largest request it is meant for, its
-context filled or its largest image made. It is the highest sum of `anon` and `shmem` in:
+context filled or its largest image made: the highest sum of `anon` and `shmem` in the scope's
+`memory.stat`. `memory.peak` beside it counts the page cache too, and reads higher.
+[models.md §6](../models.md#6-measure-its-vram-and-ram) gives the commands that read it, and what a chat
+model's past conversations add to it.
 
-```text
-/sys/fs/cgroup/user.slice/user-<uid>.slice/user@<uid>.service/app.slice/ai-ctl-<model>-<pid>.scope/memory.stat
-```
-
-`memory.peak` beside it counts the page cache too, and reads higher. For a native model that
-declares its `ram_mib` already, under an inventory that sets `ram_reserve_mib`, `ai-ctl status` shows
-what it holds: it lists the models the guard checked and started in a scope.
-
-A chat model keeps its past conversations in RAM: one long prompt does not reach its peak. Each was given
-conversations that fill its context, each new, until two in a row added less than 64 MiB.
-
-An image or video model keeps its weights in RAM, which the GPU takes at each step.
+For a native model that declares its `ram_mib` already, under an inventory that sets `ram_reserve_mib`,
+`ai-ctl status` shows what it holds: it lists the models the guard checked and started in a scope.
 
 ---
 

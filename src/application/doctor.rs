@@ -490,7 +490,7 @@ impl Doctor<'_> {
             ),
             fix(format!(
                 "measure each one's peak and write it as its `ram_mib` in {location}, as \
-                 docs/gpu/ram.md says"
+                 docs/models.md §6 says"
             )),
         )
     }
@@ -916,7 +916,7 @@ impl Doctor<'_> {
 
 /// The command that puts `model`'s files `names` into `dir`, or the whole
 /// repository when `names` is empty. The download is pinned and checked as
-/// docs/stack.md says; ai-ctl itself neither downloads nor verifies a model.
+/// docs/models.md says; ai-ctl itself neither downloads nor verifies a model.
 fn download(model: &Model, dir: &Path, names: &[String]) -> String {
     match &model.repo {
         Some(repo) => {
@@ -924,7 +924,7 @@ fn download(model: &Model, dir: &Path, names: &[String]) -> String {
             words.extend(names.iter().map(|name| shell_quote(name)));
             format!(
                 "hf download {} --revision <commit> --local-dir {}, at a commit you pin, \
-                 then check the files as docs/stack.md says under \"Where Models Come From\"",
+                 then check the files as docs/models.md §3 says",
                 words.join(" "),
                 shell_quote(&dir.display().to_string())
             )
@@ -2321,6 +2321,8 @@ mod tests {
             ram_check(&host, store, NAME)
         };
         assert_eq!(undeclared(1).status, Status::Warn);
+        let remedy = undeclared(1).remedy.unwrap();
+        assert!(remedy.ends_with(", as docs/models.md §6 says"), "{remedy}");
         assert_eq!(
             undeclared(1).detail,
             "1 of 2 models declare no `ram_mib` and start unchecked: m0"
@@ -3119,7 +3121,7 @@ mod tests {
                 "hf download unsloth/Qwen3.8-27B-GGUF Qwen3.8-27B-UD-Q4_K_M.gguf \
                  MTP/mtp-Qwen3.8-27B-Q4_0.gguf --revision <commit> \
                  --local-dir /models/qwen3.8-27b, at a commit you pin, then check the files as \
-                 docs/stack.md says under \"Where Models Come From\""
+                 docs/models.md §3 says"
             )
         );
     }
@@ -3224,7 +3226,7 @@ mod tests {
                 Some(
                     "hf download Qwen/Qwen3-TTS-12Hz-1.7B-Base --revision <commit> \
                      --local-dir /models/tts/qwen3-tts, at a commit you pin, then check the \
-                     files as docs/stack.md says under \"Where Models Come From\""
+                     files as docs/models.md §3 says"
                 )
             )
         );
@@ -3276,7 +3278,7 @@ mod tests {
                 Some(
                     "hf download Qwen/Qwen3-TTS-12Hz-1.7B-Base --revision <commit> \
                      --local-dir /models/tts/qwen3-tts, at a commit you pin, then check the \
-                     files as docs/stack.md says under \"Where Models Come From\""
+                     files as docs/models.md §3 says"
                 )
             )
         );
@@ -3317,7 +3319,7 @@ mod tests {
                 Some(
                     "hf download Qwen/Qwen3-TTS-12Hz-1.7B-Base qwen3-tts.gguf --revision \
                      <commit> --local-dir /models/tts/qwen3-tts, at a commit you pin, then \
-                     check the files as docs/stack.md says under \"Where Models Come From\"; \
+                     check the files as docs/models.md §3 says; \
                      create /models/voices, each voice a <voice>.wav with its line \
                      <voice>|<transcript> in /models/voices/prompt_text"
                 )
@@ -3421,7 +3423,7 @@ mod tests {
                     "hf download briaai/Fibo-2.0-dev \
                      transformer/diffusion_pytorch_model-00002-of-00002.safetensors --revision \
                      <commit> --local-dir /models/image/fibo, at a commit you pin, then check the \
-                     files as docs/stack.md says under \"Where Models Come From\""
+                     files as docs/models.md §3 says"
                 )
             )
         );
@@ -3444,7 +3446,7 @@ mod tests {
             "hf download briaai/Fibo-2.0-dev \
              transformer/diffusion_pytorch_model.safetensors.index.json --revision <commit> \
              --local-dir /models/image/fibo, at a commit you pin, then check the files as \
-             docs/stack.md says under \"Where Models Come From\"",
+             docs/models.md §3 says",
         );
         let mut host = fibo_host("", &FIBO_SHARDS);
         host.toolchain.read_text_fails = Some(Path::new("/models/image/fibo").join(FIBO_INDEX));

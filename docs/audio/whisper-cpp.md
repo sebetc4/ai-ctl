@@ -130,7 +130,7 @@ nvcc 13.4.92, g++ 16.2.1 and llama-swap v263.
 
 Each file comes from `ggerganov/whisper.cpp` on Hugging Face, the account of whisper.cpp's author,
 which `models/download-ggml-model.sh` downloads from. Its licence is MIT. The
-checks are those of [stack.md](../stack.md#where-models-come-from). On 2026-10-20, each
+checks are those of [models.md §3](../models.md#3-check-its-files). On 2026-10-20, each
 file's SHA-256 equalled the Hub's LFS hash at the commit below, and its SHA-1 equalled the one
 whisper.cpp's `models/README.md` gives at `v1.9.5`:
 
