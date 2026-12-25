@@ -1,7 +1,6 @@
-//! The repository's text: no tracked text file outside `docs/reviews/` holds a raw U+2028
-//! or U+2029. The agents' Write and Edit tools leave one where an escape was meant, and
-//! llama-swap's YAML reads one as a line end (docs/security.md); `\u2028` is how a file
-//! writes it. A review quotes what it found as it found it, hence `docs/reviews/`.
+//! The repository's text: no tracked text file holds a raw U+2028 or U+2029. The agents'
+//! Write and Edit tools leave one where an escape was meant, and llama-swap's YAML reads
+//! one as a line end (docs/security.md); `\u2028` is how a file writes it.
 
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
@@ -41,21 +40,21 @@ fn raw_separators(root: &Path, files: &[PathBuf]) -> Vec<String> {
     found
 }
 
-/// The paths `git ls-files -z` printed, but for the reviews'.
+/// The paths `git ls-files -z` printed.
 fn checked(listed: &[u8]) -> Vec<PathBuf> {
     listed
         .split(|byte| *byte == 0)
-        .filter(|path| !path.is_empty() && !path.starts_with(b"docs/reviews/"))
+        .filter(|path| !path.is_empty())
         .map(|path| PathBuf::from(std::ffi::OsStr::from_bytes(path)))
         .collect()
 }
 
 #[test]
-fn the_reviews_are_left_out() {
-    let listed = b"README.md\0docs/reviews/delivered-code/report.md\0docs/reviewsx.md\0";
+fn every_listed_path_is_checked() {
+    let listed = b"README.md\0docs/stack.md\0";
     assert_eq!(
         checked(listed),
-        ["README.md", "docs/reviewsx.md"].map(PathBuf::from)
+        ["README.md", "docs/stack.md"].map(PathBuf::from)
     );
 }
 

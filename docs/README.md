@@ -25,11 +25,6 @@ is now; what each release changed is in `CHANGELOG.md`.
 | [stack.md](stack.md) | The LLM stack as a whole: the engines, the gateway's common settings, the clients, with sources | Changing an engine, a model, a setting or a client |
 | [toolchain.md](toolchain.md) | Driver, CUDA toolkit and compilers: fresh install, version changes, the rest of the machine's setup from the container tooling to the gateway | Changing the toolchain or the machine's setup |
 
-## Records
-
-- [reviews/](reviews/README.md) — the debt register and the recorded mutants of the reviews of
-  delivered code.
-
 ## Outside `docs/`
 
 - [assets/inventory.toml](../assets/inventory.toml) — the inventory `ai-ctl init` installs, an example of

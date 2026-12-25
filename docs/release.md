@@ -18,8 +18,7 @@ Each release starts from llama-swap's newest release, since ai-ctl pins one rele
 only one `ai-ctl gateway install` installs: its notes are read since the pinned release and checked
 against its source, `git diff`; each change bearing on the configuration ai-ctl writes or the API
 it calls is carried, test-first; the archive's SHA-256 is read in the release's checksums file and
-found on the archive downloaded, then written in `src/domain/gateway.rs`, and the recorded mutant
-M62 of `docs/reviews/delivered-code/mutants.json` moved to that digest; the default of
+found on the archive downloaded, then written in `src/domain/gateway.rs`; the default of
 `upstream.ignorePaths`, `DefaultUpstreamIgnorePathsPattern` in its `internal/config/upstream.go`,
 is read again against the copy `IGNORED_PATHS` holds in `src/domain/gateway_config.rs`, which
 replaces it; its `-version` output and checksums file are captured into `tests/fixtures/`; `llama-swap -validate` runs on the
