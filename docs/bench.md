@@ -27,10 +27,9 @@ side.
 | Every scenario | The card every 250 ms: memory, temperature, clock, power, and what slowed the clocks; the drafts of speculative decoding, proposed and accepted | A model's `vram_mib` is read from the card's peak, the other programs taken off it ([models.md §6](models.md#6-measure-its-vram-and-ram)); a laptop's heat shows in its clocks |
 
 A context shorter than a depth leaves that depth out, the limit taking its place, and the fresh
-prompt is cut to the context. Two scenarios do not run on every model: `session` needs a context
-of about 23K tokens, which the inventory's llama.cpp example, at its 8192, lacks, and `prefill`
-fails on a model whose reply opens on tokens its server streams nothing of, as Qwen3's `<think>`.
-[commands.md](commands.md#bench-run) says how each ends a run; `--scenario` names the others.
+prompt is cut to the context. One scenario does not run on every model: `session` needs a context
+of about 23K tokens, which the inventory's llama.cpp example, at its 8192, lacks.
+[commands.md](commands.md#bench-run) says how it ends a run; `--scenario` names the others.
 
 `/metrics` needs llama-server to run with `--metrics`, which ai-ctl adds to every entry; Basalt
 always serves it, in Prometheus's format when asked `?format=prometheus`, as the bench asks both.
@@ -45,22 +44,32 @@ frozen at one commit, and cut by the model's own tokenizer: `/tokenize` gives th
 
 **A fresh prompt that is fresh.** A request that must miss the prompt cache sends
 `cache_prompt: false`, which makes llama-server evaluate the prompt whole. It comes after an
-unmeasured request, the same prompt cut to a quarter. With `--cache-ram`, a slot given a prompt
-that keeps less than half of its context first saves that context into the RAM cache, unless it is
-there already, and one given a prompt that shares no more than 10 % with its own
-(`--slot-prompt-similarity`) also saves it and may load a cached context in its place. Left in the
-measure, the save costs the first repetition of a scenario a second or more on a long context. The
-quarter pays it, and leaves in the slot a prompt the fresh one shares a quarter with and keeps
-whole. A fresh request that takes a token from the cache all the same, its `timings.cache_n` above
-0, fails the run: its measure would be another request's.
+unmeasured request: the same one with the cache allowed, and 16 tokens asked at the most. With
+`--cache-ram`, llama-server v1.2.0 may do two things before a request starts, inside the time to
+its first token and outside the prefill's speed, which is the server's own. Given a prompt that
+keeps less than half of its slot's context, or that shares no more than 10 % with any slot's
+(`--slot-prompt-similarity`), it saves the slot's context into the RAM cache, unless it is there
+already. And when the RAM cache holds a context closer to the prompt than the slot's, it saves the
+slot's and loads that one, even for a prompt it then evaluates whole (`has_better`, at the end of
+`server_slot_sched::select`). The unmeasured request pays both, and leaves the prompt whole in the
+slot: no cached context is closer to it, and the fresh request starts on neither a save nor a
+load. As an example, on an RTX 5090 Laptop, a context of 8190 tokens of Qwen3-4B in 8 bits,
+1152 MiB, is saved in 0.3 to 0.5 s and loaded in 0.1 to 0.25 s. A fresh request that takes a token
+from the cache all the same, its `timings.cache_n` above 0, fails the run: its measure would be
+another request's.
 
-**One cost stays in the `prefill` measure on llama.cpp v1.2.0.** From its second repetition on, the
-RAM cache holds the same prompt, saved after the first, and llama-server takes a cached prompt
-closer to the new one than the slot's for a better start (`has_better`, at the end of
-`server_slot_sched::select`): it saves the slot and loads that context, then evaluates the prompt
-whole all the same, as `cache_prompt: false` asks. That load is inside the time to the first token,
-a quarter of a second on the example below, 1 % of it, and outside the prefill's speed, which is
-the server's own.
+The unmeasured request evaluates what the slot does not hold of the prompt yet, the whole of it at
+the most. The prompts all begin alike, a longer one going further into the same code: over its
+depths, a run evaluates the deepest prompt once more, and a scenario run alone its own prompt once
+more.
+
+**A first token the stream does not show.** The time to the first token is the time to the first
+streamed delta that carries content or reasoning. A server may send no delta for a token:
+llama-server v1.2.0 streams the differences of the message it parses, and none for Qwen3's
+`<think>` nor for the line end after it, on which that model's replies open. The `prefill`
+scenario asks one token: when its stream shows none, the token's time is the stream's end, which
+follows it. A reply of several tokens whose stream shows none fails the run, with `the stream ends
+without a token`: nothing then tells when the first one came.
 
 **What a run records**: the model's inventory entry, its source, the build or the image and its
 digest, its command line, and the machine. A run refuses to start unless the gateway runs the
@@ -193,5 +202,5 @@ that does not give one of them, the run goes on with a warning and without the c
 
 ## Sources
 
-- [llama.cpp — the slot's choice and the prompt cache, `tools/server/server-slot-sched.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-slot-sched.cpp), [`cache_prompt` and a slot's context, `tools/server/server-context.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-context.cpp), at v1.2.0
+- [llama.cpp — the slot's choice and the prompt cache, `tools/server/server-slot-sched.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-slot-sched.cpp), [`cache_prompt` and a slot's context, `tools/server/server-context.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-context.cpp), [a streamed chunk's deltas, `tools/server/server-task.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-task.cpp), at v1.2.0
 - [Basalt — the conversation cache, its checkpoints, a request's draft counts and `/v1/cache/clear`, `docs/running.md`](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/running.md), [`prompt-cache-root` and `prompt-cache-every`, its configuration reference](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/configuration/index.md), [`CTX_SLACK`, `serve/prompt.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/prompt.py), [`logit_bias`, `serve/api/logit_bias.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/api/logit_bias.py), [the passes a request counts, `serve/service_finish.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/service_finish.py), [its metrics, `docs/metrics.md`](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/metrics.md), at v0.11.0

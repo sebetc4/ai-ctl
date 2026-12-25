@@ -412,7 +412,7 @@ The JSON document, with the gateway running:
 
 A client can rely on the exit status, `running`, `gateway.pid`, `gateway.listen` and `gateway.url`.
 `status` reads the gateway's record and whether its PID still runs llama-swap, and does not look at
-the socket: the agents' client checks from these fields that the gateway's PID holds the listening
+the socket: a program can check from these fields that the gateway's PID holds the listening
 socket before it sends the key. A field is added, never renamed or removed without a version of ai-ctl that says so
 in `CHANGELOG.md`. Warnings, and the removal of a stale record, stay on stderr.
 
@@ -508,9 +508,7 @@ A run refuses to start unless the gateway runs the configuration this ai-ctl giv
 inventory and the current builds, which needs the GPU read, since the models are sized to its memory. A model whose
 context cannot hold a session's last turn, about 23K tokens, is
 refused the `session` scenario: a run that includes it, as one of every scenario does, ends once the
-model is loaded, before any measure, and `--scenario` runs the others. The `prefill` scenario asks one token: on a
-model whose reply opens on tokens its server streams nothing of, as Qwen3's `<think>` on llama-server, it
-fails with `the stream ends without a token`, and `--scenario` runs the others. The first request loads the model:
+model is loaded, before any measure, and `--scenario` runs the others. The first request loads the model:
 when it fails, the error names `ai-ctl logs`, which gives why a model did not start, such as too
 little RAM ([gpu/ram.md](gpu/ram.md#when-a-start-is-refused)). A request that fails ends the run:
 the scenarios completed before it are printed and saved as the run, then the command fails with

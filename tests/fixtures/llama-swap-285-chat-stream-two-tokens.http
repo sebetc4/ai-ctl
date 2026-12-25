@@ -1,0 +1,14 @@
+HTTP/1.0 200 OK
+Content-Type: text/event-stream
+Server: llama.cpp
+X-Accel-Buffering: no
+Date: Fri, 25 Dec 2026 20:05:48 GMT
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"role":"assistant","content":null}}],"created":1798229148,"id":"chatcmpl-Iyw2AfDG0Cvh9rAbV8PbYXNuTPV3wzK0","model":"qwen3-4b","system_fingerprint":"b13368-7b923e60a","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":"length","index":0,"delta":{}}],"created":1798229148,"id":"chatcmpl-Iyw2AfDG0Cvh9rAbV8PbYXNuTPV3wzK0","model":"qwen3-4b","system_fingerprint":"b13368-7b923e60a","object":"chat.completion.chunk"}
+
+data: {"choices":[],"created":1798229148,"id":"chatcmpl-Iyw2AfDG0Cvh9rAbV8PbYXNuTPV3wzK0","model":"qwen3-4b","system_fingerprint":"b13368-7b923e60a","object":"chat.completion.chunk","usage":{"completion_tokens":2,"prompt_tokens":22,"total_tokens":24,"prompt_tokens_details":{"cached_tokens":0}},"timings":{"cache_n":0,"prompt_n":22,"prompt_ms":10.058,"prompt_per_token_ms":0.4571818181818182,"prompt_per_second":2187.313581228873,"predicted_n":2,"predicted_ms":7.186,"predicted_per_token_ms":7.186,"predicted_per_second":139.15947676036737}}
+
+data: [DONE]
+

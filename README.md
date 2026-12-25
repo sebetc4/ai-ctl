@@ -353,8 +353,8 @@ ai-ctl bench compare 20261011T154305Z-my-model 20261011T171210Z-my-model
 the protocol of [docs/bench.md](docs/bench.md). The prompts are a coding agent's at work on
 ai-ctl's own code, frozen at one commit, fitted to the token with the model's own template and
 tokenizer: two runs send the same tokens, and a request that must miss the prompt cache asks `cache_prompt: false`,
-after an unmeasured request of the same prompt cut to a quarter, which pays llama-server's saving
-of the previous context into its RAM cache.
+after an unmeasured request of the same prompt, which leaves llama-server no context to save or
+load inside the measure.
 
 | Scenario | Measures |
 |---|---|

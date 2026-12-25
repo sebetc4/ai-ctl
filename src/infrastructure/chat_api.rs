@@ -7,7 +7,9 @@
 //! every later one adds the gap since the one before; the request ends at
 //! `data: [DONE]`, whether or not the server closes the connection then. The
 //! last events carry `usage`, asked for with `stream_options`, and
-//! llama-server's `timings`.
+//! llama-server's `timings`. A server may send no delta for a token, as
+//! llama-server v1.2.0 for Qwen3's `<think>`: a reply of one such token has
+//! it at the end of its stream, which is all that shows it.
 
 use std::io::Read;
 use std::net::SocketAddr;
@@ -211,10 +213,13 @@ impl Stream {
         Ok(false)
     }
 
-    /// The reply, its stream ended `total` after the request.
+    /// The reply, its stream ended `total` after the request. Of several
+    /// tokens without a delta, the stream does not show when the first came.
     fn finish(self, total: Duration) -> Result<Reply> {
+        let one_token = self.usage.is_some_and(|usage| usage.completion_tokens == 1);
         let ttft = self
             .first
+            .or_else(|| one_token.then_some(total))
             .ok_or_else(|| anyhow!("the stream ends without a token"))?;
         Ok(Reply {
             sample: Sample {
@@ -310,6 +315,13 @@ mod tests {
         include_bytes!("../../tests/fixtures/llama-swap-270-chat-unknown-model.http");
     const BAD_REQUEST: &[u8] =
         include_bytes!("../../tests/fixtures/llama-swap-270-chat-bad-request.http");
+    /// A reply of one token, Qwen3's `<think>`, which llama-server v1.2.0
+    /// streams no text of.
+    const ONE_TOKEN: &[u8] =
+        include_bytes!("../../tests/fixtures/llama-swap-285-chat-stream-one-token.http");
+    /// The same of two tokens, `<think>` and a line end.
+    const TWO_TOKENS: &[u8] =
+        include_bytes!("../../tests/fixtures/llama-swap-285-chat-stream-two-tokens.http");
 
     /// A clock that moves 10 ms at each reading.
     fn ticking() -> impl FnMut() -> Duration {
@@ -432,6 +444,17 @@ mod tests {
     }
 
     #[test]
+    fn a_reply_of_one_token_without_text_has_it_at_the_end_of_the_stream() {
+        let reply = reply_to(ONE_TOKEN).unwrap();
+        assert_eq!((reply.content.as_str(), reply.reasoning.as_str()), ("", ""));
+        let sample = reply.sample;
+        assert_eq!(sample.client.ttft, sample.client.total);
+        assert_eq!(sample.client.gaps, []);
+        assert_eq!(sample.usage.unwrap().completion_tokens, 1);
+        assert_eq!(sample.server.unwrap().predicted_n, 1);
+    }
+
+    #[test]
     fn pings_comments_and_carriage_returns_are_read_past() {
         let mut events = Events::default();
         let first = events
@@ -481,6 +504,10 @@ mod tests {
         let empty = b"HTTP/1.0 200 OK\r\n\r\ndata: {\"choices\":[]}\n\ndata: [DONE]\n\n";
         assert_eq!(
             reply_to(empty).unwrap_err().to_string(),
+            "the stream ends without a token"
+        );
+        assert_eq!(
+            reply_to(TWO_TOKENS).unwrap_err().to_string(),
             "the stream ends without a token"
         );
         let garbled = b"HTTP/1.0 200 OK\r\n\r\ndata: {nope\n\n";

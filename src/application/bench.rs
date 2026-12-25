@@ -33,12 +33,6 @@ use crate::domain::timestamp::Timestamp;
 /// Tokens the warm-up request generates: a few decoding steps, drafts
 /// included.
 const WARMUP_GENERATE: u32 = 16;
-/// The request before a fresh one sends the same prompt cut to this
-/// fraction: a quarter is more than the 10 % a prompt must share with a
-/// slot's for llama-server to pick that slot by similarity
-/// (`--slot-prompt-similarity`), and the fresh prompt keeps all of it, more
-/// than the half under which llama-server saves the slot's context.
-const LEAD_FRACTION: usize = 4;
 /// How often the GPU is read during a run: a decoding step takes tens of
 /// milliseconds, a change of temperature or clock several seconds.
 const GPU_PERIOD: Duration = Duration::from_millis(250);
@@ -70,13 +64,14 @@ pub enum Step {
     /// A turn of a session, both from 1.
     Turn { session: u32, turn: u32 },
     /// The request before a fresh one, or before the overhead: not
-    /// measured. Given a prompt that keeps less than half of its slot's
-    /// context, llama-server first saves that context into its RAM prompt
-    /// cache, unless it is there already, and may load a cached one in its
-    /// place (`get_available_slot` in `tools/server/server-context.cpp`).
-    /// This request pays that work, and leaves in the slot a prompt the
-    /// next request keeps whole, so that a scenario's first repetition is
-    /// measured as its others.
+    /// measured. Before a request starts, llama-server saves its slot's
+    /// context into its RAM prompt cache when the prompt keeps less than
+    /// half of it, unless it is there already, and loads in its place a
+    /// cached context that is closer to the prompt
+    /// (`server_slot_sched::select` in `tools/server/server-slot-sched.cpp`,
+    /// v1.2.0). This request pays that work, and leaves in the slot the
+    /// next request's own prompt, which no cached context is closer to, so
+    /// that every repetition of a scenario is measured alike.
     SetAside,
     /// A request of the overhead scenario, from 1, through the gateway or
     /// straight to the model's own server.
@@ -530,18 +525,18 @@ impl Runner<'_> {
                     Scenario::Depth => Prepared::Depths(
                         plan.depths
                             .iter()
-                            .map(|depth| self.fresh(depth.tokens as usize))
+                            .map(|depth| self.prompts.agent(depth.tokens as usize))
                             .collect::<Result<_>>()?,
                     ),
-                    Scenario::Prefill => Prepared::Prefill(self.fresh(plan.prefill as usize)?),
+                    Scenario::Prefill => {
+                        Prepared::Prefill(self.prompts.agent(plan.prefill as usize)?)
+                    }
                     Scenario::Session => {
                         let shape = plan.session;
-                        let opening = self.fresh(shape.opening as usize)?;
+                        let opening = self.prompts.agent(shape.opening as usize)?;
                         let turn = shape.turn as usize;
                         let turns = (0..shape.turns.saturating_sub(1) as usize)
-                            .map(|later| {
-                                self.prompts.turn(opening.prompt.code + later * turn, turn)
-                            })
+                            .map(|later| self.prompts.turn(opening.code + later * turn, turn))
                             .collect::<Result<_>>()?;
                         Prepared::Session { opening, turns }
                     }
@@ -624,59 +619,45 @@ impl Runner<'_> {
         Ok(reply)
     }
 
-    /// The agent's prompt of `tokens` tokens, with the prompt the request
-    /// before it sends: on llama-server, the same cut to a
-    /// [`LEAD_FRACTION`], or the agent's own prompt without code when that
-    /// fraction cannot hold it, which shares all but its instruction with
-    /// the fresh prompt; on Basalt, that own prompt, the shortest
-    /// conversation the fresh request can displace into RAM. The cut is not
-    /// fitted: the token or so where its code ends keeps it far above the
-    /// tenth llama-server's slot similarity asks for.
-    fn fresh(&self, tokens: usize) -> Result<Fresh> {
-        let code = (tokens / LEAD_FRACTION).saturating_sub(self.prompts.own);
-        let lead = if self.engine == BackendKind::LlamaServer {
-            prompt::agent(&self.prompts.code(0, code)?)
-        } else {
-            prompt::agent("")
-        };
-        Ok(Fresh {
-            prompt: self.prompts.agent(tokens)?,
-            lead,
-        })
-    }
-
-    /// Sends `lead` before `next`, through the gateway: see
-    /// [`Step::SetAside`].
-    fn set_aside(&self, next: Step, lead: &[Message], events: &mut dyn FnMut(Event)) -> Result<()> {
-        self.send(self.listen, Step::SetAside, lead, WARMUP_GENERATE, events)
+    /// Sends `lead` for `max_tokens` tokens before `next`, through the
+    /// gateway: see [`Step::SetAside`].
+    fn set_aside(
+        &self,
+        next: Step,
+        lead: &[Message],
+        max_tokens: u32,
+        events: &mut dyn FnMut(Event),
+    ) -> Result<()> {
+        self.send(self.listen, Step::SetAside, lead, max_tokens, events)
             .with_context(|| format!("before {next}"))?;
         Ok(())
     }
 
     /// Sends the fresh `step` after the request that sets the context
-    /// aside; on Basalt, once the conversation that request parked is
-    /// cleared, since Basalt would restore a fresh prompt that it began.
+    /// aside. On llama-server, that request is the fresh one with the cache
+    /// allowed, which the plan fits in the context, cut to the warm-up's
+    /// tokens when it asks more. On Basalt, it sends the agent's own
+    /// prompt, the shortest conversation the fresh request can displace
+    /// into RAM, and the conversation it parked is then cleared, since
+    /// Basalt would restore a fresh prompt that it began.
     fn send_fresh(
         &self,
         step: Step,
-        fresh: &Fresh,
+        fresh: &Fitted,
         max_tokens: u32,
         events: &mut dyn FnMut(Event),
     ) -> Result<Reply> {
-        self.set_aside(step, &fresh.lead, events)?;
         if self.engine == BackendKind::Basalt {
+            self.set_aside(step, &prompt::agent(""), WARMUP_GENERATE, events)?;
             let server = self.prompts.server;
             server
                 .clear_cache(self.listen, self.model)
                 .with_context(|| format!("before {step}"))?;
+        } else {
+            let asked = max_tokens.min(WARMUP_GENERATE);
+            self.set_aside(step, &fresh.messages, asked, events)?;
         }
-        self.send(
-            self.listen,
-            step,
-            &fresh.prompt.messages,
-            max_tokens,
-            events,
-        )
+        self.send(self.listen, step, &fresh.messages, max_tokens, events)
     }
 
     /// Generation at each depth: the context filled once with a fresh
@@ -684,7 +665,7 @@ impl Runner<'_> {
     fn depths(
         &self,
         plan: &Plan,
-        fresh: &[Fresh],
+        fresh: &[Fitted],
         events: &mut dyn FnMut(Event),
     ) -> Result<Vec<DepthResult>> {
         let mut results = Vec::new();
@@ -693,7 +674,7 @@ impl Runner<'_> {
             let mut samples = Vec::new();
             for repetition in 1..=plan.repeat {
                 let step = Step::Generate { depth, repetition };
-                let messages = &fresh.prompt.messages;
+                let messages = &fresh.messages;
                 let reply = self.send(self.listen, step, messages, plan.generate, events)?;
                 samples.push(reply.sample);
             }
@@ -710,7 +691,7 @@ impl Runner<'_> {
     fn prefill(
         &self,
         plan: &Plan,
-        fresh: &Fresh,
+        fresh: &Fitted,
         events: &mut dyn FnMut(Event),
     ) -> Result<PrefillResult> {
         let mut samples = Vec::new();
@@ -728,13 +709,13 @@ impl Runner<'_> {
     fn sessions(
         &self,
         plan: &Plan,
-        opening: &Fresh,
+        opening: &Fitted,
         turns: &[Message],
         events: &mut dyn FnMut(Event),
     ) -> Result<SessionResult> {
         let mut sessions = Vec::new();
         for session in 1..=plan.repeat {
-            let mut messages = opening.prompt.messages.clone();
+            let mut messages = opening.messages.clone();
             let mut samples = Vec::new();
             for turn in 1..=plan.session.turns {
                 let step = Step::Turn { session, turn };
@@ -767,7 +748,7 @@ impl Runner<'_> {
             request: 1,
             direct: false,
         };
-        self.set_aside(first, &messages, events)?;
+        self.set_aside(first, &messages, WARMUP_GENERATE, events)?;
         let mut result = OverheadResult {
             gateway: Vec::new(),
             direct: Vec::new(),
@@ -791,11 +772,11 @@ impl Runner<'_> {
 /// A scenario of a run, with the fresh prompts it sends.
 enum Prepared {
     /// One for each depth of the plan, in its order.
-    Depths(Vec<Fresh>),
-    Prefill(Fresh),
+    Depths(Vec<Fitted>),
+    Prefill(Fitted),
     /// The opening of each session, and the turns after it.
     Session {
-        opening: Fresh,
+        opening: Fitted,
         turns: Vec<Message>,
     },
     Overhead,
@@ -810,12 +791,6 @@ impl Prepared {
             Prepared::Overhead => Scenario::Overhead,
         }
     }
-}
-
-/// A fresh request's prompt, and the messages of the request before it.
-struct Fresh {
-    prompt: Fitted,
-    lead: Vec<Message>,
 }
 
 /// Attempts at fitting a prompt. The first misses by the tokens the
@@ -1331,19 +1306,10 @@ mod tests {
         }
         let sent = world.sent();
         assert_eq!(sent.len(), 1 + 4 * 4);
-        assert!(sent[2..5].iter().all(|request| request == &sent[2]));
+        assert!(sent[1..5].iter().all(|request| request == &sent[1]));
         assert!(sent.iter().all(|(addr, _)| *addr == record(1).listen));
-        // Each fill comes after a quarter of its prompt, or the agent's
-        // own prompt when a quarter cannot hold it, as the fake's 2645
-        // tokens at 8192; only the fill asks to miss the cache.
-        let prompts = Prompts::load(&world.server, LISTEN, MODEL).unwrap();
-        let requests = world.chat.requests.borrow();
-        assert_eq!(requests[1].1.messages, prompt::agent(""));
-        assert_eq!(
-            requests[5].1.messages,
-            prompts.agent(8_192).unwrap().messages
-        );
-        drop(requests);
+        // Each fill comes after its own prompt; only the fill asks to miss
+        // the cache.
         let cached: Vec<bool> = world
             .chat
             .requests
@@ -1369,7 +1335,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fresh_prompt_is_fitted_and_its_lead_cut_without_counting_again() {
+    fn a_fresh_prompt_is_fitted_without_counting_again() {
         let world = World::new();
         world.run(&[Scenario::Prefill]).0.unwrap();
         // The corpus, the agent's bare prompt once, then the fresh prompt,
@@ -1418,25 +1384,21 @@ mod tests {
             .position(|step| matches!(step, Step::Overhead { .. }))
             .unwrap();
         assert_eq!(steps[overhead - 1], Step::SetAside);
-        // Whatever came before, a fresh request finds in the slot a prompt
-        // it shares more than a tenth of its own with, and keeps at least
-        // half of it, its reply included: llama-server then neither saves
-        // nor loads a context.
-        let sent = world.sent();
+        // Whatever came before, a fresh request finds its own prompt whole
+        // in the slot, put there by the same request with the cache
+        // allowed, cut to the warm-up's tokens: llama-server then neither
+        // saves nor loads a context, none being closer to the prompt than
+        // the slot's.
         let requests = world.chat.requests.borrow();
-        for (i, (_, request)) in requests.iter().enumerate().skip(1) {
-            if request.cache_prompt {
+        for (i, (_, fresh)) in requests.iter().enumerate().skip(1) {
+            if fresh.cache_prompt {
                 continue;
             }
-            let (lead, prompt) = (&sent[i - 1].1, &sent[i].1);
-            let shared = lead
-                .chars()
-                .zip(prompt.chars())
-                .take_while(|(a, b)| a == b)
-                .count();
-            let held = lead.chars().count() + "<assistant>".len() + WARMUP_GENERATE as usize;
-            assert!(shared * 10 > prompt.chars().count(), "request {i}");
-            assert!(shared * 2 >= held, "request {i}");
+            let lead = &requests[i - 1].1;
+            assert!(lead.cache_prompt, "request {i}");
+            assert!(lead.messages == fresh.messages, "request {i}");
+            let asked = fresh.max_tokens.min(WARMUP_GENERATE);
+            assert_eq!(lead.max_tokens, asked, "request {i}");
         }
     }
 

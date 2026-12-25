@@ -127,6 +127,17 @@ that grant on the model before it forwards the request as before. v285 answered 
 on 2026-12-21, behind a fake upstream of the same kind, with the same statuses, headers and bodies
 but for the values of its own configuration in `/running`. Their captures stay v270's.
 
+## llama-swap v285 in Front of Qwen3-4B
+
+Captured on 2026-12-25 from llama-swap v285 started by `ai-ctl up` with the llama.cpp example of the
+inventory `init` installs, in front of Unsloth's Qwen3-4B in Q8_0 on the native `v1.2.0`, each
+request by `curl -s -i --http1.0` with the key. Read by `src/infrastructure/chat_api.rs`.
+
+| Fixture | Captured from |
+|---|---|
+| `llama-swap-285-chat-stream-one-token.http` | `POST /v1/chat/completions` streamed through llama-swap, of a system message, `Be brief.`, and a user message, `Say hello in five words.`: 1 token with `ignore_eos` and `cache_prompt: false`, seed 42, its usage asked. The token is `<think>`, which llama-server sends no delta for |
+| `llama-swap-285-chat-stream-two-tokens.http` | The same request for 2 tokens, `<think>` and a line end, neither in a delta |
+
 ## llama-swap v270
 
 Captured on 2026-11-07 from llama-swap v270, its archive checked against the release's checksums

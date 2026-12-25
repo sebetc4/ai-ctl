@@ -281,7 +281,9 @@ impl Message {
 /// What the client timed of one streamed request.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClientTimings {
-    /// From sending the request to the first content or reasoning token.
+    /// From sending the request to the first content or reasoning token; to
+    /// the end of the stream for a reply of one token that it shows no text
+    /// of.
     pub ttft: Duration,
     /// From sending the request to the end of the stream.
     pub total: Duration,
