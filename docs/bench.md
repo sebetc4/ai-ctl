@@ -70,12 +70,15 @@ is what it measured.
 ## Basalt
 
 Basalt is measured with the same scenarios and the same prompts, through the same routes, but reads
-neither `cache_prompt` nor `ignore_eos` (v0.10.0), which its requests leave out. Two things differ.
+neither `cache_prompt` nor `ignore_eos` (v0.11.0), which its requests leave out. Two things differ.
 
 - **A fresh prompt.** Basalt takes a prompt from its cache only when it continues a conversation it
   holds: the one in its slot, or the one it parked in RAM when a prompt that continued neither
-  displaced it. A prompt that shares only the system prompt, or the beginning of the slot's, reads
-  whole. So the request before a fresh one sends the agent's bare prompt, which pays the parking of
+  displaced it. A prompt that shares only the beginning of one reads whole, unless a checkpoint
+  lies in what they share: Basalt keeps one at each of a conversation's last two turns, one at the
+  end of a system prompt of `prompt-cache-root` tokens or more, 2048 by default, which the bench's
+  does not reach, and, with `prompt-cache-every`, off by default, some inside a long message. So
+  the request before a fresh one sends the agent's bare prompt, which pays the parking of
   the conversation before it; then `POST /v1/cache/clear` empties the parked conversations, in RAM
   and on disk, of every model Basalt has loaded, from which the fresh prompt would be restored;
   the fresh request then parks the bare prompt alone.
@@ -93,11 +96,10 @@ is refused or, with `fit-max-tokens`, gets a shorter reply and no error, unless 
 leaves no room. So on Basalt, the depth at the context's limit, and the prefill prompt on a context
 too small for 40K, are 7 tokens shorter.
 
-Its counts of drafts disagree with one another (v0.10.0). The totals of `/metrics`,
-`basalt_draft_tokens_total` and `basalt_draft_tokens_accepted_total`, and the drafts of each
-request's `timings` leave out part of a run's, where its counters by position agree with the tokens
-the replies hold. The tokens per decoding step are counted by position, on both engines. The share
-of drafts accepted rests on the totals: on Basalt, it is not to be compared with llama.cpp's.
+Its counts of drafts cover every completed pass of a reply, its thinking and its answer (v0.11.0):
+the drafts of each request's `timings`, and the totals of `/metrics`, `basalt_draft_tokens_total`
+and `basalt_draft_tokens_accepted_total`, which add them up. The tokens per decoding step are
+counted by position, on both engines, and the share of drafts accepted rests on the totals.
 
 ## Reading a Run
 
@@ -192,4 +194,4 @@ that does not give one of them, the run goes on with a warning and without the c
 ## Sources
 
 - [llama.cpp — the slot's choice and the prompt cache, `tools/server/server-slot-sched.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-slot-sched.cpp), [`cache_prompt` and a slot's context, `tools/server/server-context.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-context.cpp), at v1.2.0
-- [Basalt — the conversation cache and `/v1/cache/clear`, `docs/running.md`](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/running.md), [`CTX_SLACK`, `serve/prompt.py`](https://github.com/jesdga95/basalt/blob/v0.10.0/serve/prompt.py), [`logit_bias`, `serve/api/logit_bias.py`](https://github.com/jesdga95/basalt/blob/v0.10.0/serve/api/logit_bias.py), [its metrics, `docs/metrics.md`](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/metrics.md), at v0.10.0
+- [Basalt — the conversation cache, its checkpoints, a request's draft counts and `/v1/cache/clear`, `docs/running.md`](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/running.md), [`prompt-cache-root` and `prompt-cache-every`, its configuration reference](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/configuration/index.md), [`CTX_SLACK`, `serve/prompt.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/prompt.py), [`logit_bias`, `serve/api/logit_bias.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/api/logit_bias.py), [the passes a request counts, `serve/service_finish.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/service_finish.py), [its metrics, `docs/metrics.md`](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/metrics.md), at v0.11.0

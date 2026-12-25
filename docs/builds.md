@@ -63,10 +63,11 @@ RTX 5090 Laptop with CUDA 13.5, 24 jobs:
 | audio.cpp v0.9.9 | 5.6 GiB | 0.9 GiB |
 | Basalt v0.11.0 | 12.0 GiB | 1.3 GiB |
 
-Count half a GiB a job, a little over one for stable-diffusion.cpp, and compare the product with
-the RAM available, which `ai-ctl status` gives: when it passes it, lower `--jobs`, as on a machine
-of 16 GB with many threads. stable-diffusion.cpp's kernel takes its 7 GiB whatever the jobs, an RTX
-20's architecture included: the build needs that much free with `--jobs 1`. A build short of RAM
+Count half a GiB a job and compare the product with the RAM available, which `ai-ctl status`
+gives: when it passes it, lower `--jobs`, as on a machine of 16 GB with many threads. For
+stable-diffusion.cpp, count a little under one GiB for each job but one, and 7 GiB for that one,
+which its kernel takes whatever the jobs, an RTX 20's architecture included: some 13 GiB with
+`--jobs 8`, and 7 GiB with `--jobs 1`. A build short of RAM
 has a compiler killed, by the kernel or by `earlyoom`, and fails with the last lines of its log;
 nothing is installed, and the same command with fewer jobs builds it.
 
@@ -87,9 +88,10 @@ shares. `uv` 0.9.30 or newer installs that Python, its PEP 668 mark taken off, s
 versions of the packages only on a Python no package manager claims, then the packages `uv.lock` pins, wheels only,
 each checked against the digest the lock records, the list kept as `requirements.txt`. The smoke
 test is `basalt doctor` on that Python, without the packages the user installed for a Python of
-their own (`PYTHONNOUSERSITE=1`, `PYTHONPATH` and `PYTHONHOME` left out): the driver, the GPU,
-cuBLAS, and each package at its pinned version; it takes port 0, since it fails on a port in use and
-its default is the gateway's. The build takes some 400 MB, and goes whole with `build prune`.
+their own (`PYTHONNOUSERSITE=1`, `PYTHONPATH` and `PYTHONHOME` left out): at v0.11.0, the driver,
+the GPU, cuBLAS, the video input, where a missing FFmpeg is a warning and no failure, the RAM, and
+each package at its pinned version; it takes port 0, since it fails on a port in use and its
+default is the gateway's. The build takes some 400 MB, and goes whole with `build prune`.
 
 A build passes `doctor`'s GPU and Toolchain checks, `uv`'s with them for Basalt, or is refused with their remedies, then clones
 the repository once (`--filter=blob:none`), checks out the commit with the submodules its recipe

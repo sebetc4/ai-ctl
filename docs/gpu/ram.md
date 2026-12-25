@@ -96,6 +96,9 @@ sudo sed -i -E "/^EARLYOOM_ARGS=/{s/(^EARLYOOM_ARGS=\"|[[:space:]])-[mMsS][[:spa
 sudo systemctl enable --now earlyoom
 ```
 
+For an `earlyoom` that runs already, which `enable --now` leaves as it is, `doctor` gives
+`sudo systemctl restart earlyoom` as the last command.
+
 The `sed` takes every threshold out of `EARLYOOM_ARGS`, `-m`, `-M`, `-s` and `-S` whatever their values,
 then puts ai-ctl's at its head, and VS Code and the virtual machines at the head of Fedora's `--avoid`,
 once however often it runs; the line's other options stay.
@@ -111,8 +114,9 @@ Fedora's `-m 4` and `-M` both go: given a share and a size, `earlyoom` acts on t
 1.9.0).
 
 With no model running, it stops another program at the same threshold, a browser's tab for one. When it
-stops Basalt's engine alone, the request gets a 503 that says so, and the next one starts the engine again
-in the same scope, under the same limit.
+stops Basalt's engine alone, a request whose answer has not started gets a 503 that says so and a
+streamed chat under way an error then `[DONE]`, and the next one starts the engine again in the same
+scope, under the same limit.
 
 ---
 
@@ -148,5 +152,6 @@ For a native model that declares its `ram_mib` already, under an inventory that 
 - [systemd-run(1)](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html)
 - [systemd.resource-control(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html),
   `MemoryMax=` and `MemorySwapMax=`
+- [llama-swap — its performance metrics, `internal/server/perf.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/perf.go), and [`capacity` router, `internal/router/capacity.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/router/capacity.go)
 - [earlyoom](https://github.com/rfjakob/earlyoom)
 - [The kernel's control groups](https://docs.kernel.org/admin-guide/cgroup-v2.html), `memory.stat`

@@ -73,7 +73,8 @@ Fedora 44 being ai-ctl's only target: the binary is linked against the glibc it 
 checks its sum again, reads the tag's message through GitHub's API, refusing a tag that is not
 annotated, and creates the tag's release with `gh release create --verify-tag --notes-file`. It
 is the only job whose token writes, `contents: write`, and it runs no code of the repository, so
-it holds no clone: `gh`'s `--notes-from-tag` reads the tag from a clone, and refuses `--repo`.
+it holds no clone: `gh`'s `--notes-from-tag` reads the tag from a clone, and refuses `--repo`
+(gh 2.97.0).
 
 ---
 
@@ -103,7 +104,7 @@ binary. A run on GitHub gives another: the binary holds the paths of cargo's hom
 ## 4. What It Trusts
 
 - **Whoever can push to the repository.** A pushed tag that the guard accepts is published. The
-  repository is public, its one writer the user: anyone reads it and its releases, only a writer
+  repository is public, its one writer its owner: anyone reads it and its releases, only a writer
   pushes, and a fork's pull request runs nothing, the workflow having no `pull_request` trigger.
   The guard checks what the tag names, not who pushed it, nor that its commit is on `main`,
   which the tooling that makes the tag alone ensures.
@@ -137,12 +138,12 @@ The `SHA256SUMS` comes from the same release as the binary: it detects a corrupt
 replaced release, which only a writer of the repository can make (§4). A run by hand's binary,
 to try a branch before its tag, comes the same way from the run's artifact:
 `gh run download <run-id> -R sebetc4/ai-ctl -n ai-ctl -D "$dir"` in place of
-`gh release download`, the artifact keeping the binary's mode.
+`gh release download`, `install` giving the binary its mode.
 
 ---
 
 ## Sources
 
-- [GitHub's CLI — `gh release create`](https://cli.github.com/manual/gh_release_create), [`gh release download`](https://cli.github.com/manual/gh_release_download)
+- [GitHub's CLI — `gh release create`](https://cli.github.com/manual/gh_release_create), [its source at gh 2.97.0](https://github.com/cli/cli/blob/v2.97.0/pkg/cmd/release/create/create.go), [`gh release download`](https://cli.github.com/manual/gh_release_download)
 - [`actions/checkout`](https://github.com/actions/checkout), [`actions/upload-artifact`](https://github.com/actions/upload-artifact), [`actions/download-artifact`](https://github.com/actions/download-artifact)
 - [rustup — its archive of releases](https://static.rust-lang.org/rustup/archive/), [cargo-deny](https://github.com/EmbarkStudios/cargo-deny)

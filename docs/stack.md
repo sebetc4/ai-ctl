@@ -134,13 +134,15 @@ How llama-swap and llama-server handle an API key:
   `x-api-key: <key>`. It answers 401 without one on every route that reads data or runs a model,
   `/upstream/<model>/…` included; [security.md §2](security.md#2-what-listens) lists the others.
 - It forwards the client's header to the backend unchanged, so a backend started with the same
-  key accepts every request that passed the gateway. Its own requests carry no key: `/health`,
+  key accepts every request that passed the gateway on that key; one that passed on the web UI's
+  session or on Basic credentials gets the backend's 401
+  ([security.md §3](security.md#3-the-api-key)). Its own requests carry no key: `/health`,
   which is public in llama-server, and `/v1/models`, whose 401 it ignores.
-- llama-server checks the same two headers. Only `/health`, `/v1/health` and its web UI's files
-  are public (`tools/server/server-http.cpp`); ai-ctl builds it without that UI
-  ([security.md §7](security.md#build-sources)). It reads the key from `--api-key`, from
-  `LLAMA_API_KEY` or from `--api-key-file`; a key given on the command line shows in `ps` to
-  every user.
+- llama-server checks the same two headers. Only `/health`, `/v1/health`, `/`, its web UI's files
+  and an `OPTIONS` on any route answer without the key (`tools/server/server-http.cpp`); ai-ctl
+  builds it without that UI ([security.md §7](security.md#build-sources)). It reads the key from
+  `--api-key`, from `LLAMA_API_KEY` or from `--api-key-file`; a key given on the command line
+  shows in `ps` to every user.
 - Without keys, any web page can call both. llama-swap answers every origin with
   `Access-Control-Allow-Origin: *`, llama-server's CORS allows every origin by default, and the
   backends listen on predictable ports from 5800.
@@ -292,7 +294,7 @@ connection, the empty task model and autocomplete turned off among them.
 
 ## Sources
 
-- [llama-swap](https://github.com/mostlygeek/llama-swap), [the `capacity` router (#1242)](https://github.com/mostlygeek/llama-swap/pull/1242), [configuration reference](https://github.com/mostlygeek/llama-swap/blob/v285/config.example.yaml), [its guide on CORS](https://github.com/mostlygeek/llama-swap/blob/v285/docs/kb/guides/api-integration/cors.md)
+- [llama-swap](https://github.com/mostlygeek/llama-swap), [the `capacity` router (#1242)](https://github.com/mostlygeek/llama-swap/pull/1242), [configuration reference](https://github.com/mostlygeek/llama-swap/blob/v285/docs/config.example.yaml), [its guide on CORS](https://github.com/mostlygeek/llama-swap/blob/v285/docs/kb/guides/api-integration/cors.md)
 - [llama.cpp — llama-server's routes and key, `tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp)
 - [llama.cpp issue #21255 — CUDA 13.2 and IQ3_S](https://github.com/ggml-org/llama.cpp/issues/21255)
 - [llama-benchy (NVIDIA forums)](https://forums.developer.nvidia.com/t/new-tool-llama-benchy-llama-bench-style-benchmarking-for-any-llm-backend-vllm-sglang-llama-cpp-etc/356698)

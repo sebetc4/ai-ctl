@@ -2,10 +2,9 @@
 
 OpenWebUI is the client for daily use of the gateway: chat, dictation, answers read aloud, images
 made and edited. ai-ctl does not manage it. This guide says how to run it and how to set each of
-these uses, and what each setting does to the gateway. It was followed on OpenWebUI 0.12.3; the
-image §1 pins is OpenWebUI 0.13.0, whose requests to the gateway and whose labels, in its English
-and French interfaces, are the same. The model ids are those of the inventory's examples: yours are
-your inventory's.
+these uses, and what each setting does to the gateway. It describes OpenWebUI 0.13.0, the image §1
+pins, in its English and French interfaces. The model ids are those of the inventory's examples:
+yours are your inventory's.
 
 What OpenWebUI sends to each server, and how each fits, is in the server's document:
 [whisper-cpp.md §5](audio/whisper-cpp.md#5-openwebui),
@@ -16,7 +15,8 @@ What OpenWebUI sends to each server, and how each fits, is in the server's docum
 
 ## 1. The Container
 
-OpenWebUI runs in a rootless podman container whose network reaches the host's loopback:
+OpenWebUI runs in a rootless podman container whose network, `slirp4netns`, reaches the host's
+loopback. Fedora's podman does not install that package (`sudo dnf install podman slirp4netns`):
 
 ```bash
 podman run -d --name openwebui -p 127.0.0.1:18000:8080 \
@@ -32,9 +32,9 @@ podman run -d --name openwebui -p 127.0.0.1:18000:8080 \
 - Inside the container, `127.0.0.1` is the container itself; `allow_host_loopback` makes the
   host's loopback `10.0.2.2`, so the gateway is **`http://10.0.2.2:8080/v1`**.
 - Use the `:main` image (CPU), not `:cuda`, to leave the VRAM to the models.
-- The digest, that of the image's linux/amd64 manifest, pins the image this page was followed
-  on: podman runs it whatever `:main` names now, and the container holds the key (§3). To move
-  to a newer image, pull `:main`, check this page with it, and pin the digest
+- The digest, that of the image's linux/amd64 manifest, pins OpenWebUI 0.13.0: podman runs it
+  whatever `:main` names now, and the container holds the key (§3). To move to a newer image,
+  pull `:main`, check this page with it, and pin the digest
   `podman image inspect --format '{{.Digest}}' ghcr.io/open-webui/open-webui:main` prints.
 - Environment variables apply only on the first start; after that, the settings saved in the
   interface win.
@@ -88,7 +88,8 @@ shows for the gateway, llama-swap's web UI signing in by a form of its own
 | A connection to `http://10.0.2.2:8080/v1` | On, ai-ctl's key as its key |
 | **Ollama API** (API Ollama) | Off |
 
-OpenWebUI creates an OpenAI connection with the Responses API (`/v1/responses`), and calls
+A connection speaks Chat Completions (`/v1/chat/completions`), and the Responses API
+(`/v1/responses`) once its **API Type** (Type d'API) is switched to **Responses**. OpenWebUI calls
 tools natively: every chat carries its built-in tools, some 7K tokens, evaluated on a chat's first
 message and taken from the cache after it, so a chat model needs a `ctx_size` well above that. With
 a chat's first message it also sends a short task request, for the chat's title. Reasoning and
@@ -232,7 +233,7 @@ field and save; the next request loads it. The ids are the inventory's.
 
 | Engine | Models that fit | Notes |
 |---|---|---|
-| Speech to text | A `whisper-server` model ([whisper-cpp.md §4](audio/whisper-cpp.md#4-models)) | A speech-to-text model of audio.cpp does not fit: it reads WAV only, and OpenWebUI sends MP3 or WebM |
+| Speech to text | A `whisper-server` model ([whisper-cpp.md §4](audio/whisper-cpp.md#4-models)) | A speech-to-text model of audio.cpp does not fit: it reads WAV only, and OpenWebUI converts a recording to MP3 before it sends it |
 | Text to speech | An `audiocpp_server` model whose task is `tts` ([audio-cpp.md §5](audio/audio-cpp.md#5-models)) | A model that clones a voice takes the library's voices; one with presets, its own |
 | Image generation | An `sd-server` model that makes images | A video model does not fit: OpenWebUI has no video engine |
 | Image editing | An `sd-server` model that takes an image | Its entry leaves `image_input` on |
@@ -244,8 +245,18 @@ without restarting anything.
 
 ## Sources
 
-- OpenWebUI 0.12.3, read in its image: the settings in `backend/open_webui/config.py`, speech in
-  `routers/audio/__init__.py`, images in `routers/images.py`, the image tools in
-  `tools/builtin.py` and `utils/tools.py`, the chat's image handling in `utils/middleware.py`, and
-  the labels in the frontend's English and French locales.
+- [OpenWebUI](https://github.com/open-webui/open-webui) at `v0.13.0`, the commit the pinned image
+  is built from: the settings in [`backend/open_webui/config.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/config.py)
+  and [`models/config.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/models/config.py), speech in
+  [`routers/audio/__init__.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/routers/audio/__init__.py), images in
+  [`routers/images.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/routers/images.py), the image tools in
+  [`tools/builtin.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/tools/builtin.py) and
+  [`utils/tools.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/utils/tools.py), the chat's image handling in
+  [`utils/middleware.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/utils/middleware.py), a connection's API type in
+  [`src/lib/components/AddConnectionModal.svelte`](https://github.com/open-webui/open-webui/blob/v0.13.0/src/lib/components/AddConnectionModal.svelte),
+  and the labels in the frontend's
+  [English](https://github.com/open-webui/open-webui/blob/v0.13.0/src/lib/i18n/locales/en-US/translation.json) and
+  [French](https://github.com/open-webui/open-webui/blob/v0.13.0/src/lib/i18n/locales/fr-FR/translation.json) locales.
+- [podman 5.8.11 — `podman run --network`](https://github.com/podman-container-tools/podman/blob/v5.8.11/docs/source/markdown/options/network.md),
+  for `slirp4netns` and `allow_host_loopback`.
 - [stack.md §4](stack.md#4-client-configuration) for the key and the gateway's API.

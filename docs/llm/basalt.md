@@ -3,7 +3,7 @@
 [Basalt](https://github.com/jesdga95/basalt) is an inference engine for NVIDIA's Blackwell cards,
 compute capability 12.0: among the cards ai-ctl supports, the RTX 50 series alone. A CUDA engine
 runs under a server written in Python, `basalt serve`, which reads one file per model, its `.basalt`
-pack: the weights, most of them in NVFP4, with the tokenizer, the chat template, the drafter and
+pack: the weights, NVFP4 among their formats, with the tokenizer, the chat template, the drafter and
 the vision projector inside. Its server speaks the APIs of OpenAI and Anthropic,
 `/v1/chat/completions`, `/v1/responses` and `/v1/messages` among them.
 
@@ -13,7 +13,7 @@ says how it builds, runs, loads and fails, and its arguments and settings behind
 gateway's common settings and the clients are in [stack.md](../stack.md), llama.cpp in
 [llama-cpp.md](llama-cpp.md), the GPU's sharing in [gpu/llama-swap.md](../gpu/llama-swap.md), and
 a pack's way into the inventory in [models.md](../models.md). What it says of Basalt is read at
-v0.10.0.
+v0.11.0.
 
 ---
 
@@ -39,21 +39,21 @@ v0.10.0.
   disk either way. Past conversations stay in RAM, which a model's `ram_mib` counts
   ([models.md §6](../models.md#6-measure-its-vram-and-ram)).
 - **An image after a full context.** The encoder takes its memory beside the conversation the card
-  holds, 1,651 MiB measured for a 2048×2048 image on the 27B: a context sized to fill the card leaves it
-  none, and the request is refused, `no device memory for the image encoder`. So a model that reads
+  holds: a context sized to fill the card leaves it none, and the request is refused,
+  `no device memory for the image encoder`. So a model that reads
   images is given a `ctx_size` that leaves the encoder its room, and its `vram_mib` is read while
   it reads an image at the end of a full conversation.
 - **While it loads and when it fails.** With `--health-loading 503`, which ai-ctl gives, `/health`
-  answers 503 until the model is loaded, then 200 with `"loaded": true`. A start refused for its
-  settings, such as a context the card cannot hold, ends the server within 2 to 3 s, and the model
-  leaves llama-swap's list. A load refused after the start, such as the engine's restart after it
+  answers 503 while the model loads, then 200 with `"loaded": true`. A start Basalt refuses ends the
+  server: with 2 for its settings or its pack; with 1 for a first load that fails, 2 to 3 s after
+  the failure, `/health` answering 200 with `"loaded": false` in between. llama-swap sees the exit,
+  and the model is stopped. A load refused after the start, such as the engine's restart after it
   stopped, leaves the server up, `/health` answering 200 with `"loaded": false` and each request
   503 with the reason, which `ai-ctl status` reports ([commands.md](../commands.md#status)). Its
-  engine killed during a request, as `earlyoom` does: a request before its first token gets a 503
-  that says so, a streamed chat under way gets an error then `[DONE]`; the VRAM is given back,
-  llama-swap keeps the model ready, its Python server living on, and the next request starts the
-  engine again. Its scope killed whole, as an OOM kill of its group: the stream stops, without an
-  error or `[DONE]`, and llama-swap sees the exit.
+  engine ended during a request: a request whose answer has not started gets a 503 that says so,
+  a streamed chat under way gets an error then `[DONE]`; its Python server lives on, so llama-swap
+  keeps the model ready, and the next request starts the engine again. Its server killed with its
+  engine: the stream stops, without an error or `[DONE]`, and llama-swap sees the exit.
 - **Its connections.** Its server answers in HTTP/1.0 and closes each connection after its answer,
   so llama-swap never writes to a connection the server closed, and its entry needs no
   `disableKeepAlives` ([llama-cpp.md §3](llama-cpp.md#3-arguments-behind-the-gateway)).
@@ -88,10 +88,10 @@ before those the build pins, and the two empty variables take out those llama-sw
 from its own environment.
 
 The inventory refuses the flags ai-ctl sets or that would move or open the server: `model`,
-`python`, `engine-bin`, `host`, `port`, `alias`, `api-key`, `api-key-file`, `max-context`,
-`health-loading`, `image-remote-only`, `config`, `web-host`, `web-port`, `idle-unload`,
-`idle-sleep`, `lazy`, `model-cache-mib`, `max-loaded-models` and `mock-engine`, and any flag
-written with `=`.
+`python`, `engine-bin`, `host`, `port`, `listen-fd`, `alias`, `api-key`, `api-key-file`,
+`max-context`, `health-loading`, `image-remote-only`, `config`, `web-host`, `web-port`,
+`idle-unload`, `idle-sleep`, `lazy`, `model-cache-mib`, `max-loaded-models` and `mock-engine`, and
+any flag written with `=`.
 
 ## 3. Settings Not to Miss
 
@@ -114,8 +114,8 @@ a `[defaults.basalt]` table, says otherwise. The inventory's example sets one, `
   runs past the context gets an answer cut to the room left, not a 400, unless its prompt alone
   leaves none. Clients send a large `max_tokens` by habit.
 - **`reasoning-effort`**, unset by default, which leaves the template's own: the 27B's is its
-  longest, `xhigh`, where `"medium"` or `"low"` answer sooner; Qwen4-35B-A3B reasons at `high`,
-  `low` or not at all, `"medium"` being read as `high`.
+  longest, `xhigh`, where `"medium"` or `"low"` answer sooner; Qwen4-35B-A3B's encoder reasons at
+  `high`, and takes `xhigh`, `low` or none, `"medium"` being read as `high`.
 - **Idle unload**: the gateway's `ttl` stops an idle model's server, which frees the card. Basalt's
   own `idle-unload` and `idle-sleep` are refused in the inventory: the first ends the engine and
   keeps the server, which loads the model again at the next request, whatever else holds the card
@@ -125,4 +125,4 @@ a `[defaults.basalt]` table, says otherwise. The inventory's example sets one, `
 
 ## Sources
 
-- [Basalt](https://github.com/jesdga95/basalt), at v0.10.0: its [README](https://github.com/jesdga95/basalt/blob/v0.10.0/README.md), [API](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/api.md), [configuration reference](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/configuration/index.md), [running guide](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/running.md), and its guides of [Qwen3.8-27B](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/models/qwen38-27b.md) and [Qwen4-35B-A3B](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/models/qwen4-35b-a3b.md)
+- [Basalt](https://github.com/jesdga95/basalt), at v0.11.0: its [README](https://github.com/jesdga95/basalt/blob/v0.11.0/README.md), [API](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/api.md), [configuration reference](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/configuration/index.md), [running guide](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/running.md), its guides of [Qwen3.8-27B](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/models/qwen38-27b.md) and [Qwen4-35B-A3B](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/models/qwen4-35b-a3b.md), and, for how a start and a request fail, [`serve/server.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/server.py) and [`serve/handler.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/handler.py)

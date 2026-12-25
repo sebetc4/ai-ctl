@@ -30,10 +30,10 @@ at `v0.9.9`, with ai-ctl's patch applied.
   upward, and a model started from the gateway's directory finds none. A GGUF carries its spec
   inside either way.
 - **The binary** is the target `audiocpp_server`, `bin/audiocpp_server`.
-- **Version and devices.** `--version` prints `audio.cpp dev` with the commit, the build's date and
-  its backends, `dev` on a release's tag too; `--list-devices` prints `available_devices=<N>`, then
-  a line a device, `CUDA:0 "<name>" [GPU]`. Neither needs the key: the recipe's smoke test runs
-  them.
+- **Version and devices.** `--version` prints `audio.cpp dev`, `dev` on a release's tag too, then
+  the commit and its date, the build's type, compiler and platform, and its backends;
+  `--list-devices` prints `available_devices=<N>`, then a line a device, `CUDA:0 "<name>" [GPU]`.
+  Neither needs the key: the recipe's smoke test runs them.
 
 ---
 
@@ -60,7 +60,8 @@ at `v0.9.9`, with ai-ctl's patch applied.
   "models":1,"ui":false,…}`. A port it cannot bind ends it with 1, after the load, and SIGTERM
   with 0. It binds with `SO_REUSEADDR`.
 - **Routes this build serves**:
-  - `GET /health`, and `GET /v1/models`, which answers each model's path on the host.
+  - `GET /health`, `GET /openapi.json`, the API's description, and `GET /v1/models`, which
+    answers each model's path on the host.
   - `POST /v1/audio/speech` takes JSON `model`, `input` and `voice`, and answers `audio/wav`. It
     also takes `language`, `seed`, the sampling options and `instructions`, and a `voice_ref`, a
     reference voice given as a path on the host, read as the server's user, or as base64 data of
@@ -70,15 +71,19 @@ at `v0.9.9`, with ai-ctl's patch applied.
   - `POST /v1/audio/transcriptions` takes a multipart `file`, `model`, `language`, `prompt` and
     `stream`. A JSON body names the audio instead by `audio`, `audio_path` or `file`, a path on
     the host, read as the server's user.
-  - `/v1/tasks/run`, `/v1/tasks/batch` and `/v1/tasks/stream`, the engine's own tasks, and its
-    live, batch and alignment routes.
+  - `POST /v1/tasks/run`, `/v1/tasks/batch` and `/v1/tasks/stream`, the engine's own tasks, and
+    `GET /v1/recipes` and `POST /v1/recipes/run`, its built-in recipes over several models.
+  - Its live routes, `POST /v1/audio/speech/live`, `/v1/audio/transcriptions/live` and
+    `/v1/audio/transcriptions/live/details`, and `POST /v1/audio/transcriptions/details`,
+    `/v1/batches/transcriptions` and `/v1/audio/alignments`.
   - `/v1/tasks/unload_models` and `/v1/tasks/unload_all_models`, which empty the server of its
     model: llama-swap still counts it as running, and the next request loads it again.
 - **Routes it refuses.** `/v1/models/load` and `/unload` answer 403, the build holding no model
   manager; `/v1/ui/upload` and `/v1/ui/path-status` answer 403 with the UI off, as ai-ctl runs it.
-- **Transcription takes WAV only, judged by the upload's file name**: a name that ends otherwise
-  gets 400, `only WAV audio uploads are currently supported for transcription; MP3 support is
-  planned`. A transcription request may also name a WAV path on the host.
+- **Transcription takes WAV only, judged by the upload's file name**: a name with another
+  extension than `.wav` gets 400, `only WAV audio uploads are currently supported for
+  transcription; MP3 support is planned`, and a name with none is read as WAV. A transcription
+  request may also name a WAV path on the host.
 - **Voices.** A request's `voice` names, in this order, a preset the model's configuration
   declares, `<voice_dir>/<voice>.wav` of the server's voice library, then a preset of the family,
   such as Voxtral's. A library voice's transcript is the line `<voice>|<transcript>` of
@@ -110,7 +115,8 @@ at `v0.9.9`, with ai-ctl's patch applied.
     included, gets 401 unless its `Authorization` is `Bearer <key>` or its `X-Api-Key` is the key;
   - a 401 carries no `Access-Control-*` header;
   - the body is read before the dispatch, so a request without the key is refused only once its
-    body is received, within the server's `max_request_body_bytes`, 2 GiB by default.
+    body is received, within the server's `max_request_body_bytes`, 2 GiB by default; a live
+    route's chunked body is read by the route, so its 401 comes before the body.
 
   Behind llama-swap, with `env: ["LLAMA_API_KEY=${env.AI_CTL_API_KEY}"]`, the health check
   passes without a key, and a speech and the voice list answer 200 with it.
@@ -148,25 +154,27 @@ licence.
 
 ## 6. OpenWebUI
 
-Read in OpenWebUI 0.12.3, `backend/open_webui/routers/audio/__init__.py`. Its speech-to-text
-requests are in [whisper-cpp.md §5](whisper-cpp.md#5-openwebui). How to set OpenWebUI is in
+Read in OpenWebUI 0.13.0, in its audio router (Sources). Its speech-to-text requests are in
+[whisper-cpp.md §5](whisper-cpp.md#5-openwebui). How to set OpenWebUI is in
 [openwebui.md §6](../openwebui.md#6-text-to-speech).
 
 - **Text-to-speech, engine `openai`.** OpenWebUI sends `POST {base}/audio/speech` with JSON
-  `model`, `voice`, `input` and the configured parameters, and the key as a bearer token. Any
-  audio content type comes back and is transcoded to MP3.
+  `model` (the configured one), `voice`, `input` and the configured parameters, and the key as a
+  bearer token. An answer that is not MP3, as audio.cpp's `audio/wav`, is transcoded to MP3 by
+  pydub, unless pydub is bypassed ([whisper-cpp.md §5](whisper-cpp.md#5-openwebui)).
 - **Model and voice lists.** The model list (`GET {base}/audio/models`, then `{base}/models`) and
   the voice list (`GET {base}/audio/voices`, without `?model=`) are requested without the key.
   Through the gateway they get 401, and OpenWebUI falls back to `tts-1`, `tts-1-hd` and OpenAI's
   six voices, so the model and the voice are typed by hand. audio.cpp's voice list is a list of
   strings, where OpenWebUI reads `voices[].id` and `voices[].name`.
-- **Speech-to-text does not fit.** OpenWebUI sends MP3 or WebM, and audio.cpp's transcription
-  takes WAV only (§3): a speech-to-text model of audio.cpp cannot serve OpenWebUI as the server
-  stands; whisper-server can.
+- **Speech-to-text does not fit.** OpenWebUI converts a recording to MP3, a WAV included
+  ([whisper-cpp.md §5](whisper-cpp.md#5-openwebui)), and audio.cpp's transcription takes WAV only
+  (§3): a speech-to-text model of audio.cpp cannot serve OpenWebUI as the server stands;
+  whisper-server can.
 
 ---
 
 ## Sources
 
 - [audio.cpp](https://github.com/0xShug0/audio.cpp) at `v0.9.9`: [`app/server/`](https://github.com/0xShug0/audio.cpp/tree/v0.9.9/app/server), its server; [`docs/gguf.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/gguf.md); [`model_specs/`](https://github.com/0xShug0/audio.cpp/tree/v0.9.9/model_specs), a file a family; [`docs/models/fish_audio.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/fish_audio.md)
-- [OpenWebUI](https://github.com/open-webui/open-webui) 0.12.3, as cited in §6
+- [OpenWebUI](https://github.com/open-webui/open-webui) at `v0.13.0`: [`backend/open_webui/routers/audio/__init__.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/routers/audio/__init__.py), its audio router

@@ -149,8 +149,10 @@ documents nowhere: it prints no other text, and one difference was found in what
 reasoning made of blanks alone, before a tool call, losing its `<think>` block.
 
 **A Basalt pack** carries its template in its `chat_template.jinja` section, read with the build's
-own reader and compared the same way. A pack that carries none has its prompts rendered by Basalt's
-own encoder, which is compared with the publisher's:
+own reader and compared the same way. A pack of Qwen4's chat protocol, which its metadata names as
+`tokenizer.chat_protocol = qwen4`, has its prompts rendered by the encoder Basalt carries for it,
+`serve/models/qwen4_encoding.py`, which is compared with the publisher's, and a pack with neither
+a protocol nor a template by the template Basalt bundles, `serve/chat_template.jinja` (v0.11.0):
 
 ```bash
 B=~/.local/share/ai-ctl/builds/basalt/current PACK="$DIR/${FILES[0]}"
@@ -332,5 +334,6 @@ is measured again.
 
 - [Hugging Face Hub — the `hf` command-line tool](https://huggingface.co/docs/huggingface_hub/guides/cli)
 - [llama.cpp — `gguf-dump`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/gguf-py/gguf/scripts/gguf_dump.py), [the prompt cache, `tools/server/server-slot-sched.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-slot-sched.cpp)
+- [Basalt — a pack's chat protocol and template, its guide of Qwen4-35B-A3B](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/models/qwen4-35b-a3b.md), at v0.11.0
 - [Pillar Security — LLM backdoors at the inference level: poisoned templates](https://www.pillar.security/blog/llm-backdoors-at-the-inference-level-the-threat-of-poisoned-templates), [chat template backdoors across 18 models and 4 engines](https://www.pillar.security/blog/from-discovery-to-large-scale-validation-chat-template-backdoors-across-18-models-and-4-engines), [arXiv 2602.04653](https://arxiv.org/pdf/2602.04653v3)
 - [whisper.cpp — the models and their SHA-1](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/models/README.md)

@@ -50,11 +50,12 @@ What follows from it:
 - **A resident process exists**, holding no VRAM: llama-swap, between `ai-ctl up` and
   `ai-ctl down`.
 - **Models whose budgets fit the card together run together; the others swap.** Each model takes
-  its `vram_mib` from one pool, the card's usable memory less the inventory's `vram_margin_mib`,
-  and a model whose budget passes the pool takes all of it and runs alone
-  ([stack.md §3.3](../stack.md#33-server-and-gateway-arguments)). On a card where a chat model and
-  an image model each take most of the memory, a sentence read aloud or an image asked from a chat
-  evicts the chat model, which loads again for the next message
+  its `vram_mib` from one pool, the card's usable memory less the inventory's `vram_margin_mib`.
+  A model whose budget passes the pool, but not the card's usable memory, takes all of the pool
+  and runs alone; one whose budget passes that memory is refused by `doctor`, `gateway config`
+  and `up` ([stack.md §3.3](../stack.md#33-server-and-gateway-arguments)). On a card where a chat
+  model and an image model each take most of the memory, a sentence read aloud or an image asked
+  from a chat evicts the chat model, which loads again for the next message
   ([openwebui.md](../openwebui.md)): the smaller the budgets beside the card, the fewer the swaps.
 
 ---
@@ -157,10 +158,11 @@ own between a client and a model.
   llama.cpp, vLLM, stable-diffusion.cpp, audio.cpp and ComfyUI.
 - **Routes**, each forwarded under its own path to the model its request names:
   `/v1/chat/completions`, `/v1/completions`, `/v1/responses`, `/v1/embeddings`, `/v1/messages`,
-  `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/audio/voices`, `/v1/images/generations`,
-  `/v1/images/edits`, the rerank and infill routes, `/sdapi/v1/txt2img` and `/sdapi/v1/img2img` for
-  stable-diffusion.cpp, and `/audioapi/v1/tasks/run`, which reaches audio.cpp as `/v1/tasks/run`.
-  `/v1/models` lists the models.
+  `/v1/messages/count_tokens`, `/v1/systemone`, `/v1/realtime`, `/v1/audio/speech`,
+  `/v1/audio/transcriptions`, `/v1/audio/voices`, `/v1/images/generations`, `/v1/images/edits`,
+  llama-server's `/completion`, `/infill`, `/props` and rerank routes, `/sdapi/v1/txt2img`,
+  `/sdapi/v1/img2img` and `/sdapi/v1/loras` for stable-diffusion.cpp, and `/audioapi/v1/tasks/run`,
+  which reaches audio.cpp as `/v1/tasks/run`. `/v1/models` lists the models.
 - **The request's `model`** is read from a JSON body, a multipart or URL-encoded form, or the
   query of a `GET` such as `/v1/audio/voices?model=…`. A routed request that names none gets a 404,
   `no model id could be identified`, and a path llama-swap has no route for, such as
@@ -225,10 +227,12 @@ memory and go when it stops.
   which may quote the prompt, as llama-server's does for a malformed message. No answer and no key:
   a request's content otherwise stays in llama-swap's captures, in memory alone, the key's headers
   taken out.
-- **What is recorded** is every request llama-swap meters: a chat, a completion, an embedding, a
-  rerank, a speech, a transcription, an audio.cpp task, an image and an image edit, asked by its
-  own route or by the same path under `/upstream/<model>`. A video clip is not: `sd-server`'s
-  `/sdcpp/v1/vid_gen` is not among those routes.
+- **What is recorded** is every request llama-swap meters: a chat, a completion, a count of
+  tokens (`/v1/messages/count_tokens`), a decision (`/v1/systemone`), an embedding, a rerank, a
+  speech, a transcription, an image, an image edit and a realtime session (`/v1/realtime`), asked
+  by its own route or by the same path under `/upstream/<model>`, and an audio.cpp task asked at
+  `/audioapi/v1/tasks/run` alone: `/upstream/<model>/v1/tasks/run` is not among those routes. Nor
+  is a video clip's, `sd-server`'s `/sdcpp/v1/vid_gen`.
 - **It grows without limit**: ai-ctl never empties it, and llama-swap prunes a store held in memory
   alone. Its Activity page counts the lines and reads one page of them, and its totals are bounded
   to a window, 7 days by default. A damaged store keeps llama-swap from starting, `failed to
@@ -242,7 +246,8 @@ memory and go when it stops.
 
 ## Sources
 
-- [llama-swap](https://github.com/mostlygeek/llama-swap), its [configuration reference](https://github.com/mostlygeek/llama-swap/blob/v285/config.example.yaml), [routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go) and [`capacity` router, `internal/router/capacity.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/router/capacity.go)
+- [llama-swap](https://github.com/mostlygeek/llama-swap), its [configuration reference](https://github.com/mostlygeek/llama-swap/blob/v285/docs/config.example.yaml), [routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go) and [`capacity` router, `internal/router/capacity.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/router/capacity.go)
 - [llama-swap #1242 — the `capacity` router](https://github.com/mostlygeek/llama-swap/pull/1242)
+- [llama.cpp — a slot's context, `tools/server/server-context.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-context.cpp)
 - [audio.cpp](https://github.com/0xShug0/audio.cpp)
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp)

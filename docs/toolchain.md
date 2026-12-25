@@ -3,8 +3,10 @@
 What native builds need on Fedora with an NVIDIA GPU, how to install it on a fresh machine, how to
 change the CUDA version or the Fedora release without breaking the driver, and what else ai-ctl
 needs on the machine, from the container tooling to the gateway. ai-ctl never installs anything:
-`ai-ctl doctor` checks every point below and prints these commands as remedies. The versions in the
-commands are examples: `doctor` names those of the machine.
+`ai-ctl doctor` checks the driver, the CUDA toolkit with its repository and its packages, the host
+compiler, CMake, git, `uv` for an inventory that runs a model on Basalt, the container tooling, the
+power profile, the card's idle memory and the RAM protection, and prints these commands as
+remedies. The versions in the commands are examples: `doctor` names those of the machine.
 
 ---
 
@@ -15,8 +17,8 @@ commands are examples: `doctor` names those of the machine.
 | NVIDIA driver | Any recent driver; its CUDA version caps the toolkit | `akmod-nvidia`, `xorg-x11-drv-nvidia-cuda` (RPM Fusion) | The driver's CUDA version, shown by `doctor` and `nvidia-smi`, is the newest toolkit it can run |
 | CUDA toolkit | One that compiles for the card, not 13.2, not newer than the driver's CUDA version | `cuda-toolkit-<major>-<minor>` (NVIDIA) | `nvcc --list-gpu-arch` names the cards a toolkit compiles for, `compute_75` for an RTX 20, `compute_86` for an RTX 30, `compute_89` for an RTX 40, `compute_120` for an RTX 50, which CUDA 12.8 is the first to name; none of CUDA 13 compiles for a card older than the RTX 20, which ai-ctl does not support, even with a CUDA 12 toolkit that compiles for it. 13.2 is reported to produce wrong output in llama.cpp builds (llama.cpp issue #21255) |
 | Host compiler | A GCC the toolkit accepts | `gcc-c++`, or `gcc<N>-c++` when the default is too new | `nvcc` refuses a GCC newer than the one its `crt/host_config.h` names; 13.2 stops at GCC 15, 13.4 and 13.5 at GCC 16 |
-| CMake | 3.18 or newer; 3.24 for Basalt, which `doctor` does not check, its configure step doing so | `cmake` | ggml's CUDA backend requires it |
-| git | 2.19.2 or newer | `git` | Builds use a partial clone (`--filter=blob:none`) whose checkout fetches the files lazily: 2.19.0 made `clone` check the objects it receives, and 2.19.2 fixed the lazy fetch (git's release notes) |
+| CMake | 3.18 or newer, which `doctor` checks; 3.20 for audio.cpp and 3.24 for Basalt, which their configure steps check | `cmake` | ggml's CUDA backend requires 3.18 in each project, audio.cpp v0.9.9 and Basalt v0.11.0 more in their own `CMakeLists.txt` |
+| git | 2.19.2 or newer | `git` | Builds use a partial clone (`--filter=blob:none`) whose checkout fetches the files lazily: 2.19.0 made `clone` check the objects it receives, and 2.19.2 fixed the lazy fetch |
 | uv | 0.9.30 or newer, to build Basalt, which builds on an RTX 50 only; any, for the `uvx` that reads a model's chat template ([models.md §3](models.md#3-check-its-files)) | `uv` | Installs the Python Basalt's server runs on, with its packages, inside the build; 0.9.30 is the first to offer Python 3.13.12. One too old is updated by `uv self update` when `uv`'s own installer put it in `~/.local/bin`, which comes before the package's on the `PATH` |
 | Ninja | Optional | `ninja-build` | Builds use it when it is installed: an exact progress line, and better scheduling of the CUDA compilations than Make |
 | ccache | Optional | `ccache` | Every build compiles through it when it is installed (`CMAKE_<LANG>_COMPILER_LAUNCHER`), which speeds up a rebuild; builds never use its `g++` wrapper as a compiler |
@@ -59,8 +61,8 @@ sudo dnf config-manager setopt cuda-fedora44-x86_64.exclude='nvidia-*,kmod-nvidi
 dnf repoquery --repo cuda-fedora44-x86_64 'nvidia-*'   # must print nothing
 ```
 
-**3. CUDA toolkit, by its versioned package.** Pick the driver's CUDA version, which `doctor`
-shows, here 13.5. Never install the `cuda-toolkit` or `cuda-toolkit-<major>` meta-packages: the first
+**3. CUDA toolkit, by its versioned package.** Pick the driver's CUDA version, which `nvidia-smi`
+shows in its header, here 13.5. Never install the `cuda-toolkit` or `cuda-toolkit-<major>` meta-packages: the first
 follows NVIDIA's newest release, the second the newest of its major version, and a `dnf upgrade`
 would then install a toolkit the driver cannot run. `cuda-toolkit-<major>-<minor>` stays on its
 version. Since CUDA 13.4, no meta-package pulls in a driver.
@@ -81,10 +83,11 @@ sudo dnf install gcc-c++ cmake git ninja-build
 sudo dnf install uv   # to build Basalt, on an RTX 50, and for uvx, which docs/models.md uses
 ```
 
-When `doctor` reports that `nvcc` does not accept the default GCC, install the newest one it
-accepts beside it, `gcc15-c++` for instance; `doctor` and the builder pick it by themselves.
+A default GCC that `nvcc` does not accept, which `doctor` reports at step 5, takes the newest one
+`nvcc` accepts beside it, `gcc15-c++` for instance; `doctor` and the builder pick it by themselves.
 
-**5. Check.** `ai-ctl doctor` must show the Toolchain section without a failure. Its toolkit
+**5. Check, once ai-ctl is installed** ([§5](#5-machine-setup), step 3). `ai-ctl doctor` must show
+the Toolchain section without a failure. Its toolkit
 remedy gives steps 2 and 3 for the running Fedora release, leaving out the repository or the
 exclusion when they are already there; for a toolkit newer than the driver, it then removes the
 newer one as §3 does, so that `/usr/local/cuda` falls back to the driver's. It warns about an enabled CUDA repository that offers
@@ -135,7 +138,7 @@ target that has an install rule, as the servers of llama.cpp, whisper.cpp and
 stable-diffusion.cpp have, with a trailing `:`, room for its rewrite at install, which ai-ctl
 never runs: glibc reads that empty element as the working directory, searched before the
 system's libraries, so such a server loads a `libgomp.so.1` or a `libc.so.6` it finds in the
-directory it runs in (CMake 4.3.0, glibc 2.43). `CMAKE_NO_BUILTIN_CHRPATH=ON`,
+directory it runs in (CMake 4.3.0). `CMAKE_NO_BUILTIN_CHRPATH=ON`,
 CMake's other way, stops the Ninja generator at configure.
 
 Basalt holds the CUDA runtime inside its binary and loads cuBLAS alone, from the toolkit its
@@ -171,7 +174,8 @@ order a fresh machine takes it.
 1. **Driver and CUDA toolkit**, by §2. **Avoid CUDA 13.2**: it is reported to produce gibberish
    with some quantizations when llama.cpp is compiled from source (llama.cpp issue #21255). The
    evidence is thin, but the cost of avoiding it is nil, and `doctor` and `build` refuse it.
-2. **Container tooling**, only for the official-image runtime: podman and the NVIDIA Container
+2. **Container tooling**: podman, for the official-image runtime and for OpenWebUI
+   ([openwebui.md §1](openwebui.md#1-the-container)), and, for the first alone, the NVIDIA Container
    Toolkit, whose `nvidia-cdi-refresh` units write the CDI specification to
    `/var/run/cdi/nvidia.yaml` at boot and at each driver change:
    `sudo systemctl enable --now nvidia-cdi-refresh.path nvidia-cdi-refresh.service`. The path
@@ -186,7 +190,8 @@ order a fresh machine takes it.
 3. **ai-ctl and its inventory**: ai-ctl built or installed as the
    [README](../README.md#build) says, a directory for the models, then
    `ai-ctl init --models-dir <dir>`, which installs an inventory that serves no model yet.
-   `ai-ctl doctor` then checks every point of this document and prints a remedy for each problem.
+   `ai-ctl doctor` then checks the machine and prints a remedy for each problem it finds; what it
+   leaves to a build is in §1.
 4. **Native build**: `ai-ctl build llama.cpp` compiles the newest release for the machine's card
    and makes it the current build, and so for each engine a model runs on
    ([builds.md](builds.md)).
@@ -225,4 +230,8 @@ says what each option does.
 - [RPM Fusion — NVIDIA howto](https://rpmfusion.org/Howto/NVIDIA)
 - [RPM Fusion — Secure Boot](https://rpmfusion.org/Howto/Secure%20Boot)
 - [llama.cpp issue #21255 — CUDA 13.2 and IQ3_S](https://github.com/ggml-org/llama.cpp/issues/21255)
-- [llama.cpp — CUDA architectures](https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-cuda/CMakeLists.txt)
+- [llama.cpp v1.2.0 — ggml's CUDA backend, its CMake floor and its architectures](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/ggml/src/ggml-cuda/CMakeLists.txt)
+- [audio.cpp v0.9.9 — `CMakeLists.txt`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/CMakeLists.txt), [Basalt v0.11.0 — `CMakeLists.txt`](https://github.com/jesdga95/basalt/blob/v0.11.0/CMakeLists.txt)
+- git's release notes — [2.19.0](https://github.com/git/git/blob/v2.19.0/Documentation/RelNotes/2.19.0.txt), [2.19.2](https://github.com/git/git/blob/v2.19.2/Documentation/RelNotes/2.19.2.txt)
+- [NVIDIA Container Toolkit 1.20.3 — `nvidia-cdi-refresh.path`](https://github.com/NVIDIA/nvidia-container-toolkit/blob/v1.20.3/deployments/systemd/nvidia-cdi-refresh.path)
+- CMake 4.3.0 — [`INSTALL_RPATH`](https://github.com/Kitware/CMake/blob/v4.3.0/Help/prop_tgt/INSTALL_RPATH.rst), [`CMAKE_NO_BUILTIN_CHRPATH`](https://github.com/Kitware/CMake/blob/v4.3.0/Help/variable/CMAKE_NO_BUILTIN_CHRPATH.rst)

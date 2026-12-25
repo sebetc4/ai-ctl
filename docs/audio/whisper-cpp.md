@@ -40,7 +40,8 @@ and answers, what guards it, and which models it reads. What it says of whisper.
     `model` and answers the `response_format` values `json`, `text`, `verbose_json`, `srt` and
     `vtt`, any other read as `json`. `verbose_json` turns on token timestamps, which make
     `whisper_full` wrap segments at 60 characters on a token boundary, so its `text` can cut a
-    word; `json`, as OpenWebUI sends, does not wrap.
+    word; `json`, the default, which a request naming no `response_format` gets, as OpenWebUI's
+    does, does not wrap.
   - `POST /load` takes a multipart `model`, a path on the host, and loads it in place of the
     current model. A file that fails to load makes the server exit 1.
   - `GET /health`.
@@ -127,24 +128,28 @@ models ([audio-cpp.md §5](audio-cpp.md#5-models)).
 
 ## 5. OpenWebUI
 
-Read in OpenWebUI 0.12.3, `backend/open_webui/routers/audio/__init__.py`. How to set OpenWebUI is
+Read in OpenWebUI 0.13.0, in its audio router and its recorder (Sources). How to set OpenWebUI is
 in [openwebui.md §5](../openwebui.md#5-speech-to-text).
 
 - **What it sends.** With speech-to-text engine `openai`, OpenWebUI sends
   `POST {base}/audio/transcriptions` with the key as `Authorization: Bearer`. The body is
   multipart by default, with `model` (the configured one), `language` when one is set, and `file`
-  under its file name.
-- **How it prepares the audio.** A file whose codec is not `flac`, `m4a`, `mp3`, `mp4`, `mpeg`,
-  `wav` or `webm` is first converted to MP3 by pydub. A browser's recording, Opus in WebM, is
-  converted that way. Over 20 MiB, the file is re-encoded to 16 kHz mono MP3 at 32 kb/s and
-  split.
-- **The fit.** `whisper-server` reads MP3. OpenWebUI sends no language unless one is set, so the
-  server needs `--language auto` (§2), and a short dictation is surer with OpenWebUI's language
-  set.
+  under its file name, and no `response_format`. A request that does not answer 200 is sent once
+  more, without the language.
+- **How it prepares the audio.** The browser records in the first format it supports of WebM,
+  Ogg, MP4 and WAV, Opus in WebM first. A file whose codec's name, as ffprobe gives it, is not
+  `flac`, `m4a`, `mp3`, `mp4`, `mpeg`, `wav` or `webm` is first converted to MP3 by pydub: a
+  recording in WebM, whose codec is `opus`, is converted that way, and so is a WAV, whose codec
+  is `pcm_s16le`. Over 20 MiB, the file is re-encoded to 16 kHz mono MP3 at 32 kb/s, and split
+  when still over. With `BYPASS_PYDUB_PREPROCESSING` or `USE_SLIM_DOCKER` set to `true`, nothing
+  is converted, and the recording goes out as the browser made it.
+- **The fit.** `whisper-server` reads MP3, and no WebM (§2): leave pydub on. OpenWebUI sends no
+  language unless one is set, so the server needs `--language auto` (§2), and a short dictation
+  is surer with OpenWebUI's language set.
 
 ---
 
 ## Sources
 
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp) at `v1.9.6`: [`examples/server/server.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/server.cpp), [`models/README.md`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/models/README.md), [`models/download-ggml-model.sh`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/models/download-ggml-model.sh)
-- [OpenWebUI](https://github.com/open-webui/open-webui) 0.12.3, as cited in §5
+- [OpenWebUI](https://github.com/open-webui/open-webui) at `v0.13.0`: [`backend/open_webui/routers/audio/__init__.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/routers/audio/__init__.py), its audio router; [`backend/open_webui/env.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/env.py); [`src/lib/components/chat/MessageInput/VoiceRecording.svelte`](https://github.com/open-webui/open-webui/blob/v0.13.0/src/lib/components/chat/MessageInput/VoiceRecording.svelte), its recorder

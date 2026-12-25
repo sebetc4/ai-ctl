@@ -3,7 +3,7 @@
 Who can reach the gateway and the backends ai-ctl runs, what guards them and what does not, and
 what ai-ctl runs on the user's behalf. What it says of the other projects is read in their sources
 at llama-swap v285, the release ai-ctl pins, llama.cpp v1.2.0, whisper.cpp v1.9.6,
-stable-diffusion.cpp `master-1307-0a45f1e`, audio.cpp v0.9.9 and Basalt v0.10.0, with ai-ctl's
+stable-diffusion.cpp `master-1307-0a45f1e`, audio.cpp v0.9.9 and Basalt v0.11.0, with ai-ctl's
 patches applied. How llama-swap and llama-server handle a key is in
 [stack.md §4](stack.md#4-client-configuration); this document says what follows from it.
 
@@ -62,19 +62,26 @@ the user, which can read everything ai-ctl reads.
   address and `--image-remote-only`, so that a request, which through the gateway comes from this
   machine, names no file of it nor a host to fetch from, but under the folders and hosts the
   inventory opens with `image-dir` and `image-url-host`. It reserves the flags that would move the
-  server or open it: `host`, `port`, `web-host` and `web-port`, a second listener; `config`, a file
-  that could carry any of them; `image-remote-only`; Basalt's own loading and unloading of models,
+  server or open it: `host`, `port` and `listen-fd`, a socket passed in that replaces both;
+  `web-host` and `web-port`, a second listener; `config`, a file that could carry any of them;
+  `image-remote-only`; Basalt's own loading and unloading of models,
   which llama-swap does, `lazy`, `idle-unload`, `idle-sleep`, `model-cache-mib` and
   `max-loaded-models`; `mock-engine`; and `engine-bin`, the engine `basalt serve` gives its server,
   the build's. A flag written with `=` is refused, Basalt's parser reading `--api-key=k` as
   `--api-key k`. Without the key it serves its page `/`, its monitor's page `/api-monitor`,
   `/docs`, `/redoc` and `/openapi.json`, its page's files under `/web/` and `/fonts/`, static files
-  that hold no data; `/health` and `/api/health`, which say whether the model is loaded; and
-  `/api/extra/version`. An `OPTIONS` on a route it serves answers 204, a preflight that grants
+  that hold no data; `/health` and `/api/health`, which give the model's name, its context size,
+  whether it reads images, whether a key is set, whether the model is loaded or how far its load
+  is, whether the server is paused, a swap of models under way and, when the inventory sets
+  `max-queue` or `queue-timeout`, how many requests wait and how many were refused; and
+  `/api/extra/version`, a constant. An `OPTIONS` on any path answers 204, a preflight that grants
   nothing without the key, its CORS headers given on `/v1/*` to a listed origin alone. Every other
-  route answers 401, or 404 when it has no handler: the APIs of OpenAI, Anthropic and KoboldCpp,
-  `/metrics`, its logs, its monitor's data, and the loading, unloading, pause and sleep of its
-  model.
+  route answers 401: the APIs of OpenAI, Anthropic
+  and KoboldCpp, `/metrics`, its logs, its monitor's data, the loading, unloading, pause and sleep
+  of its model, and the six `POST` routes under `/api/salty/` and `/api/config/` by which its page
+  reads and edits the file `config` names, which write nothing on a server started without one, as
+  ai-ctl's are. A `GET` that reads nothing asks no key: it gets 405 on a path that takes a `POST`
+  alone, 404 on a path with no handler.
 
 Loopback keeps the network out, not the machine's other users: every local process reaches it.
 
@@ -87,9 +94,10 @@ the start, and reaches its backends over TCP only
 the backend answers that check in its place: llama-swap forwards it every request for the model,
 the client's `Authorization` header included, so that the squatter gets the key and the prompts,
 and writes the answers, tool calls for a coding agent among them. Each server ends on a taken
-port, but too late: llama-server exits some tenths of a second after its start, after the check
-(0.4 to 0.9 s on an RTX 5090 Laptop), and `whisper-server`, `audiocpp_server` and `sd-server`,
-under the `--eager-load` ai-ctl gives it, bind only once their model is loaded, which gives a
+port, but too late: llama-server exits when it fails to bind, before it loads its model, where
+the first check, 250 ms after the start, may come sooner, and `whisper-server`, `audiocpp_server`
+and `sd-server`, under the `--eager-load` ai-ctl gives it, bind only once their model is loaded,
+which gives a
 squatter the whole load; Basalt refuses a taken port at its start, with 2. There is no race to
 win. ai-ctl cannot close this while llama-swap takes any 200 for the backend, and a `startPort` in
 the configuration would not help: a configured port is as easy to find as the default, by reading
@@ -134,8 +142,9 @@ read it; OpenWebUI needs it pasted again in its five settings (§6).
 gateway's key accepts every request that passed the gateway on it, `/upstream/<model>/…` included,
 but `sd-server`, which also refuses a `Host` or an `Origin` it does not know (§4). A request that
 passed on the web UI's session, or on the key as Basic credentials, reaches the backend without a
-key it reads, and gets the backend's 401, `Invalid API Key`: llama-swap keeps the session's key
-from its upstreams. So the web UI lists the models, loads and unloads them and shows the logs and
+key it reads, and gets the backend's 401, `Invalid API Key`, or
+`missing or wrong API key` from Basalt: llama-swap keeps the session's key from its upstreams. So
+the web UI lists the models, loads and unloads them and shows the logs and
 the activity, but a chat typed in it is refused by the model: a chat goes by a client that sends
 the key. A
 key on the gateway alone would leave each loaded backend open on its port, where llama-server's
@@ -155,7 +164,9 @@ environment that sets none of them. A container gets only the variables `podman 
 ### What It Guards
 
 Every request to the gateway or to a backend except the health checks, the `OPTIONS` preflights,
-`sd-server`'s and llama-server's `GET /`, and the static files of §2: chat and completion requests,
+the gateway's redirects, its `/favicon.ico` and what its UI's session route answers before the key
+(§2), `sd-server`'s and llama-server's `GET /`, Basalt's `/api/extra/version`, and the static
+files of §2: chat and completion requests,
 the audio and image requests, `/upstream/<model>/…`, `/running`, the logs, `/api/models/unload`,
 the pause and resume of every model, the event stream, the Help agent's `/api/mcp`, the realtime
 websockets, the web UI's data, each backend's `/metrics`, `/slots` and `/props`, and the audio and
@@ -262,9 +273,10 @@ log stream and use the GPU.
   `http://<name>:8080`: llama-swap forwards the client's `Host`, and the server accepts only
   `localhost`, its own address and IP addresses
   ([stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)). Such a client needs
-  `cors-origins = "http://<name>:<port>"` under `[defaults.sd-server]` of the inventory. That
-  opens the image models to that origin's pages too, with credentials: a page served there that
-  holds the key reads their answers.
+  `cors-origins = "http://<name>:<port>"` under `[defaults.sd-server]` of the inventory, which has
+  the server accept that `Host`, and with it a request whose `Origin` it is: a page served there
+  that holds the key reaches the image models as it does the others. The CORS headers `sd-server`
+  sets for that origin stop at llama-swap, which strips an upstream's and sends its own (§5).
 - ai-ctl does not touch the firewall. Fedora Workstation's default zone lets in every port above
   1024 (`/usr/lib/firewalld/zones/FedoraWorkstation.xml`, firewalld 2.4.4 on Fedora 44), over IPv4
   and IPv6 alike: unless that zone was narrowed, an exposed gateway is on the network at once, the
@@ -286,7 +298,7 @@ when it has no key. ai-ctl leaves both as they are, on purpose:
   work happens and the result is thrown away"; so does a form `POST`. Restricting origins would
   hide the answers from pages, not stop the requests.
 - llama-swap strips the CORS headers an upstream sets on proxied responses, so a backend's own
-  CORS setting changes nothing through the gateway. An empty `allowedOrigins` is refused at
+  CORS headers never reach a page through the gateway. An empty `allowedOrigins` is refused at
   startup.
 - **The key is what refuses a page's request**: without it, a page gets 401, whatever its origin.
   DNS rebinding changes nothing either. llama-swap checks no `Host` header, but a rebound page
@@ -451,13 +463,14 @@ releases, of the certificates and of the cache reach it, the digests checked all
 Nothing of it is updated between two builds: a package's fix reaches a machine with the Basalt
 release that pins it, and `basalt serve` refuses to start on a version other than the pinned one.
 
-**Pillow 12.3.0, which Basalt v0.10.0 pins, has an open advisory**, GHSA-78g4-xqwv-q3g8, rated high:
-its wheels, from 11.1.0 to before 13.0.0, hold an OpenJPEG whose JPEG 2000 decoder writes past a
-buffer. An image sent as such is never decoded as JPEG 2000, which the server leaves out of the
-formats it accepts, but a page of a PDF may hold one, which `pypdf` hands to that decoder when the
-server reads the page as a scan. It takes a client that holds the key and sends a document made
-for it, such as a file an agent was given to read; the decoder runs in the server's process, as
-the user. Pillow 13.0.0 is the first release fixed: a Basalt release that pins it closes this.
+**What decodes the files a client sends Basalt**, v0.11.0, which pins Pillow 13.0.0 and pypdf 7.0.1.
+An image in JPEG, PNG, BMP or GIF goes to the engine's own decoder; Pillow first converts one in
+WebP, TIFF, AVIF, HEIF, TGA, PPM or QOI, and a JPEG stored turned, and the server accepts no other
+format, JPEG 2000 left out. A PDF is another path: `pypdf` reads it and, of a page the server reads
+as a scan, has Pillow decode the images, JPEG 2000 among them. A video is decoded by the machine's
+FFmpeg libraries, releases 6 to 9, which the engine loads when it finds them. Each takes a client
+that holds the key and sends a file made for it, such as one an agent was given to read; the
+decoders run in the server's processes, as the user.
 
 - whisper.cpp's `api-key.patch` makes `whisper-server` require the gateway's key, which it cannot
   do on its own ([whisper-cpp.md §3](audio/whisper-cpp.md#3-the-key)). The server refuses to
@@ -507,8 +520,8 @@ untouched. Doctor's remedy for a missing model file is
 `hf download <repo> <files> --revision <commit> --local-dir <dir>`. `<commit>` stays a placeholder
 for a commit the user pins: a shell refuses the line as it stands. The remedy points to
 [models.md §3](models.md#3-check-its-files) for the SHA-256 and template checks. The same section compares
-the template a Basalt pack carries, or the encoder Basalt renders its prompts with when it carries none,
-with the publisher's.
+the template a Basalt pack carries, or the encoder Basalt renders the prompts of a pack of Qwen4's
+chat protocol with, with the publisher's.
 
 ### Container Images
 
@@ -585,9 +598,9 @@ and the configuration directory keep the umask's mode: they hold no secret.
 
 ## Sources
 
-- [llama-swap](https://github.com/mostlygeek/llama-swap) at v285: [its routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go), [the key and Basic credentials, `internal/server/auth.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/auth.go), [the UI's session, `internal/server/ui_auth.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/ui_auth.go), [its guide *CORS and browser access*](https://github.com/mostlygeek/llama-swap/blob/v285/docs/kb/guides/api-integration/cors.md)
+- [llama-swap](https://github.com/mostlygeek/llama-swap) at v285: [its routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go), [the key and Basic credentials, `internal/server/auth.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/auth.go), [the UI's session, `internal/server/ui_auth.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/ui_auth.go), [an upstream's CORS headers, `internal/swaputil/cors.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/swaputil/cors.go), [its guide *CORS and browser access*](https://github.com/mostlygeek/llama-swap/blob/v285/docs/kb/guides/api-integration/cors.md)
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) at v1.2.0: [`tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp) for the public routes and the key, [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/common/arg.cpp) for where the key and the options are read from
 - [stable-diffusion.cpp — `examples/server/server_access.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/server_access.cpp) and [its API](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/api.md), at `master-1307-0a45f1e`
-- [Basalt — `serve/handler.py`](https://github.com/jesdga95/basalt/blob/v0.10.0/serve/handler.py) and [`serve/security.py`](https://github.com/jesdga95/basalt/blob/v0.10.0/serve/security.py), at v0.10.0
+- [Basalt — `serve/handler.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/handler.py) and [`serve/security.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/security.py), [the image formats, `serve/engine/vision.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/engine/vision.py), [a PDF's pages, `serve/api/documents.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/api/documents.py), [video input, `docs/running.md`](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/running.md), [the packages it pins, `uv.lock`](https://github.com/jesdga95/basalt/blob/v0.11.0/uv.lock), at v0.11.0
 - [models.md](models.md) §3; [stack.md](stack.md) §3.3 and §4; [llm/llama-cpp.md](llm/llama-cpp.md) §2; [llm/basalt.md](llm/basalt.md) §2; [audio/whisper-cpp.md](audio/whisper-cpp.md) §3; [audio/audio-cpp.md](audio/audio-cpp.md) §4; [image/stable-diffusion-cpp.md](image/stable-diffusion-cpp.md) §3
 - [release.md](release.md), for ai-ctl's own release

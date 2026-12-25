@@ -6,7 +6,7 @@ endpoints, the stable-diffusion-webui API and job routes of its own, which make 
 ai-ctl builds it, `ai-ctl build stable-diffusion.cpp`, and the gateway serves the inventory's
 `sd-server` models with it. This document says how it builds, runs, gets ready and answers, and
 what guards it. What it says of stable-diffusion.cpp is read at `master-1307-0a45f1e`, with
-ai-ctl's three patches applied.
+ai-ctl's three patches applied, and what it says of llama-swap at v285, the release ai-ctl pins.
 
 ---
 
@@ -104,11 +104,13 @@ ai-ctl's three patches applied.
     The reason is llama-swap's (Behind llama-swap, below).
   - **DGL jobs.** `POST /sdcpp/v1/dgl/jobs` runs a script of the project's own language over the
     loaded model. A script reads by their path the images, sounds, videos, tensors and media
-    metadata the user can read; a sound or a video is read by `ffmpeg`, as an encoded clip is
-    written, held to its format and protocol whitelists. It loads model files from the model
-    directories alone, and writes only under `--output-dir`, by default `output` in the gateway's
-    directory. `POST /sdcpp/v1/dgl/script` saves a script, any text under a name ending in `.dgl`,
-    its folders created, under `--dgl-dir`, by default `dgl` in the gateway's directory, and
+    metadata the user can read; a WAV or an AVI is read by the project's own readers, and
+    `ffmpeg`, which also writes the encoded clips, reads what they do not, held to format and
+    protocol whitelists. It loads no model file but those the server was started with, the shards
+    of an index among them, and those of the model directories, and writes only under
+    `--output-dir`, by default `output` in the gateway's directory. `POST /sdcpp/v1/dgl/script`
+    saves a script, any text under a name ending in `.dgl`, its folders created, under
+    `--dgl-dir`, by default `dgl` in the gateway's directory, and
     replaces one only when the request's `previous_source` is the text on disk, 409 otherwise;
     `GET` reads it back. `POST /sdcpp/v1/media/upload?name=<file>` saves an image, a video or a
     sound of up to 256 MiB, its header matching its extension, under `input/web-uploads/` in the
@@ -121,12 +123,15 @@ ai-ctl's three patches applied.
   `response_format`, and always answers `data[].b64_json`. Steps, CFG and the sampler come from
   the server's command line, the model's flags in the inventory. `POST /v1/images/edits` takes
   reference images, for a model that reads them.
-- **The sdapi route.** `POST /sdapi/v1/txt2img` takes `width`, `height` and `steps` from the
-  request, and answers `images`, `info` and `parameters`.
-- **What a request may ask.** An image or a frame of 4096 pixels a side at the most, 1 to 8
-  images, 1 to 100 steps; a model's own limits, and the card's, come first, and a size too large
-  for the card can end the server. A prompt may embed `<sd_cpp_extra_args>{…}</sd_cpp_extra_args>`,
-  JSON that sets a generation's parameters within those bounds.
+- **The sdapi route.** `POST /sdapi/v1/txt2img` reads `prompt`, `negative_prompt`, `seed`,
+  `steps`, `batch_size`, `cfg_scale`, `width`, `height`, `clip_skip`, `sampler_name` and
+  `scheduler`, the webui's hires fields, `lora` and `extra_images`, and answers `images`, `info`
+  and `parameters`.
+- **What a request may ask.** An image of 4096 pixels a side at the most, 1 to 8 images, 1 to 100
+  steps; the server bounds no video's width nor height. A model's own limits, and the card's,
+  come first, and a size too large for the card can end the server. On the OpenAI and sdapi
+  routes, a prompt may embed `<sd_cpp_extra_args>{…}</sd_cpp_extra_args>`, JSON that sets a
+  generation's parameters within those bounds; a job of `/sdcpp/v1` takes them in its body.
 - **Parentheses and brackets in a prompt** are attention weights, `(important)`, `[less]`,
   `(word:1.3)`, for the families whose text encoder reads them: a client escapes literal ones,
   `\(` and `\)`.
@@ -143,9 +148,9 @@ ai-ctl's three patches applied.
   <files> <flags>`, with a `checkEndpoint` on `/`. The inventory refuses the flags `listen-ip`,
   `listen-port`, `eager-load`, `model`, `diffusion-model`, `model-dir`, `api-key` and
   `api-key-file`, the files being the entry's `files`.
-  - `POST /v1/images/generations`, `/v1/images/edits` and `/sdapi/v1/txt2img` are routed by the
-    `model` of their body: llama-swap stops the model in the way, starts the one named and
-    forwards the request.
+  - `POST /v1/images/generations`, `/v1/images/edits`, `/sdapi/v1/txt2img` and
+    `/sdapi/v1/img2img` are routed by the `model` of their body: llama-swap stops the model in the
+    way, starts the one named and forwards the request.
   - **A video is asked by `POST /upstream/<model>/sdcpp/v1/vid_gen?wait=true`.** llama-swap has
     no video route that reads the model from the body. By `/upstream/<model>/…` the submission
     reaches the server, whose `poll_url` lacks the `/upstream/<model>` a client must put back.
@@ -161,14 +166,16 @@ ai-ctl's three patches applied.
     `^/sdcpp/v1/jobs/` when the inventory holds an `sd-server` model: the poll of a job whose
     server was stopped answers 409, no model started, where starting it would evict another model
     to find no job.
-  - **The origin.** llama-swap forwards the client's `Host`, and the server answers 403
-    `Request origin is not allowed` to a request whose `Host` is neither `localhost`, its listen
-    address nor an IP address, a machine's name for one; `localhost`, `127.0.0.1` and `10.0.2.2`,
-    the address OpenWebUI's container reaches the gateway by, pass. A client that reaches the
-    gateway by a host name, with `expose = true` or from a container, needs that origin in the
-    `sd-server` models' flags, `cors-origins = "http://<name>:<port>"` under
-    `[defaults.sd-server]`: its requests then pass, and the server answers that origin's pages
-    with CORS and credentials, so that a page of that origin that holds the key reads the images.
+  - **The origin.** llama-swap forwards the client's `Host` and `Origin`, and the server answers
+    403 `Request origin is not allowed` to a request whose `Host` is neither `localhost`, its
+    listen address nor an IP address, a machine's name for one, and to a page's request whose
+    `Origin` is not `http://<Host>`; `localhost`, `127.0.0.1` and `10.0.2.2`, the address
+    OpenWebUI's container reaches the gateway by, pass. A client that reaches the gateway by a
+    host name, with `expose = true` or from a container, needs that origin in the `sd-server`
+    models' flags, `cors-origins = "http://<name>:<port>"` under `[defaults.sd-server]`, and a
+    page served from another origin needs its own there. The flag lifts that 403 and no more:
+    llama-swap removes the CORS headers the server answers a named origin with and sends its own,
+    the same for every backend ([security.md §5](../security.md#5-cors)).
 
 ---
 
@@ -191,14 +198,19 @@ ai-ctl's three patches applied.
 
 ## 4. OpenWebUI
 
-Read in OpenWebUI 0.12.3, `backend/open_webui/routers/images.py`. How to set OpenWebUI is in
+Read in OpenWebUI 0.13.0, in its images router (Sources). How to set OpenWebUI is in
 [openwebui.md §7](../openwebui.md#7-images).
 
-- **What it sends.** With image engine `openai`, OpenWebUI sends `POST {base}/images/generations`
-  with the key as a bearer token. The JSON holds `model`, `prompt`, `n`, `size` (`512x512` by
-  default) and `response_format: "b64_json"`, unless the model matches `^gpt-image`.
-- **What it reads.** It reads `data[].b64_json`, or `data[].url`. Its model list is a fixed list
-  of OpenAI's models, so the model is typed by hand.
+- **What it sends.** With the image engine `openai`, OpenWebUI sends
+  `POST {base}/images/generations` with the key as a bearer token. The JSON holds `model`, the
+  setting, or `dall-e-2` while it is empty, `prompt`, `n`, `size` (`512x512` by default) and
+  `response_format: "b64_json"`, unless the model matches `^gpt-image`.
+- **An edit**, with the edit engine `openai`, is `POST {base}/images/edits`, a multipart form with
+  the edit's own key: `model`, `prompt`, `response_format` as above, `size` when the edit's
+  setting or the tool gives one, and the images, one as `image`, a list as `image[]`. sd-server
+  reads both, and makes an edit that names no size at its first image's.
+- **What it reads.** `data[].url`, or else `data[].b64_json`. Its model list is a fixed list of
+  OpenAI's models, so the model is typed by hand.
 - **The fit.** sd-server always answers `data[].b64_json`, which OpenWebUI reads. The size is
   OpenWebUI's setting, unless the chat model gives its image tool one of its own, and the steps
   come from the server's command line.
@@ -208,4 +220,5 @@ Read in OpenWebUI 0.12.3, `backend/open_webui/routers/images.py`. How to set Ope
 ## Sources
 
 - [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) at `master-1307-0a45f1e`: [the server's API, `examples/server/api.md`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/api.md), [its key and origins, `examples/server/server_access.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/server_access.cpp), [its options, `examples/common/common.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/common/common.cpp), [its backends and memory, `docs/guides/backend.md`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/docs/guides/backend.md), [DGL, `docs/dgl.md`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/docs/dgl.md), and a page a model family under [`docs/models/`](https://github.com/leejet/stable-diffusion.cpp/tree/master-1307-0a45f1e/docs/models)
-- [OpenWebUI](https://github.com/open-webui/open-webui) 0.12.3, as cited in §4
+- [llama-swap](https://github.com/mostlygeek/llama-swap) at v285: [its routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go), [`/upstream/<model>/…` and `upstream.ignorePaths`, `internal/server/api.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/api.go), [a model's proxy, its requests in flight and its `ttl`, `internal/process/process_command.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/process/process_command.go), [when a request stops another model, `internal/router/scheduler/fifo.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/router/scheduler/fifo.go), [the CORS headers it removes, `internal/swaputil/cors.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/swaputil/cors.go)
+- [OpenWebUI](https://github.com/open-webui/open-webui) at `v0.13.0`: [`backend/open_webui/routers/images.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/routers/images.py), its images router; [`backend/open_webui/config.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/config.py), its settings' defaults; [`backend/open_webui/tools/builtin.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/tools/builtin.py), the chat model's image tools
