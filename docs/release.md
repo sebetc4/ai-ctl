@@ -19,19 +19,6 @@ git tag -a vX.Y.Z -F entry.md   # entry.md: the lines of the version's entry
 git push origin main vX.Y.Z
 ```
 
-Each release starts from llama-swap's newest release, since ai-ctl pins one release of it, the
-only one `ai-ctl gateway install` installs: its notes are read since the pinned release and checked
-against its source, `git diff`; each change bearing on the configuration ai-ctl writes or the API
-it calls is carried, test-first; the archive's SHA-256 is read in the release's checksums file and
-found on the archive downloaded, then written in `src/domain/gateway.rs`; the default of
-`upstream.ignorePaths`, `DefaultUpstreamIgnorePathsPattern` in its `internal/config/upstream.go`,
-is read again against the copy `IGNORED_PATHS` holds in `src/domain/gateway_config.rs`, which
-replaces it; its `-version` output and checksums file are captured into `tests/fixtures/`; `llama-swap -validate` runs on the
-configuration's snapshots, their `store.path` pointed into an existing scratch directory, since
-`-validate` refuses a store whose directory does not exist or cannot be written, and the gateway
-runs end to end on a machine that serves a model of each kind, a chat, a transcription, a speech,
-an image and a clip.
-
 The push of the tag runs the workflow `.github/workflows/release.yml` on GitHub Actions, in the
 public repository `sebetc4/ai-ctl`. It checks the tag, checks and builds ai-ctl, and publishes
 the binary `ai-ctl` with its `SHA256SUMS` on the tag's release, whose notes are the tag's message,
@@ -94,7 +81,7 @@ it holds no clone: `gh`'s `--notes-from-tag` reads the tag from a clone, and ref
 | rustup-init | Its version in the URL and its SHA-256 | The `.sha256` beside it on `static.rust-lang.org/rustup/archive/<version>/` |
 | The Rust toolchain | `rust-toolchain.toml`'s version; rustup checks each component against its channel's manifest | `rust-toolchain.toml` and `Cargo.toml`'s `rust-version`, together ([toolchain.md §1](toolchain.md#1-requirements)) |
 | cargo-deny | Its musl release's version and SHA-256 | The `.sha256` published beside the release's archive, a developer's own `cargo-deny` moved to the same version |
-| llama-swap | ai-ctl's own pin, `ai-ctl gateway install` ([security.md §7](security.md#llama-swap-releases)) | Its newest release, before each release of ai-ctl (§1) |
+| llama-swap | ai-ctl's own pin, `ai-ctl gateway install` ([security.md §7](security.md#llama-swap-releases)) | Its newest release, before each release of ai-ctl |
 | The crates | `Cargo.lock`'s checksums, `--locked` | `cargo update`; the workflow's `cargo deny check` then judges them under `deny.toml` |
 
 Two inputs are not pinned, on purpose. The packages are Fedora 44's at the run, signed by

@@ -13,7 +13,7 @@ says of llama-swap is read at v285, the release ai-ctl pins.
 Three pieces, each with one responsibility:
 
 ```
-Claude's agents ──► agents' client ──┐
+A program of your own ───────────────┐
 OpenCode, OpenWebUI ─────────────────┼──► llama-swap (single entry point, no VRAM of its own)
                                      │      ├─ basalt serve     ├─ whisper-server
                                      │      ├─ llama-server     └─ audiocpp_server
@@ -30,10 +30,9 @@ ai-ctl ────────────────────────�
    `capacity` router counts —, `up` and `down` of the gateway, and benchmarks. It also stands at
    the head of each model's command, to check the machine's RAM before it gives its place to the
    server ([ram.md](ram.md)). Nothing runs between `down` and `up`.
-3. **The agents' client** is a separate project: a command-line tool through which Claude Code's
-   agents delegate tasks to the models the gateway serves, files in and a file out. It knows
-   tasks, not VRAM: it only calls the gateway, picks a model by what `/v1/models` says it can do
-   unless its setting names one, and groups tasks by domain to limit swaps.
+3. **A client** knows tasks, not VRAM: OpenCode, OpenWebUI or a program of your own only calls the
+   gateway, and picks a model by what `/v1/models` says it can do
+   ([stack.md §4](../stack.md#4-client-configuration)).
 
 What follows from it:
 

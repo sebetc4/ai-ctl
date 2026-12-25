@@ -52,7 +52,7 @@ of weights a ceiling of about 55 tokens a second, before speculative decoding.
 ### 3.1 Architecture
 
 ```
-Agents' client ─┐                                 ┌► llama-server (one per model, on ${PORT})
+A program ──────┐                                 ┌► llama-server (one per model, on ${PORT})
 OpenCode ───────┼──► llama-swap 127.0.0.1:8080 ───┤    native build (default) or official image
 OpenWebUI ──────┘        │                        └► basalt serve (one per model, on ${PORT})
                          │                             native build, its own Python
@@ -174,22 +174,20 @@ never need that prompt.
 [security.md](security.md) says what follows from these facts: who can reach the gateway and the
 backends, what the key guards and what it does not, and the clients that hold it.
 
-### 4.1 The Agents' Client
+### 4.1 A Program of Your Own
 
-A separate project's command-line tool, through which Claude Code's agents delegate tasks to the
-gateway's models: files in, a file out, one line back.
+A script or a tool that calls the gateway, such as one through which a coding agent hands tasks to
+the local models.
 
-- Base URL `http://127.0.0.1:8080/v1`. The key is read from ai-ctl's file at each request, and
-  sent only once `ai-ctl status --json` says the gateway runs at a loopback address and the client
-  has itself checked that the PID it gives holds the listening socket
+- Base URL `http://127.0.0.1:8080/v1`. It reads the key from ai-ctl's file at each request, and
+  sends it only once `ai-ctl status --json` says the gateway runs at a loopback address and it has
+  itself checked that the PID `status` gives holds the listening socket
   ([security.md §6](security.md#6-clients-that-hold-the-key)).
-- The model is the client's setting for the task, or else the one whose capabilities in
-  `/v1/models` the task needs — for an image, `image` in `architecture.output_modalities` or
-  `capabilities.image_generation`, never `vision` —, refused with the candidates named when none
-  or several match ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). For a text
-  task it is one of the inventory's chat models, each a model on an engine: ai-ctl chooses none for
-  the client, and none stands in for another when it fails.
-- It never runs `ai-ctl up` or `down`, nor unloads a model: llama-swap loads one at its first
+- It finds a model by what `/v1/models` says each can do — for an image, `image` in
+  `architecture.output_modalities` or `capabilities.image_generation`, never `vision`
+  ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). ai-ctl chooses none for a
+  client, and no model stands in for another when it fails.
+- It needs neither `ai-ctl up` and `down` nor to unload a model: llama-swap loads one at its first
   request.
 - A client that speaks the Anthropic protocol uses `/v1/messages`; the Responses API is at
   `/v1/responses`, on both engines.
@@ -284,8 +282,8 @@ connection, the empty task model and autocomplete turned off among them.
       log does not say when `--fit` moved layers to the CPU ([models.md §6](models.md#6-measure-its-vram-and-ram))
 - [ ] A model with an MTP head: `ai-ctl bench run` shows drafts proposed and accepted
 - [ ] `timings.cache_n` high from an agent's second turn on
-- [ ] Same model ID in the agents' client's setting for text and in OpenCode (`model` **and**
-      `small_model`); OpenWebUI's task model left empty
+- [ ] Same model ID in OpenCode's `model` **and** `small_model`; OpenWebUI's task model left
+      empty
 - [ ] OpenWebUI autocomplete off
 
 ---

@@ -217,8 +217,8 @@ log stream and use the GPU.
 - **The gateway's port while the gateway is down.** Between `ai-ctl down` and `ai-ctl up`,
   `127.0.0.1:8080` is free, and any account can bind it, the port being above 1024. The clients
   keep sending the key there: OpenCode reads the file and sends it as a bearer token, and
-  OpenWebUI does the same; the agents' client holds it back until `ai-ctl status --json` says the
-  gateway runs at a loopback address and the client has itself checked that the PID it gives,
+  OpenWebUI does the same; a program can hold it back until `ai-ctl status --json` says the
+  gateway runs at a loopback address and it has itself checked that the PID `status` gives,
   `gateway.pid`, holds the listening socket, which `status` does not look at. A process
   that holds the port gets the key, which
   stays valid after the next `up`, and the prompts sent while it holds it, and writes their
@@ -314,11 +314,11 @@ when it has no key. ai-ctl leaves both as they are: CORS guards nothing here.
 |---|---|---|
 | ai-ctl | Reads the file at each request; its health checks send none | ai-ctl's file |
 | OpenCode | `"apiKey": "{file:~/.local/state/ai-ctl/api-key}"` in `opencode.json` ([stack.md §4.2](stack.md#42-opencode)) | ai-ctl's file; OpenCode's configuration holds no key |
-| The agents' client | Reads the file at each request, and sends the key once `ai-ctl status --json` says the gateway runs at a loopback address and the client has itself checked that the PID it gives holds the listening socket ([stack.md §4.1](stack.md#41-the-agents-client)) | ai-ctl's file |
+| A program of your own | Reads the file at each request, and sends the key once `ai-ctl status --json` says the gateway runs at a loopback address and it has itself checked that the PID `status` gives holds the listening socket ([stack.md §4.1](stack.md#41-a-program-of-your-own)) | ai-ctl's file |
 | OpenWebUI | Pasted into five settings: its OpenAI connection, speech to text, text to speech, image generation and image editing ([openwebui.md §3](openwebui.md#3-the-key)) | Its volume, `open-webui` |
 
 A client that holds the key passes the gateway on to whoever uses the client. OpenCode's tools
-and the agents that run the agents' client run as the user already (§3). OpenWebUI serves a web page: anyone
+and a program of the user's run as the user already (§3). OpenWebUI serves a web page: anyone
 who reaches it and logs in uses the gateway through it.
 
 ### OpenWebUI on Loopback
