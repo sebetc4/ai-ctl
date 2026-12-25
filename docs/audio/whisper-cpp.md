@@ -1,160 +1,134 @@
 # Speech-to-Text: whisper.cpp
 
-whisper.cpp's `whisper-server` serves OpenAI's transcription endpoint from a ggml model on the GPU.
-ai-ctl builds it, `ai-ctl build whisper.cpp`, and the gateway serves the inventory's
-`whisper-server` models with it. This document says how it builds, runs, gets ready and answers,
-what guards it, and which models it serves. Every fact below was probed on this machine
-on 2026-10-20 unless dated otherwise, at release `v1.9.5` (commit `d1be6fde`, 2026-10-06), with
-nvcc 13.4.92, g++ 16.2.1 and llama-swap v263.
+whisper.cpp's `whisper-server` serves OpenAI's transcription endpoint from a ggml model on the GPU,
+on every card ai-ctl supports. ai-ctl builds it, `ai-ctl build whisper.cpp`, and the gateway serves
+the inventory's `whisper-server` models with it. This document says how it builds, runs, gets ready
+and answers, what guards it, and which models it reads. What it says of whisper.cpp is read at
+`v1.9.6`, with ai-ctl's two patches applied.
 
 ---
 
 ## 1. Build
 
-- **Repository and releases.** `https://github.com/ggml-org/whisper.cpp.git`, 95 tags. Releases
-  are `vX.Y.Z`. Beside them sit 41 `b<N>` tags, older forms (`1.0.3`, `0.0.6-1`),
-  `v1.7.4-pre-1`-style tags and two personal test tags. GitHub's prerelease flag cannot pick the
-  releases: `v1.9.3` is marked prerelease and `b4938` is not. A strict `vX.Y.Z` pattern, ordered
-  numerically, does.
-- **Options.** The builder's options for llama.cpp (`CMAKE_BUILD_TYPE=Release`, `GGML_CUDA=ON`,
-  `GGML_NATIVE=ON`, `CMAKE_CUDA_ARCHITECTURES` at the card's architecture, `BUILD_SHARED_LIBS=OFF`, the CUDA and
-  host compilers), plus `WHISPER_BUILD_TESTS=OFF` and `WHISPER_BUILD_EXAMPLES=ON`. The server is
-  the target `whisper-server` of `examples/server`, added under `WHISPER_BUILD_EXAMPLES`.
-  `WHISPER_BUILD_SERVER` is declared but read nowhere. `WHISPER_BUILD_IS_DEV`, on by default,
-  only appends `-dev` to the version CMake prints. ggml 0.26.0 is vendored.
-- **The build.** `cmake --build … --target whisper-server --parallel 24`: 185 steps, 144 CUDA
-  objects, 194 s, no warning. The binary lands at `bin/whisper-server`, 52.8 MB. Its 144 cubins
-  are all `sm_120a`, with no PTX. It links `libcudart.so.13`, `libcublas.so.13` and
-  `libcublasLt.so.13` from `/usr/local/cuda-13.4`, and `libgomp`.
-- **No `--version` and no device listing.** `--version` prints "error: unknown argument:
-  --version" and the usage, then exits 0, so a smoke test on it passes for any binary that
-  starts. Started with a missing model, the server exits 3 before ggml initialises CUDA. `--help`
-  prints everything on stderr and exits 0. It is the only command the server runs without a
-  model: `tests/fixtures/whisper-server-v1.9.5-help.txt`.
+- **Repository and releases.** `https://github.com/ggml-org/whisper.cpp.git`. Releases are the
+  tags `vX.Y.Z`, ordered numerically: beside them sit `b<N>` tags, older forms (`1.0.3`,
+  `0.0.6-1`), `-pre` tags and test tags, which a strict pattern leaves out.
+- **Options.** The builder's own (`CMAKE_BUILD_TYPE=Release`, `GGML_CUDA=ON`, `GGML_NATIVE=ON`,
+  `CMAKE_CUDA_ARCHITECTURES` at the card's architecture, `BUILD_SHARED_LIBS=OFF`, the compilers,
+  and the two `RPATH` options of [toolchain.md §3](../toolchain.md#3-changing-the-cuda-version)),
+  plus `WHISPER_BUILD_TESTS=OFF` and `WHISPER_BUILD_EXAMPLES=ON`. The server is the target
+  `whisper-server` of `examples/server`, added under `WHISPER_BUILD_EXAMPLES`;
+  `WHISPER_BUILD_SERVER` is declared but read nowhere. The binary is `bin/whisper-server`.
+- **No `--version` and no device listing.** `--version` prints `error: unknown argument:
+  --version` and the usage, then exits 0, so a smoke test on it passes for any binary that starts.
+  ai-ctl's smoke test runs `--help`, which prints on stderr and exits 0, and looks for
+  `--inference-path` in it.
 
 ---
 
 ## 2. Serving
 
 - **Options.** `--host` (default `127.0.0.1`), `--port` (8080), `-m/--model`,
-  `--inference-path` (`/inference`), `--request-path` (a prefix for every route), `-l/--language`
-  (`en`), `-t/--threads` (4), flash attention (on). `--public` serves a folder of static files
-  at `/` (`examples/server/public`, relative to the working directory). `--convert` transcodes
-  each upload to WAV by running `ffmpeg` through `system()` on a file in `--tmp-dir` (`.` by
-  default).
+  `--inference-path` (`/inference`), `--request-path` (a prefix for its routes), `-l/--language`
+  (`en`), `-t/--threads` (4, or the machine's threads when fewer), flash attention (on). `--public`
+  serves a folder of static files at `/` (`examples/server/public`, relative to the working
+  directory). `--convert` transcodes each upload to WAV by running `ffmpeg` through `system()` on a
+  file in `--tmp-dir` (`.` by default).
 - **Routes** (`examples/server/server.cpp`):
   - `GET /` serves a page.
   - `POST <inference-path>` takes a multipart `file` and OpenAI's fields. It ignores the request's
-    `model` and answers the `response_format` values `json`, `text` and `verbose_json`.
-    `verbose_json` turns on token timestamps, which make `whisper_full` wrap segments at 60
-    characters on a token boundary, so its `text` cuts words ("évén" and "ements";
-    `examples/server/server.cpp:627–636`, 2026-10-21). With `json`, as OpenWebUI sends, the text
-    breaks only between sentences.
+    `model` and answers the `response_format` values `json`, `text`, `verbose_json`, `srt` and
+    `vtt`, any other read as `json`. `verbose_json` turns on token timestamps, which make
+    `whisper_full` wrap segments at 60 characters on a token boundary, so its `text` can cut a
+    word; `json`, as OpenWebUI sends, does not wrap.
   - `POST /load` takes a multipart `model`, a path on the host, and loads it in place of the
     current model. A file that fails to load makes the server exit 1.
   - `GET /health`.
 - **Language.** A request without `language` takes the server's `-l`, `en` by default, and
-  French is then decoded as English. On 2026-10-21, large-v3-turbo read Voxtral's French
-  sentence as "The vif renard brun is on the side of the chien paresseux.", and `verbose_json`
-  gave `english`. With `-l auto`, the language is detected for each request (`french`, read word
-  for word), and a request's `language` still wins. Detection can miss on a short dictation: on
-  2026-10-30, 2.2 s of French sent by OpenWebUI without a language was detected as Icelandic
-  (`is`, p = 0.96); with OpenWebUI's Language set to `fr`, 3.8 s were read right.
+  another language is then decoded as English. With `--language auto`, the language is detected
+  for each request, and a request's `language` still wins. Detection can miss on a dictation of a
+  few seconds: a client that knows the language sends it.
 
-  ai-ctl gives `whisper-server` `-l auto` as a default of its own, which the kind's
-  `[defaults.whisper-server]` and the model's flags override, so that an inventory written by
-  hand does not decode French as English without a word.
-- **Audio.** Without `--convert`, the upload is decoded in memory (`read_audio_data`). WAV and
-  MP3 give the same text (`samples/jfk.wav`, `samples/jfk.mp3`).
+  ai-ctl gives `whisper-server` `--language auto` as a default of its own, which the kind's
+  `[defaults.whisper-server]` and the model's flags override by their `language`, so that an
+  inventory written by hand does not decode French as English without a word.
+- **Audio.** Without `--convert`, the upload is decoded in memory: WAV, MP3, FLAC and Ogg Vorbis.
+  It decodes neither Opus nor WebM, a browser's recording: a client converts it first, as
+  OpenWebUI does (§5).
 - **Readiness.** The model loads before the server binds its port, so nothing answers during
-  the load; curl gets no connection. Then `GET /health` answers 200 `{"status":"ok"}`. Its 503
-  `{"status":"loading model"}` shows only during a `/load`.
+  the load. Then `GET /health` answers 200 `{"status":"ok"}`. During a `/load` it is not ready,
+  and its client gets a 404, the server's error handler rewriting the 503 it sets; a `/load` that
+  names no file, or one that is not there, leaves it so until a `/load` succeeds.
+- **Its errors.** That handler turns every status but 400, 401 and 500 into 404
+  `File Not Found (<path>)`, and every 400's body into `Invalid request`: a client learns no more
+  of a refused request.
 - **Binding its port.** Its cpp-httplib sets `SO_REUSEPORT` in place of `SO_REUSEADDR`, where
-  llama-server sets `SO_REUSEADDR` alone (2026-10-28, `v1.9.5`):
-  - a second `whisper-server` binds a port the first still listens on, and the kernel shares the
-    connections between them, without a word;
-  - it cannot bind a port in TIME-WAIT, after `python3 -m http.server` or a stopped `sd-server`:
-    it exits 1, "couldn't bind to server socket".
-
-  ai-ctl binds it with `SO_REUSEADDR` alone, by a patch of its own,
-  `reuse-address.patch` (§3). Probed on the server ai-ctl built: the second
-  server exits 1 with that message, and a port in TIME-WAIT no longer stops it. The patch applies from
-  `v1.9.6` on, where the server also binds a unix socket when its host ends in `.sock`, which ai-ctl
-  never gives it.
+  llama-server sets `SO_REUSEADDR` alone. With it, a second `whisper-server` binds a port the first
+  still listens on, the kernel sharing the connections between them without a word, and the server
+  cannot bind a port in TIME-WAIT, which another server just left: it exits 1, `couldn't bind to
+  server socket`. ai-ctl binds it with `SO_REUSEADDR` alone, by a patch of its own,
+  `reuse-address.patch`: a second server on the port exits 1 with that message, and a port in
+  TIME-WAIT no longer stops it. The server also binds a unix socket when its host ends in `.sock`,
+  which ai-ctl never gives it.
+- **Stopping.** Once it listens, a first SIGTERM stops it cleanly, with 0.
 - **Behind llama-swap.** Each model runs as
-  `whisper-server -m <file> --host 127.0.0.1 --port ${PORT} --inference-path /v1/audio/transcriptions -l auto`,
-  with `checkEndpoint: /health`. The gateway routes `POST /v1/audio/transcriptions` by the
-  multipart form's `model` field. With large-v3, the first transcription through the gateway took
-  1.55 s, the load included, and the next took 0.23 s.
+  `whisper-server --host 127.0.0.1 --port ${PORT} --inference-path /v1/audio/transcriptions --model <file> --language auto`,
+  then its flags, with `checkEndpoint: /health`. The gateway routes
+  `POST /v1/audio/transcriptions` by the multipart form's `model` field. The inventory refuses the
+  flags `host`, `port`, `model`, `inference-path` and `request-path`.
 
 ---
 
 ## 3. The Key
 
-- **The server checks no key.** No option or variable sets one, neither at `v1.9.5` nor at the
-  head of the main branch fetched on 2026-10-20 (`231638a0`). Every response carries
-  `Access-Control-Allow-Origin: *` and allows the `authorization` header. On its port, a
-  request without a key and with `Origin: https://attacker.example` gets its transcription and
-  `Access-Control-Allow-Origin: *`. Any local process or web page can therefore use the GPU
-  through it, or `POST /load` a path on the host, and a file that fails to load ends the server.
-- **A patch of ai-ctl's own**, as for audio.cpp's
-  server ([audio-cpp.md §4](audio-cpp.md#4-the-key)); `sd-server` has guarded itself since
-  `master-1131` ([stable-diffusion-cpp.md §3](../image/stable-diffusion-cpp.md#3-the-key)). It makes the
-  server require the key llama-swap's `env:` hands it, as [security.md §3](../security.md#3-the-api-key)
-  guarantees for llama-server. ai-ctl's recipe applies it to every build:
-  `src/domain/patches/whisper.cpp/api-key.patch`, then `reuse-address.patch` (§2).
-- **The prototype**, against `v1.9.5` (`examples/server/server.cpp`, +23 −4):
+- **The server checks no key of its own.** No option or variable sets one, and every response
+  carries `Access-Control-Allow-Origin: *`. Unpatched, any local process or web page can use the
+  GPU through it, or `POST /load` a path on the host, and a file that fails to load ends the
+  server.
+- **A patch of ai-ctl's own**, as for audio.cpp's server
+  ([audio-cpp.md §4](audio-cpp.md#4-the-key)); `sd-server` guards itself
+  ([stable-diffusion-cpp.md §3](../image/stable-diffusion-cpp.md#3-the-key)). It makes the server
+  require the key llama-swap's `env:` hands it, as
+  [security.md §3](../security.md#3-the-api-key) says of every backend. ai-ctl's recipe applies it
+  to every build: `src/domain/patches/whisper.cpp/api-key.patch`, then `reuse-address.patch` (§2).
+- **What it changes** (`examples/server/server.cpp`):
   - the server reads `LLAMA_API_KEY` before the model loads and, without it, exits 1 with
-    "error: LLAMA_API_KEY is not set";
-  - a pre-routing handler lets through `<request-path>/health`, and any request whose
-    `Authorization` is `Bearer <key>` or whose `X-Api-Key` is the key; every other request gets
+    `error: LLAMA_API_KEY is not set`;
+  - a pre-routing handler, which runs before the static files and every route, lets through
+    `<request-path>/health`, and any request whose `Authorization` is `Bearer <key>` or whose
+    `X-Api-Key` is the key; every other request, an `OPTIONS` preflight and `/load` included, gets
     401 with an OpenAI-style error;
-  - the default CORS headers are gone;
-  - the server's error handler turned every status but 400 and 500 into 404 "File Not Found";
-    it now leaves 401 alone.
+  - the default CORS headers are gone, so no `Access-Control-*` header reaches any origin;
+  - the error handler leaves 401 alone.
 
-  Checked on the server's port with a throwaway key:
-  - without the key, `/health` answers 200;
-  - without the key or with a wrong one, a `GET`, the transcription `POST`, an `OPTIONS`
-    preflight, a `text/plain` `POST` from `Origin: https://attacker.example` and `/load` all get
-    401;
-  - with `Bearer` or `X-Api-Key`, the transcription answers 200;
-  - no `Access-Control-*` header reaches any origin.
-
-  Behind llama-swap, with `env: ["LLAMA_API_KEY=${env.AI_CTL_API_KEY}"]`, the health check
-  passes without a key and a transcription with the key answers 200.
+  Behind llama-swap, with `env: ["LLAMA_API_KEY=${env.AI_CTL_API_KEY}"]`, the health check passes
+  without a key and a transcription with the key answers 200.
 
 ---
 
 ## 4. Models
 
-Each file comes from `ggerganov/whisper.cpp` on Hugging Face, the account of whisper.cpp's author,
-which `models/download-ggml-model.sh` downloads from. Its licence is MIT. The
-checks are those of [models.md §3](../models.md#3-check-its-files). On 2026-10-20, each
-file's SHA-256 equalled the Hub's LFS hash at the commit below, and its SHA-1 equalled the one
-whisper.cpp's `models/README.md` gives at `v1.9.5`:
+whisper.cpp reads its own ggml files, `ggml-<model>.bin`, which its
+`models/download-ggml-model.sh` downloads from `ggerganov/whisper.cpp` on Hugging Face, the account
+of whisper.cpp's author. A file is checked as [models.md §3](../models.md#3-check-its-files) says,
+and against the SHA-1 whisper.cpp's `models/README.md` gives:
 
-```bash
-hf download ggerganov/whisper.cpp ggml-large-v3.bin \
-  --revision 5359861c739e955e79d9a303bcbc70fb988958b1 \
-  --local-dir "$MODELS_DIR/stt/whisper-large-v3"
-hf download ggerganov/whisper.cpp ggml-large-v3-turbo.bin \
-  --revision 5359861c739e955e79d9a303bcbc70fb988958b1 \
-  --local-dir "$MODELS_DIR/stt/whisper-large-v3-turbo"
-```
+| Model | Size | SHA-1 |
+|---|---|---|
+| `large-v3` | 2.9 GiB | `ad82bf6a9043ceed055076d0fd39f5f186ff8062` |
+| `large-v3-turbo` | 1.5 GiB | `4af2b29d7ec73d781377bfd1758ca957a807e941` |
 
-Both read the sample word for word. Each speech-to-text model of the GPU is also an entry of the
-inventory; the policy for several models of one use is in
-[gpu/llama-swap.md](../gpu/llama-swap.md#the-backends). Qwen3-ASR, under audio.cpp, is the other
-speech-to-text model ([audio-cpp.md §5](audio-cpp.md#5-models)).
+The inventory `init` installs gives `large-v3-turbo` as its example, with its download at a commit.
+Each speech-to-text model is an entry of the inventory, and several may be served side by side
+([gpu/llama-swap.md](../gpu/llama-swap.md#the-backends)); audio.cpp serves other speech-to-text
+models ([audio-cpp.md §5](audio-cpp.md#5-models)).
 
 ---
 
 ## 5. OpenWebUI
 
-These facts come from the OpenWebUI image installed on this machine: `open-webui:main`, digest
-`sha256:4860ba00…`, version 0.12.3, `backend/open_webui/routers/audio/__init__.py`. How to set
-OpenWebUI is in [openwebui.md §5](../openwebui.md#5-speech-to-text).
+Read in OpenWebUI 0.12.3, `backend/open_webui/routers/audio/__init__.py`. How to set OpenWebUI is
+in [openwebui.md §5](../openwebui.md#5-speech-to-text).
 
 - **What it sends.** With speech-to-text engine `openai`, OpenWebUI sends
   `POST {base}/audio/transcriptions` with the key as `Authorization: Bearer`. The body is
@@ -164,21 +138,13 @@ OpenWebUI is in [openwebui.md §5](../openwebui.md#5-speech-to-text).
   `wav` or `webm` is first converted to MP3 by pydub. A browser's recording, Opus in WebM, is
   converted that way. Over 20 MiB, the file is re-encoded to 16 kHz mono MP3 at 32 kb/s and
   split.
-- **The fit.** `whisper-server` reads MP3: through the gateway, `samples/jfk.mp3` with
-  `language=en` gives the same text as the WAV. OpenWebUI sends no language unless one is set,
-  so the server needs `-l auto` (§2).
+- **The fit.** `whisper-server` reads MP3. OpenWebUI sends no language unless one is set, so the
+  server needs `--language auto` (§2), and a short dictation is surer with OpenWebUI's language
+  set.
 
 ---
 
 ## Sources
 
-- Phase 0 of the `audio-image-backends` roadmap, whose report records each command, probe and
-  measure, with its output; its phase 3 report, for the first dictations through OpenWebUI.
-- whisper.cpp at `v1.9.5`: `CMakeLists.txt`, `examples/CMakeLists.txt`,
-  `examples/server/server.cpp`, `models/README.md` and `models/download-ggml-model.sh`; and the main
-  branch at `231638a0`, fetched on 2026-10-20, for the key.
-- The captures of [tests/fixtures/README.md](../../tests/fixtures/README.md), "Audio and Image
-  Servers".
-- The Hugging Face API, `POST /api/models/ggerganov/whisper.cpp/paths-info/<commit>`, read on
-  2026-10-20.
-- OpenWebUI 0.12.3, read in its image as cited in §5.
+- [whisper.cpp](https://github.com/ggml-org/whisper.cpp) at `v1.9.6`: [`examples/server/server.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/server.cpp), [`models/README.md`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/models/README.md), [`models/download-ggml-model.sh`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/models/download-ggml-model.sh)
+- [OpenWebUI](https://github.com/open-webui/open-webui) 0.12.3, as cited in §5

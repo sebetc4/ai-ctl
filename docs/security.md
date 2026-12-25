@@ -327,7 +327,7 @@ about it at start. ai-ctl leaves both as they are, on purpose:
 |---|---|---|
 | ai-ctl | Reads the file at each request; its health checks send none | ai-ctl's file |
 | OpenCode | `"apiKey": "{file:~/.local/state/ai-ctl/api-key}"` in `opencode.json` ([stack.md §4.2](stack.md#42-opencode)) | ai-ctl's file; OpenCode's configuration holds no key |
-| The agents' client | Reads the file at each request, and sends the key once `ai-ctl status --json` says the gateway runs at a loopback address and the client has itself checked that the PID it gives holds the listening socket ([stack.md §7.1](stack.md#71-the-agents-client)) | ai-ctl's file |
+| The agents' client | Reads the file at each request, and sends the key once `ai-ctl status --json` says the gateway runs at a loopback address and the client has itself checked that the PID it gives holds the listening socket ([stack.md §4.1](stack.md#41-the-agents-client)) | ai-ctl's file |
 | OpenWebUI | Pasted into five settings: its OpenAI connection, speech to text, text to speech, image generation and image editing ([openwebui.md §3](openwebui.md#3-the-key)) | Its volume, `open-webui` |
 
 A client that holds the key passes the gateway on to whoever uses the client. OpenCode's tools

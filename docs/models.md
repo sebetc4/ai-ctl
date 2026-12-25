@@ -162,9 +162,9 @@ sys.stdout.buffer.write(tokenizer_files(ModelFile(sys.argv[2])).get("chat_templa
 
 **The other engines** need no such check, but for some of audio.cpp's families:
 stable-diffusion.cpp reads no chat template from a text encoder's GGUF and builds its prompts itself
-(nothing in its `src/` or `examples/` at `master-1278-f5917dd`); audio.cpp reads one for its
-families `outetts`, `audio_flamingo`, `ace_step` and `higgs_audio_tts` (v0.9.5), whose models take
-the same reading.
+(nothing in its `src/` or `examples/` at `master-1307-0a45f1e`); audio.cpp reads or carries one
+for its families `granite_speech5`, `audio_flamingo`, `outetts`, `higgs_audio_tts` and `ace_step`
+(v0.9.9), whose models take the same reading.
 
 ---
 
@@ -333,4 +333,4 @@ is measured again.
 - [Hugging Face Hub — the `hf` command-line tool](https://huggingface.co/docs/huggingface_hub/guides/cli)
 - [llama.cpp — `gguf-dump`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/gguf-py/gguf/scripts/gguf_dump.py), [the prompt cache, `tools/server/server-slot-sched.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-slot-sched.cpp)
 - [Pillar Security — LLM backdoors at the inference level: poisoned templates](https://www.pillar.security/blog/llm-backdoors-at-the-inference-level-the-threat-of-poisoned-templates), [chat template backdoors across 18 models and 4 engines](https://www.pillar.security/blog/from-discovery-to-large-scale-validation-chat-template-backdoors-across-18-models-and-4-engines), [arXiv 2602.04653](https://arxiv.org/pdf/2602.04653v3)
-- [whisper.cpp — the models and their SHA-1](https://github.com/ggml-org/whisper.cpp/blob/v1.9.5/models/README.md)
+- [whisper.cpp — the models and their SHA-1](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/models/README.md)
