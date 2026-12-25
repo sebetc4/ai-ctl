@@ -1,8 +1,9 @@
 use std::fs;
 use std::net::SocketAddr;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{self, Output};
+use std::sync::{PoisonError, RwLock};
 
 use ai_ctl::domain::bench::Scenario;
 use ai_ctl::domain::gateway::PINNED;
@@ -141,16 +142,40 @@ fn build_subcommands_manage_the_builds() {
     assert!(Cli::try_parse_from(["ai-ctl", "build", "list", "--force"]).is_err());
 }
 
+/// Held for writing while a test writes an executable, for reading while one
+/// starts a process. The tests run as threads, and a child one forks holds
+/// every file another has open until it runs its program: a script being
+/// written is then busy (`ETXTBSY`) for whoever runs it next.
+static SPAWNS: RwLock<()> = RwLock::new(());
+
+/// What `command` printed and how it ended.
+fn output(command: &mut process::Command) -> Output {
+    let _spawning = SPAWNS.read().unwrap_or_else(PoisonError::into_inner);
+    command.output().unwrap()
+}
+
+/// A `git` that is the shell script `body`, in the directory returned, under
+/// `root`.
+fn fake_git(root: &Path, body: &str) -> PathBuf {
+    let bin = root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let git = bin.join("git");
+    let _writing = SPAWNS.write().unwrap_or_else(PoisonError::into_inner);
+    fs::write(&git, format!("#!/bin/sh\n{body}")).unwrap();
+    fs::set_permissions(&git, fs::Permissions::from_mode(0o755)).unwrap();
+    bin
+}
+
 /// Runs the binary with its configuration under `config_home`, and its
 /// other directories under the parent of `config_home`.
 fn ai_ctl(config_home: &Path, args: &[&str]) -> Output {
-    process::Command::new(env!("CARGO_BIN_EXE_ai-ctl"))
-        .args(args)
-        .env_clear()
-        .env("HOME", config_home.parent().unwrap())
-        .env("XDG_CONFIG_HOME", config_home)
-        .output()
-        .unwrap()
+    output(
+        process::Command::new(env!("CARGO_BIN_EXE_ai-ctl"))
+            .args(args)
+            .env_clear()
+            .env("HOME", config_home.parent().unwrap())
+            .env("XDG_CONFIG_HOME", config_home),
+    )
 }
 
 #[test]
@@ -228,19 +253,15 @@ fn build_list_on_a_fresh_machine_names_each_project() {
 
 /// Runs `build outdated` with `git` a script that prints `listing`.
 fn outdated_with_git(root: &Path, args: &[&str], listing: &str) -> Output {
-    let bin = root.join("bin");
-    fs::create_dir_all(&bin).unwrap();
-    let git = bin.join("git");
-    fs::write(&git, format!("#!/bin/sh\nprintf '{listing}'\n")).unwrap();
-    fs::set_permissions(&git, fs::Permissions::from_mode(0o755)).unwrap();
-    process::Command::new(env!("CARGO_BIN_EXE_ai-ctl"))
-        .args(["build", "outdated"])
-        .args(args)
-        .env_clear()
-        .env("HOME", root)
-        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
-        .output()
-        .unwrap()
+    let bin = fake_git(root, &format!("printf '{listing}'\n"));
+    output(
+        process::Command::new(env!("CARGO_BIN_EXE_ai-ctl"))
+            .args(["build", "outdated"])
+            .args(args)
+            .env_clear()
+            .env("HOME", root)
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display())),
+    )
 }
 
 #[test]
@@ -270,30 +291,24 @@ fn build_outdated_exits_4_for_a_project_that_was_never_built() {
 #[test]
 fn build_outdated_reads_the_tags_outside_the_repository_it_stands_in() {
     let root = tempfile::tempdir().unwrap();
-    let bin = root.path().join("bin");
-    fs::create_dir_all(&bin).unwrap();
-    let git = bin.join("git");
     // As git does, the script runs in the directory -C names, and reads the
     // configuration of a repository found there.
-    fs::write(
-        &git,
-        "#!/bin/sh\n\
-         [ \"$1\" = -C ] && cd \"$2\"\n\
+    let bin = fake_git(
+        root.path(),
+        "[ \"$1\" = -C ] && cd \"$2\"\n\
          [ -e .git ] && { echo 'fatal: bad config line 6' >&2; exit 128; }\n\
          printf 'aaa\\trefs/tags/v1.0.0\\n'\n",
-    )
-    .unwrap();
-    fs::set_permissions(&git, fs::Permissions::from_mode(0o755)).unwrap();
+    );
     let repository = root.path().join("repository");
     fs::create_dir_all(repository.join(".git")).unwrap();
-    let output = process::Command::new(env!("CARGO_BIN_EXE_ai-ctl"))
-        .args(["build", "outdated", "llama.cpp"])
-        .current_dir(&repository)
-        .env_clear()
-        .env("HOME", root.path())
-        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
-        .output()
-        .unwrap();
+    let output = output(
+        process::Command::new(env!("CARGO_BIN_EXE_ai-ctl"))
+            .args(["build", "outdated", "llama.cpp"])
+            .current_dir(&repository)
+            .env_clear()
+            .env("HOME", root.path())
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display())),
+    );
     assert_eq!(
         output.status.code(),
         Some(4),
@@ -482,7 +497,9 @@ fn recorded_gateway(root: &Path) -> (Running, u32, SocketAddr) {
     // copy could not be run while still open for writing.
     let binary = root.join("llama-swap");
     std::os::unix::fs::symlink("/usr/bin/sleep", &binary).unwrap();
+    let spawning = SPAWNS.read().unwrap_or_else(PoisonError::into_inner);
     let gateway = Running(process::Command::new(&binary).arg("60").spawn().unwrap());
+    drop(spawning);
     let pid = gateway.0.id();
     let state = root.join(".local/state/ai-ctl/gateway");
     fs::create_dir_all(&state).unwrap();
