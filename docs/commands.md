@@ -304,6 +304,8 @@ Before starting, `up` pulls the images the models run on, and refuses when:
 - the address is taken; the error says to change the API key when the program that holds it is
   unknown, since it may have taken the key from a client while the gateway was down
   ([security.md §3](security.md#3-the-api-key));
+- the key file holds no key its servers read alike, such as one after a blank first line; the
+  error says what to write in it ([security.md §3](security.md#3-the-api-key));
 - processes an earlier gateway left hold GPU memory; `status` names them, with the `kill` command
   that ends them;
 - a model runs natively and the user's systemd does not answer, as from cron or a session without

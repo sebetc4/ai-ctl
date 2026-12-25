@@ -119,12 +119,16 @@ whole or not at all. Later runs keep it. `up` passes it to llama-swap in the var
 `AI_CTL_API_KEY`. The configuration reads it as `apiKeys: ["${env.AI_CTL_API_KEY}"]` and gives it
 to each backend as `LLAMA_API_KEY`, with `--env LLAMA_API_KEY` for a container; `sd-server` and
 Basalt, which read no key from their environment, get the file's path by their own
-`--api-key-file`. A key written by hand in its place is one line of printable ASCII without a comma
-or `${`, which llama-swap would read as a macro, the spaces and tabs around it and the line's end
-left out, as `sd-server` reads it; a file holding anything else, a second key included, stops `up`
-before the gateway starts. Write it on the file's first line, at mode 0600: ai-ctl passes blank
-lines before the key, where Basalt reads the first line alone and then fails each of its models,
-and ai-ctl narrows the mode of no file it did not create. Therefore:
+`--api-key-file`. A key written by hand in its place is the file's first line, printable ASCII
+without a space, a comma or `${`, which llama-swap would read as a macro; the spaces and tabs
+around it and the line's end, `\n` or `\r\n`, are left out, the last line needs no end, and only
+blank lines may follow the key. It is the one key the three readers of the file all take from it:
+`sd-server` master-1307-0a45f1e takes a key from each line that is not blank
+(`examples/server/server_access.cpp`), and Basalt v0.11.0 the first line's alone, none when that
+line is blank (`serve/security.py`). A file that holds no such key, an empty one or one with a
+blank first line or a second key, is refused with what to write in it: `up` starts no gateway on
+it, and no command sends a request with it. Write it at mode 0600: ai-ctl narrows the mode of no
+file it did not create. Therefore:
 
 - no configuration, command line or log holds the key: `gateway config` prints the configuration
   as `up` writes it, and `ps` shows no key;
@@ -154,18 +158,37 @@ loaded backend asks the key on its own port too, where llama-server's CORS allow
 and all ask the same one: llama-swap forwards the client's header as it is, and a client holds
 one key. The flags `api-key` and `api-key-file` are
 reserved: a second key would open a backend to it, and `--api-key` shows on the command line to
-every user. `up` starts llama-swap without the `LLAMA_ARG_*` variables of its own environment,
-which llama-swap would pass on to each backend and llama-server would read as its options,
-`LLAMA_ARG_API_KEY_FILE`, a second key, and `LLAMA_ARG_TOOLS` and `LLAMA_ARG_AGENT`, its built-in
-tools, a shell among them (`common/arg.cpp`): llama-server's options are the inventory's. The other
-variables of the environment `up` runs in pass to the backends, and llama-server reads a few
-more: `AIP_MODE=PREDICTION` moves it to the port `AIP_HTTP_PORT` names, 8080 by default, where
-llama-swap does not look for it, and `LLAMA_SERVER_ROUTER_PORT` has it refuse a browser's requests
-(`tools/server/server-http.cpp`). Neither opens it: its host and its key stay. Run `up` from an
-environment that sets none of them. A container gets less of it than a native server, which
-inherits it whole: `LLAMA_API_KEY`, which `podman run --env` names, and the proxy variables podman
-passes on by default, `http_proxy`, `https_proxy`, `ftp_proxy`, `no_proxy` and their upper-case
-forms (podman-run(1), `--http-proxy`), which may carry a proxy's credentials.
+every user.
+
+**No variable of the environment `up` runs in gives a backend its address, its port, its key, its
+routes or its model, nor an option of its command but `HF_TOKEN`, llama-server's token for a
+download.** llama-swap passes its own environment on to each backend, so `up` starts it without
+the variables a backend would read for one:
+
+| Variable | Read by | As |
+|---|---|---|
+| `LLAMA_ARG_*` | llama-server v1.2.0 | Its options, `LLAMA_ARG_API_KEY_FILE`, a second key, and `LLAMA_ARG_TOOLS` and `LLAMA_ARG_AGENT`, its built-in tools, a shell among them (`common/arg.cpp`) |
+| `MTMD_BACKEND_DEVICE` | llama-server v1.2.0 | Its `--mmproj-device` (`common/arg.cpp`) |
+| `LLAMA_API_KEY` | llama-server v1.2.0, and `whisper-server` and `audiocpp_server` as ai-ctl patches them | The key, which the configuration sets for each model that reads it there |
+| `AIP_*` | llama-server v1.2.0 | `AIP_MODE=PREDICTION` moves it to the port `AIP_HTTP_PORT` names, 8080 by default, where llama-swap does not look for it, and adds the routes `AIP_HEALTH_ROUTE` and `AIP_PREDICT_ROUTE` name (`tools/server/server-http.cpp`) |
+| `LLAMA_SERVER_ROUTER_PORT` | llama-server v1.2.0 | Its place under a router of llama-server's own: it answers 403 to a request that carries `Origin`, `Sec-Fetch-Site` or `Sec-Fetch-Mode` (`tools/server/server-http.cpp`), and ends when its standard input does (`tools/server/server-common.cpp`) |
+| `WHISPER_ARG_DEVICE` | `whisper-server` v1.9.6 | Its `--device` (`examples/server/server.cpp`) |
+| `ANEFORGE_ENCODER` | `whisper-server` v1.9.6 | An encoder for Apple's Neural Engine in place of the model's: off Apple's hardware none loads, and neither does the model (`src/whisper.cpp`, `src/aneforge/whisper-aneforge.cpp`) |
+
+`sd-server` master-1307-0a45f1e and Basalt v0.11.0 read none of these from a variable, and
+`audiocpp_server` v0.9.9 the key alone. Every other variable passes to a native server, which
+inherits llama-swap's environment whole: a cache folder, a proxy, a token for a download,
+`CUDA_VISIBLE_DEVICES`, a setting of a log or of ggml's CUDA code. A container gets less of it:
+`LLAMA_API_KEY`, which `podman run --env` names and llama-swap sets for it, and the proxy
+variables podman passes on by default, `http_proxy`, `https_proxy`, `ftp_proxy`, `no_proxy` and
+their upper-case forms (podman-run(1), `--env` and `--http-proxy`), which may carry a proxy's
+credentials.
+
+llama-server v1.2.0 reads its options from two files as well, before its variables and its
+command: `/etc/llama.cpp/config.ini`, then `llama.cpp/config.ini` under `$XDG_CONFIG_HOME`,
+`~/.config` by default (`common/arg.cpp`). ai-ctl reads neither and takes neither away: an
+`api-key` there is a second key, and an option the model's command does not give is the file's.
+Keep no such file on a machine ai-ctl serves from.
 
 ### What It Guards
 
@@ -639,9 +662,9 @@ and the configuration directory keep the umask's mode: they hold no secret.
 ## Sources
 
 - [llama-swap](https://github.com/mostlygeek/llama-swap) at v285: [its routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go), [the key and Basic credentials, `internal/server/auth.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/auth.go), [the UI's session, `internal/server/ui_auth.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/ui_auth.go), [an upstream's CORS headers, `internal/swaputil/cors.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/swaputil/cors.go), [its guide *CORS and browser access*](https://github.com/mostlygeek/llama-swap/blob/v285/docs/kb/guides/api-integration/cors.md)
-- [llama.cpp](https://github.com/ggml-org/llama.cpp) at v1.2.0: [`tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp) for the public routes and the key, [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/common/arg.cpp) for where the key and the options are read from
+- [llama.cpp](https://github.com/ggml-org/llama.cpp) at v1.2.0: [`tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp) for the public routes, the key and the `AIP_*` variables, [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/common/arg.cpp) for where the key and the options are read from, its `config.ini` files among them, [`tools/server/server-common.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-common.cpp) for a router's child
 - [stable-diffusion.cpp — `examples/server/server_access.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/server_access.cpp) and [its API](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/api.md), [what `ffmpeg` reads and encodes, `docs/dgl.md`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/docs/dgl.md) and [`src/dgl/ops/ffmpeg.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/src/dgl/ops/ffmpeg.cpp), at `master-1307-0a45f1e`
-- [whisper.cpp — its server's default headers, `examples/server/server.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/server.cpp), and [its cpp-httplib's socket options, `examples/server/httplib.h`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/httplib.h), at v1.9.6
+- [whisper.cpp — its server's default headers and its device's variable, `examples/server/server.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/server.cpp), [the encoder a variable names, `src/whisper.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/src/whisper.cpp) and [`src/aneforge/whisper-aneforge.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/src/aneforge/whisper-aneforge.cpp), and [its cpp-httplib's socket options, `examples/server/httplib.h`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/httplib.h), at v1.9.6
 - [audio.cpp — its server's dispatch, `app/server/request_dispatch.h`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/app/server/request_dispatch.h), at v0.9.9
 - [Basalt — `serve/handler.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/handler.py) and [`serve/security.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/security.py), [the image formats, `serve/engine/vision.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/engine/vision.py), [a PDF's pages and Office files, `serve/api/documents.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/api/documents.py), [video input and the engine's log, `docs/running.md`](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/running.md), [the folder of that log, `serve/engine/modelfile.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/engine/modelfile.py), [the packages it pins, `uv.lock`](https://github.com/jesdga95/basalt/blob/v0.11.0/uv.lock), at v0.11.0
 - [uv](https://github.com/astral-sh/uv) at 0.11.3: [the Pythons it downloads and their SHA-256, `crates/uv-python/download-metadata.json`](https://github.com/astral-sh/uv/blob/0.11.3/crates/uv-python/download-metadata.json), [their check, `crates/uv-python/src/downloads.rs`](https://github.com/astral-sh/uv/blob/0.11.3/crates/uv-python/src/downloads.rs), [its variables, `crates/uv-static/src/env_vars.rs`](https://github.com/astral-sh/uv/blob/0.11.3/crates/uv-static/src/env_vars.rs), [its options, `crates/uv-cli/src/lib.rs`](https://github.com/astral-sh/uv/blob/0.11.3/crates/uv-cli/src/lib.rs), [its configuration files and `--no-config`](https://github.com/astral-sh/uv/blob/0.11.3/docs/concepts/configuration-files.md), [a refused download, `crates/uv/src/commands/python/install.rs`](https://github.com/astral-sh/uv/blob/0.11.3/crates/uv/src/commands/python/install.rs)

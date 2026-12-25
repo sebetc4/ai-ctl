@@ -35,6 +35,25 @@ const LOG: &str = "gateway.log";
 /// The log of the previous start, kept beside the new one.
 const PREVIOUS_LOG: &str = "gateway.log.1";
 
+/// The variables a backend would read in place of what its command and the
+/// gateway's configuration give it, llama-swap passing its environment on:
+/// the key, which the configuration sets for the servers that read it
+/// there; llama-server's place under a router of its own, where it refuses
+/// a browser's requests and ends with its standard input, and its
+/// projector's device; whisper-server's device, and an encoder for Apple's
+/// hardware in place of its model's, without which it loads no model.
+const BACKEND_VARIABLES: [&str; 5] = [
+    "LLAMA_API_KEY",
+    "LLAMA_SERVER_ROUTER_PORT",
+    "MTMD_BACKEND_DEVICE",
+    "WHISPER_ARG_DEVICE",
+    "ANEFORGE_ENCODER",
+];
+/// The same, by the start of their names: each option of llama-server, a
+/// second key or its built-in tools among them, and the port and the
+/// routes it takes on Vertex AI.
+const BACKEND_VARIABLE_PREFIXES: [&str; 2] = ["LLAMA_ARG_", "AIP_"];
+
 /// The gateway's files: its record and configuration in `dir`, its log in
 /// `logs_dir`; the file of the API key it is started with; and `guard`,
 /// ai-ctl's own program, which its models' commands start with.
@@ -233,12 +252,15 @@ impl GatewayProcess for LocalGateway {
             // Out of the terminal's process group: Ctrl-C and the end of the
             // session do not reach it.
             .process_group(0);
-        // llama-swap passes its environment on to each backend, and
-        // llama-server reads a `LLAMA_ARG_*` variable as its option, a second
-        // key or its built-in tools among them: the inventory alone sets a
-        // backend's options.
+        for name in BACKEND_VARIABLES {
+            command.env_remove(name);
+        }
         for (name, _) in std::env::vars_os() {
-            if name.as_encoded_bytes().starts_with(b"LLAMA_ARG_") {
+            let name_bytes = name.as_encoded_bytes();
+            if BACKEND_VARIABLE_PREFIXES
+                .iter()
+                .any(|prefix| name_bytes.starts_with(prefix.as_bytes()))
+            {
                 command.env_remove(name);
             }
         }
@@ -1016,46 +1038,60 @@ mod tests {
     }
 
     /// Run alone, by the test below, in a process whose environment holds
-    /// llama-server's options beside a variable of another program.
+    /// the variables that set a backend, each valued `set-by-the-test`,
+    /// beside others valued `kept-by-the-test`.
     #[test]
-    #[ignore = "run by up_passes_no_llama_server_option_from_its_environment"]
-    fn the_gateway_inherits_no_llama_server_option() {
+    #[ignore = "run by up_passes_no_variable_that_sets_a_backend_from_its_environment"]
+    fn the_gateway_inherits_no_variable_that_sets_a_backend() {
         let root = tempfile::tempdir().unwrap();
         let gateway = gateway(root.path());
         let binary = root.path().join("llama-swap");
-        command::script(
-            &binary,
-            "env | grep -E '^(LLAMA_ARG_|AI_CTL_KEPT=)'; exit 0",
-        );
+        command::script(&binary, "env | grep -e -by-the-test | sort; exit 0");
         let listen = "127.0.0.1:8080".parse().unwrap();
 
         let mut started = gateway.start(&binary, "", &[], listen).unwrap();
         assert_eq!(wait(started.as_mut()), "exit status: 0");
         assert_eq!(
             fs::read_to_string(gateway.log()).unwrap(),
-            "AI_CTL_KEPT=1\n"
+            "AI_CTL_KEPT=kept-by-the-test\nLLAMA_CACHE=kept-by-the-test\n"
         );
     }
 
     #[test]
-    fn up_passes_no_llama_server_option_from_its_environment() {
-        // llama-swap passes its environment on to each backend, and
-        // llama-server reads `LLAMA_ARG_TOOLS` as `--tools`, and
-        // `LLAMA_ARG_API_KEY_FILE` as a second key.
-        let child = command::spawn(
-            Command::new(std::env::current_exe().unwrap())
-                .args([
-                    "--exact",
-                    "infrastructure::gateway_process::tests::the_gateway_inherits_no_llama_server_option",
-                    "--ignored",
-                    "--nocapture",
-                ])
-                .env("LLAMA_ARG_TOOLS", "all")
-                .env("LLAMA_ARG_API_KEY_FILE", "/nonexistent/second-key")
-                .env("AI_CTL_KEPT", "1")
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped()),
-        );
+    fn up_passes_no_variable_that_sets_a_backend_from_its_environment() {
+        let mut test = Command::new(std::env::current_exe().unwrap());
+        test.args([
+            "--exact",
+            "infrastructure::gateway_process::tests::the_gateway_inherits_no_variable_that_sets_a_backend",
+            "--ignored",
+            "--nocapture",
+        ]);
+        for name in [
+            // llama-server's options: its built-in tools, a second key, the
+            // projector's device, and another key in the key's own variable.
+            "LLAMA_ARG_TOOLS",
+            "LLAMA_ARG_API_KEY_FILE",
+            "MTMD_BACKEND_DEVICE",
+            "LLAMA_API_KEY",
+            // llama-server's other port and routes, and its place under a
+            // router.
+            "AIP_MODE",
+            "AIP_HTTP_PORT",
+            "AIP_HEALTH_ROUTE",
+            "AIP_PREDICT_ROUTE",
+            "LLAMA_SERVER_ROUTER_PORT",
+            // whisper-server's device, and an encoder for Apple's hardware
+            // in place of the model's, without which it loads no model.
+            "WHISPER_ARG_DEVICE",
+            "ANEFORGE_ENCODER",
+        ] {
+            test.env(name, "set-by-the-test");
+        }
+        // llama-server's cache folder, and a variable of another program.
+        for name in ["LLAMA_CACHE", "AI_CTL_KEPT"] {
+            test.env(name, "kept-by-the-test");
+        }
+        let child = command::spawn(test.stdout(Stdio::piped()).stderr(Stdio::piped()));
         let output = child.unwrap().wait_with_output().unwrap();
         let printed = String::from_utf8_lossy(&output.stdout);
         assert!(
@@ -1171,20 +1207,20 @@ mod tests {
     fn an_unusable_key_starts_nothing() {
         let root = tempfile::tempdir().unwrap();
         let gateway = gateway(root.path());
-        fs::write(root.path().join("api-key"), "two words\n").unwrap();
+        // Basalt reads the first line alone, and finds no key in it.
+        fs::write(root.path().join("api-key"), "\nsk-mine\n").unwrap();
         let binary = root.path().join("llama-swap");
         command::script(&binary, "touch started");
         let listen = "127.0.0.1:8080".parse().unwrap();
-        let message = format!(
-            "{:#}",
-            gateway
-                .start(&binary, "models: {}\n", &[], listen)
-                .err()
-                .unwrap()
-        );
+        let refusal = gateway
+            .start(&binary, "models: {}\n", &[], listen)
+            .err()
+            .map(|err| format!("{err:#}"));
         assert!(
-            message.contains("holds no API key ai-ctl can use"),
-            "{message}"
+            refusal
+                .as_deref()
+                .is_some_and(|message| message.contains("write the key alone on its first line")),
+            "{refusal:?}"
         );
         assert_eq!(gateway.record().unwrap(), None);
         assert_eq!(gateway.config().unwrap(), None);

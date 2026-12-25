@@ -35,29 +35,31 @@ impl KeyFile {
         let Some(text) = files::read_if_present(&self.path)? else {
             return Ok(None);
         };
-        // sd-server reads the same file, a key a line, less the spaces and
-        // tabs around it and the line's end: the key is what both read.
-        let mut keys = text
-            .split('\n')
-            .map(|line| {
-                line.trim_end_matches([' ', '\t', '\r'])
-                    .trim_start_matches([' ', '\t'])
-            })
-            .filter(|line| !line.is_empty());
+        // sd-server and Basalt read the same file: sd-server a key from each
+        // line that is not blank, less the spaces and tabs around it and the
+        // line's end, Basalt the first line's alone, less every white space
+        // around it. The key is what all three read: the first line's, the
+        // only one.
+        let mut lines = text.split('\n').map(|line| {
+            line.trim_end_matches([' ', '\t', '\r'])
+                .trim_start_matches([' ', '\t'])
+        });
+        let key = lines.next().unwrap_or_default();
         // A header carries it, llama-server splits a list of keys at
         // commas, and llama-swap reads `${` as a macro.
-        match (keys.next(), keys.next()) {
-            (Some(key), None)
-                if key.chars().all(|c| c.is_ascii_graphic() && c != ',') && !key.contains("${") =>
-            {
-                Ok(Some(key.to_owned()))
-            }
-            _ => Err(anyhow!(
-                "{} holds no API key ai-ctl can use; remove it, and the next `ai-ctl up` \
-                 that starts the gateway creates a new one",
-                self.path.display()
-            )),
+        if !key.is_empty()
+            && lines.all(str::is_empty)
+            && key.chars().all(|c| c.is_ascii_graphic() && c != ',')
+            && !key.contains("${")
+        {
+            return Ok(Some(key.to_owned()));
         }
+        Err(anyhow!(
+            "{} holds no API key its servers read alike; write the key alone on its first \
+             line, in printable ASCII without a space, a comma or `${{`, or remove the file, \
+             and the next `ai-ctl up` that starts the gateway creates a new one",
+            self.path.display()
+        ))
     }
 
     /// The key, created first when the file is missing: random bytes in
@@ -173,18 +175,23 @@ mod tests {
     }
 
     #[test]
-    fn a_key_sd_server_would_read_otherwise_is_refused() {
+    fn a_key_file_holds_the_key_sd_server_and_basalt_both_read_in_it() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("state").join("api-key");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        // sd-server reads the same file, a key a line, less the spaces and
-        // tabs around it and the line's end: the key is what both read.
+        // sd-server takes a key from each line that is not blank, less the
+        // spaces and tabs around it and the line's end; Basalt takes the
+        // first line's alone, less every white space around it.
         for text in [
             "sk-mine",
+            "sk-mine\n",
             "sk-mine\r\n",
+            "sk-mine\r",
             " \tsk-mine \t\n",
-            "\n\nsk-mine\n\n",
+            "sk-mine \r \n",
+            "sk-mine\n\n",
             "sk-mine\n \t\r\n",
+            "sk-mine\r\n\r\n",
         ] {
             fs::write(&path, text).unwrap();
             assert_eq!(
@@ -193,16 +200,25 @@ mod tests {
                 "{text:?}"
             );
         }
-        // A form feed, a vertical tab, a no-break space or a carriage return
-        // before the key: sd-server keeps it in its key. A second line is a
-        // second key to it.
         for text in [
+            // A blank first line: sd-server passes it, Basalt finds no key.
+            "\nsk-mine\n",
+            "\n\nsk-mine\n\n",
+            " \t\nsk-mine\n",
+            "\r\nsk-mine\n",
+            // A second line: a second key to sd-server, nothing to Basalt.
+            "sk-mine\nsk-other\n",
+            "sk-mine\n\nsk-other\n",
+            "sk-mine\n\u{c}\n",
+            // A carriage return ends Basalt's first line, not sd-server's.
+            "\rsk-mine\n",
+            "sk\r-mine\n",
+            // What Basalt leaves out, white space or a byte order mark, is
+            // part of the key to sd-server.
             "sk-mine\u{c}\n",
             "\u{b}sk-mine\n",
             "sk-mine\u{a0}\n",
-            "\rsk-mine\n",
-            "sk-mine\n\u{c}\n",
-            "sk-mine\nsk-other\n",
+            "\u{feff}sk-mine\n",
         ] {
             fs::write(&path, text).unwrap();
             let read = key_file(&dir).read();
@@ -255,8 +271,10 @@ mod tests {
                 assert_eq!(
                     format!("{:#}", result.unwrap_err()),
                     format!(
-                        "{} holds no API key ai-ctl can use; remove it, and the next \
-                         `ai-ctl up` that starts the gateway creates a new one",
+                        "{} holds no API key its servers read alike; write the key alone on \
+                         its first line, in printable ASCII without a space, a comma or `${{`, \
+                         or remove the file, and the next `ai-ctl up` that starts the gateway \
+                         creates a new one",
                         path.display()
                     ),
                     "{text:?}"
