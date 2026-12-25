@@ -416,7 +416,7 @@ mod tests {
         let start = section.find("```toml\n").unwrap() + "```toml\n".len();
         let end = start + section[start..].find("```").unwrap();
         let inventory = parse(&section[start..end]).unwrap();
-        assert_eq!(inventory.models()[0].id, "qwen3.8-27b-llama");
+        assert_eq!(inventory.models()[0].id, "qwen3-4b");
         assert!(inventory.models()[0].preload);
         assert_eq!(inventory.backends().len(), 2);
     }
