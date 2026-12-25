@@ -6,7 +6,7 @@ in [llm/](llm/README.md), a model's way into the inventory in [models.md](models
 is measured in [bench.md](bench.md), how the machine is set up in [toolchain.md](toolchain.md), and
 how the card is shared with the speech and image models in
 [gpu/llama-swap.md](gpu/llama-swap.md). What it says of llama-swap is read at v285, the release
-ai-ctl pins, and of llama-server at llama.cpp v1.2.0.
+ai-ctl pins, of llama-server at llama.cpp v1.2.0, and of OpenCode at v2.6.7.
 
 The models and their settings live in the inventory, `~/.config/ai-ctl/inventory.toml`, which
 `ai-ctl init` installs with an example of each engine and no model.
@@ -18,23 +18,24 @@ The models and their settings live in the inventory, `~/.config/ai-ctl/inventory
 | Topic | What ai-ctl does |
 |---|---|
 | Engine | **llama.cpp** (`llama-server`) on every card, and **Basalt** on an RTX 50, one process per model |
-| Runtime | **Native builds** from source, at each project's releases `vX.Y.Z`, for the machine's card; llama.cpp's official `server-cuda` and `server-cuda13` images as a second runtime, for comparison; Basalt with the Python its server runs on, inside the build ([llm/basalt.md](llm/basalt.md)) |
-| Gateway | **llama-swap**, the single entry point: it starts and stops the backends by the request's `model` field, none before a request names it; **ai-ctl** runs it between `up` and `down`, with no unit file and no service; each backend runs in a transient systemd scope, ai-ctl's guard at the head of its command ([gpu/ram.md](gpu/ram.md)) |
+| Runtime | **Native builds** from source, at each project's releases `vX.Y.Z`, for the machine's card, kept side by side, one of them current ([builds.md](builds.md)); llama.cpp's official `server-cuda` and `server-cuda13` images as a second runtime, for comparison; Basalt with the Python its server runs on, inside the build ([llm/basalt.md](llm/basalt.md)) |
+| Gateway | **llama-swap**, the single entry point: it starts and stops the backends by the request's `model` field, a model marked `preload = true` as the gateway starts and the others at the first request that names them; **ai-ctl** generates its configuration from the inventory (§3.3) and runs it between `up` and `down`, with no unit file and no service, `down` returning once its processes are gone from the GPU; ai-ctl's guard stands at the head of each backend's command, and puts a native one in a transient systemd scope of its own ([gpu/ram.md](gpu/ram.md)) |
 | Endpoint | The gateway: `http://127.0.0.1:8080/v1` (OpenAI) and `/v1/messages` (Anthropic) |
+| Diagnostics | `ai-ctl doctor`: the card and its driver, the toolchain, the containers' runtime, the power, the RAM's protection, the builds, the inventory with each model's files, and the gateway ([commands.md](commands.md#doctor)) |
+| Bench | `ai-ctl bench run`: a chat model's speed and memory through the gateway, the tokens an agent's session takes from the cache and the drafts of speculative decoding among them ([bench.md](bench.md)) |
 
 ### What Matters with One Request at a Time
 
-With a single active request, generation is bound by **memory bandwidth**: every token reads all
-the model's weights again. An engine's multi-user scheduler plays almost no role. The real levers,
-in order:
+With a single active request, generation on a dense model is bound by **memory bandwidth**: every
+token reads all the model's weights again. A mixture-of-experts model, which both engines serve,
+reads at each token only the experts it is routed to, 8 of a layer's 256 routed experts on
+Qwen4-35B-A3B (Basalt v0.11.0). An engine's multi-user scheduler plays almost no role. The real
+levers, in the order a dense model has them:
 
 1. the **size of the weights** (the quantization);
 2. the **prefill speed** on long agent prompts;
 3. the **reuse of the prompt cache** between two turns of the same agent;
 4. **speculative decoding**.
-
-As an order of magnitude, a card that reads 896 GB/s, an RTX 5090 Laptop's, gives a model of 16 GB
-of weights a ceiling of about 55 tokens a second, before speculative decoding.
 
 ---
 
@@ -147,43 +148,29 @@ How llama-swap and llama-server handle an API key:
   `Access-Control-Allow-Origin: *`, llama-server's CORS allows every origin by default, and the
   backends listen on predictable ports from 5800.
 
-**ai-ctl's key.** The first `ai-ctl up` that starts the gateway creates one key in
-`~/.local/state/ai-ctl/api-key` (under `$XDG_STATE_HOME` when that is set), readable by the user
-only, and keeps it. `up` passes it to llama-swap in the variable `AI_CTL_API_KEY`. The
-configuration reads it from there, `apiKeys: ["${env.AI_CTL_API_KEY}"]`, and passes it to each
-backend as `LLAMA_API_KEY`, but to `sd-server` and Basalt, which read the key file by their own
-`--api-key-file` (§3.3), so neither the configuration nor a command line holds the key,
-and llama-swap refuses to start without it. Every client sends it as `Authorization: Bearer
-<key>`; `/health` needs none. To change it, remove the file, then run `ai-ctl down` and `ai-ctl
-up`.
+**ai-ctl's key** is one line in `~/.local/state/ai-ctl/api-key` (under `$XDG_STATE_HOME` when that
+is set), readable by the user only. A client reads it there and sends it as `Authorization: Bearer
+<key>`; `/health` needs none. **It is never typed into a login prompt a browser shows for the
+gateway**, which no client needs
+([security.md §3](security.md#what-it-does-not-guard)).
 
-CORS is left as llama-swap and llama-server set it. llama-swap's own guide says it plainly:
-`allowedOrigins` is not access control. A request from an origin it does not list still runs; the
-browser only hides the answer from the page. The key is what refuses a page's request.
-
-**Never type the key into a login prompt a browser shows for the gateway**, in a browser used for
-browsing; the web UI signs in by a form of its own. llama-swap also takes the key as HTTP Basic
-credentials, and asks for them with `WWW-Authenticate: Basic` on a 401 to a request that carries no
-`Sec-Fetch-Mode`, as a browser without Fetch Metadata sends. A browser that keeps them can attach
-them to a request a page sends to the gateway, such as a form posted to `/api/models/unload`.
-llama-swap refuses such a request when the browser marks it as another site's; a browser
-without Fetch Metadata marks none, and its `GET` still runs
-([security.md §3](security.md#what-it-does-not-guard)). ai-ctl, the web UI and the clients below
-never need that prompt.
-
-[security.md](security.md) says what follows from these facts: who can reach the gateway and the
-backends, what the key guards and what it does not, and the clients that hold it.
+[security.md](security.md) says the rest: who can reach the gateway and the backends, how the key
+is created, held and changed, what it guards and what it does not
+([its §3](security.md#3-the-api-key)), why CORS is left as llama-swap and llama-server set it
+([§5](security.md#5-cors)), and the clients that hold the key
+([§6](security.md#6-clients-that-hold-the-key)).
 
 ### 4.1 A Program of Your Own
 
 A script or a tool that calls the gateway, such as one through which a coding agent hands tasks to
 the local models.
 
-- Base URL `http://127.0.0.1:8080/v1`. It reads the key from ai-ctl's file at each request, and
-  sends it only once `ai-ctl status --json` says the gateway runs at a loopback address and it has
-  itself checked that the PID `status` gives holds the listening socket
-  ([security.md §6](security.md#6-clients-that-hold-the-key)).
-- It finds a model by what `/v1/models` says each can do — for an image, `image` in
+- Base URL `http://127.0.0.1:8080/v1`. Reading the key from ai-ctl's file at each request follows
+  a key that changed. Between `ai-ctl down` and `ai-ctl up` any account can bind the gateway's
+  port: a program can hold the key back until `ai-ctl status --json` says the gateway runs at a
+  loopback address and it has itself checked that the PID `status` gives holds the listening
+  socket ([security.md §3](security.md#what-it-does-not-guard)).
+- It can find a model by what `/v1/models` says each can do — for an image, `image` in
   `architecture.output_modalities` or `capabilities.image_generation`, never `vision`
   ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). ai-ctl chooses none for a
   client, and no model stands in for another when it fails.
@@ -207,72 +194,49 @@ the local models.
 
 ### 4.2 OpenCode
 
-`~/.config/opencode/opencode.json` points it at the gateway and names the inventory's chat models, here
-the example of llama.cpp:
+OpenCode's user configuration, `~/.config/opencode/opencode.json`, holds a provider that points
+at the gateway and names the inventory's chat models, here the example of llama.cpp:
 
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
-  "provider": { "llamacpp": {
-    "npm": "@ai-sdk/openai-compatible", "name": "Local gateway (llama-swap)",
-    "options": { "baseURL": "http://127.0.0.1:8080/v1", "apiKey": "{file:~/.local/state/ai-ctl/api-key}" },
+  "model": "local/qwen3-4b",
+  "providers": { "local": {
+    "name": "Local gateway (llama-swap)",
+    "package": "@opencode/ai/providers/openai-compatible",
+    "settings": { "baseURL": "http://127.0.0.1:8080/v1", "apiKey": "{file:~/.local/state/ai-ctl/api-key}" },
     "models": { "qwen3-4b": {
-      "name": "Qwen3 4B (local)", "reasoning": true, "interleaved": { "field": "reasoning_content" },
-      "limit": { "context": 6144, "output": 2048 }
+      "name": "Qwen3 4B (local)",
+      "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+      "limit": { "context": 8192, "output": 2048 }
     } }
-  } },
-  "model": "llamacpp/qwen3-4b", "small_model": "llamacpp/qwen3-4b", "share": "disabled"
+  } }
 }
 ```
 
-OpenCode reads ai-ctl's key from its file, `~` expanded and the final newline dropped (checked with
-OpenCode 1.19.0). Each model is named by its `id`, its `context` and `output` within its `ctx_size`;
-`reasoning` and `interleaved` send the reasoning back in the history. This context holds one exchange
-at most, OpenCode's own instructions and tools taking up to 5,767 tokens on an RTX 5090 Laptop: to work
-with it, raise `ctx_size`, measure `vram_mib` again, then raise `limit`. **`small_model` points at a
-local model**: OpenCode titles sessions with a remote one by default (gpt-5-nano through Zen), and data
-leaves the machine.
-
-OpenCode's install script (`https://opencode.ai/install`) downloads the latest release without checking
-it. Download the release's `opencode-linux-x64.tar.gz` instead, check its SHA-256 against the digest
-GitHub publishes, then give it to the script, `--binary <path> --no-modify-path`, for `~/.opencode/bin`.
+- **The key**: `{file:…}` puts the content of ai-ctl's file in `apiKey`, `~/` being the home
+  directory and the final newline dropped, and OpenCode sends it as a bearer token: its
+  configuration holds no key. A file that does not exist yet, before the first `ai-ctl up`, gives
+  an empty key.
+- **Each model** is named by its `id` in the inventory, and `model` names the default one,
+  `<provider>/<id>`.
+- **`limit`**: `context` is the model's window, which the gateway's `/v1/models` gives as
+  `context_length` ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)), and `output`
+  lies within it. Without it OpenCode takes a model outside its catalog for 200,000 tokens of
+  context and 32,000 of output. For a longer context, raise the model's `ctx_size`, measure its
+  budgets again ([models.md §6](models.md#6-measure-its-vram-and-ram)), then raise `limit`.
+- **`capabilities`**: a coding client works through tool calls, which every chat model of the
+  inventory is declared to take; `input` holds `"image"` too for a model that reads images.
+  Without it OpenCode assumes tools, text and images in, and text out.
 
 ### 4.3 OpenWebUI
 
 OpenWebUI, in a podman container, reaches the gateway at `http://10.0.2.2:8080/v1`.
-[openwebui.md](openwebui.md) says how to run it and set its chat, speech and images: the
-connection, the empty task model and autocomplete turned off among them.
+[openwebui.md](openwebui.md) says how to run it and set its chat, speech and images.
 
 ---
 
-## 5. Upstream and ai-ctl's Place
-
-### 5.1 Neighbouring Tools
-
-- **llama-swap**: a Go proxy, one binary and one YAML file, that starts and stops any
-  OpenAI-compatible server (llama.cpp, vLLM, a container) according to the `model` field, with idle
-  TTLs, a router that runs models together while their declared resources fit, health checks,
-  unload endpoints, `/running`, `/upstream/<model>` passthrough, a web UI and logs. It also fronts
-  whisper.cpp, audio.cpp, stable-diffusion.cpp and ComfyUI. **It is the gateway**
-  ([gpu/llama-swap.md](gpu/llama-swap.md)); it measures no VRAM: ai-ctl gives it each model's
-  budget.
-- **llama-benchy**: llama-bench-style measurements against any OpenAI-compatible endpoint — prompt
-  and generation speeds by context depth, TTFT, prefix caching.
-- **GuideLLM** (vLLM project, v0.9.0): load profiles, multi-turn conversations and TTFT/ITL
-  distributions against any OpenAI-compatible server.
-
-### 5.2 What ai-ctl Keeps
-
-| Piece | Why upstream does not cover it |
-|---|---|
-| `doctor` | The card and what it runs, driver, toolkit and compiler versions, CDI, the power profile, the display on the card, the RAM's protection, the models' files: outside llama.cpp's and llama-swap's scope |
-| Native builds | Exact commit, kernels for the machine's card, versioned builds with rollback, the CUDA 13.2 guard |
-| Gateway | llama-swap's configuration generated from the inventory, each model's VRAM budget in the `capacity` router's pool; the RAM's guard at each start; the gateway run between `up` and `down`, `down` returning once the VRAM is free |
-| Bench | What llama-server and Basalt alone report: an agent session's cached tokens, `timings.cache_n`, the drafts of speculative decoding from `/metrics`, and with each run its build, its flags and the card |
-
----
-
-## 6. Checklist
+## 5. Checklist
 
 - [ ] `ai-ctl doctor` without a failure, a CUDA toolkit other than 13.2 among its checks, and
       without these warnings, which leave its exit code at 0: the display on the NVIDIA card where
@@ -282,9 +246,8 @@ connection, the empty task model and autocomplete turned off among them.
       log does not say when `--fit` moved layers to the CPU ([models.md §6](models.md#6-measure-its-vram-and-ram))
 - [ ] A model with an MTP head: `ai-ctl bench run` shows drafts proposed and accepted
 - [ ] `timings.cache_n` high from an agent's second turn on
-- [ ] Same model ID in OpenCode's `model` **and** `small_model`; OpenWebUI's task model left
-      empty
-- [ ] OpenWebUI autocomplete off
+- [ ] OpenWebUI set as [openwebui.md §4](openwebui.md#4-chat) says, its task models and its
+      autocomplete among its settings
 
 ---
 
@@ -293,6 +256,5 @@ connection, the empty task model and autocomplete turned off among them.
 - [llama-swap](https://github.com/mostlygeek/llama-swap), [the `capacity` router (#1242)](https://github.com/mostlygeek/llama-swap/pull/1242), [configuration reference](https://github.com/mostlygeek/llama-swap/blob/v285/docs/config.example.yaml), [its guide on CORS](https://github.com/mostlygeek/llama-swap/blob/v285/docs/kb/guides/api-integration/cors.md)
 - [llama.cpp — llama-server's routes and key, `tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp)
 - [llama.cpp issue #21255 — CUDA 13.2 and IQ3_S](https://github.com/ggml-org/llama.cpp/issues/21255)
-- [llama-benchy (NVIDIA forums)](https://forums.developer.nvidia.com/t/new-tool-llama-benchy-llama-bench-style-benchmarking-for-any-llm-backend-vllm-sglang-llama-cpp-etc/356698)
-- [GuideLLM](https://github.com/vllm-project/guidellm), at v0.9.0: its [multi-turn guide](https://github.com/vllm-project/guidellm/blob/v0.9.0/docs/en/guides/multiturn.md)
-- [OpenCode — provider configuration](https://opencode.ai/docs/providers/)
+- [Basalt — Qwen4-35B-A3B's routed experts, its guide of the model](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/models/qwen4-35b-a3b.md), at v0.11.0
+- [OpenCode](https://github.com/anomalyco/opencode), at v2.6.7: [its guide of models, a local OpenAI-compatible server and what it assumes of a model](https://github.com/anomalyco/opencode/blob/v2.6.7/services/site/src/docs/content/models.mdx), [its guide of the configuration, the files' places and `{file:…}`](https://github.com/anomalyco/opencode/blob/v2.6.7/services/site/src/docs/content/config.mdx), [a provider's keys, `packages/schema/src/config/provider.ts`](https://github.com/anomalyco/opencode/blob/v2.6.7/packages/schema/src/config/provider.ts), [a file's content in the configuration, `packages/core/src/config/variable.ts`](https://github.com/anomalyco/opencode/blob/v2.6.7/packages/core/src/config/variable.ts)

@@ -35,7 +35,8 @@ v0.11.0.
   warns and starts, a conversation then running out of room before the context's end. The vision
   tower, with `--vision dynamic`, borrows VRAM for the image it reads and holds none between images.
   `--mmap-experts`, for `qwen4exp` alone, reads Qwen4-35B-A3B's experts from the pack's file rather
-  than from a copy in RAM, slower to prefill; its n-gram table, most of the file, is read from the
+  than from a copy in RAM, the first rounds after a start running slower while its pages are read
+  in; its n-gram table, most of the file, is read from the
   disk either way. Past conversations stay in RAM, which a model's `ram_mib` counts
   ([models.md §6](../models.md#6-measure-its-vram-and-ram)).
 - **An image after a full context.** On the 27B, the encoder takes its memory beside the

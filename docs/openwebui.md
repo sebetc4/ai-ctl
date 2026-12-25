@@ -61,7 +61,7 @@ first.
 ## 3. The Key
 
 Every request that reads data or runs a model needs ai-ctl's key
-([stack.md §4](stack.md#4-client-configuration)).
+([security.md §3](security.md#3-the-api-key)).
 OpenWebUI holds it in five settings, each pasted by hand: the chat's connection (§4), speech to
 text (§5), text to speech (§6), image generation and image editing (§7). Copy it to the clipboard
 without showing it:
@@ -72,7 +72,7 @@ tr -d '\n' < ~/.local/state/ai-ctl/api-key | wl-copy
 
 When the key changes, paste it again in all five. Never type it into a login prompt a browser
 shows for the gateway, llama-swap's web UI signing in by a form of its own
-([stack.md §4](stack.md#4-client-configuration)).
+([security.md §3](security.md#what-it-does-not-guard)).
 
 ---
 
@@ -266,4 +266,5 @@ without restarting anything.
   the languages `whisper-server` knows, by code and by name.
 - [podman 5.8.11 — `podman run --network`](https://github.com/podman-container-tools/podman/blob/v5.8.11/docs/source/markdown/options/network.md),
   for `slirp4netns` and `allow_host_loopback`.
-- [stack.md §4](stack.md#4-client-configuration) for the key and the gateway's API.
+- [security.md §3](security.md#3-the-api-key) for the key, and
+  [stack.md §4](stack.md#4-client-configuration) for the gateway's API.

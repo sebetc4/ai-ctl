@@ -51,9 +51,8 @@ of the digest, which no registry can move as it moves a tag, and `ai-ctl up` war
 by its tag only.
 
 - `--security-opt label=disable`: under SELinux, a confined container reads the models only when
-  their directory carries a container's label, and did not initialise NVML through the CDI device
-  (podman 5.8). Without SELinux separation it does both, and no label on the host changes; the
-  container stays rootless and the mount read-only.
+  their directory carries a container's label. Without SELinux separation it reads them as they
+  are, and no label on the host changes; the container stays rootless and the mount read-only.
 - `--network host`: the server binds `127.0.0.1:${PORT}` as a native build does, with no port
   forwarder between the gateway and the server the bench measures.
 - `--no-healthcheck`: the image's `HEALTHCHECK` probes `localhost:8080`, which on the host's
@@ -118,14 +117,18 @@ own defaults until a model needs otherwise.
 - **`reasoning-effort`** sets the level a model's template reasons at when a request gives none:
   `minimal`, `low`, `medium`, `high`, `xhigh` or `max`, as the template knows them. A model whose
   default is its longest is slow on a small card.
-- **Speculative decoding**, for a model that comes with an MTP head: the head as its
-  `model-draft` file, `spec-type = "draft-mtp"`, and `spec-draft-n-max`, the tokens drafted a
-  step, 3 by default. `ai-ctl bench run` gives the share of drafts accepted, from `/metrics`
+- **Speculative decoding**, for a model that comes with an MTP head: `spec-type = "draft-mtp"`,
+  which takes the head inside the model's own GGUF, or the one a `model-draft` file of the model
+  holds when it has one, and `spec-draft-n-max`, the tokens drafted a step, 3 by default.
+  `ai-ctl bench run` gives the share of drafts accepted, from `/metrics`
   (`llamacpp:spec_decode_num_accepted_tokens_total` against
   `llamacpp:spec_decode_num_draft_tokens_total`): compare the speeds of one run a value.
-- **An edited history**: llama-server keeps checkpoints of a slot's context (`ctx-checkpoints`, 32
-  a slot by default), and a client that changes the beginning of a conversation, as a compaction
-  does, restarts from the nearest one rather than from nothing.
+- **An edited history**: for a client that changes the beginning of a conversation, as a
+  compaction does, llama-server keeps the part both versions start with and computes the rest
+  again. A model whose memory cannot be cut back at any position, one with a sliding attention
+  window or a recurrent or hybrid memory, gets checkpoints of its slot's context
+  (`ctx-checkpoints`, 32 a slot by default) and restarts from the last one that lies before the
+  change, from nothing when none does.
 - **Idle unload**: the gateway's `ttl` stops an idle model's server, which frees the card
   entirely; the next request starts it again. llama-server's own `sleep-idle-seconds` is not used:
   it keeps the process and loads the model again at the next request, whatever else holds the card
@@ -137,7 +140,8 @@ own defaults until a model needs otherwise.
 
 - [llama.cpp — llama-server's README (options, API)](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/README.md), [its options, `common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/common/arg.cpp)
 - [llama.cpp — CUDA Dockerfile](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/.devops/cuda.Dockerfile), [image workflow](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/.github/workflows/docker.yml), [CUDA architectures](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/ggml/src/ggml-cuda/CMakeLists.txt)
-- [llama.cpp — the prompt cache, `tools/server/server-slot-sched.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-slot-sched.cpp)
+- [llama.cpp — the prompt cache, `tools/server/server-slot-sched.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-slot-sched.cpp), [the context checkpoints, `tools/server/server-context.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-context.cpp)
+- [llama.cpp — speculative decoding, `docs/speculative.md`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/docs/speculative.md), [where the MTP head is read from, `common/speculative.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/common/speculative.cpp)
 - [llama.cpp issue #21255 — CUDA 13.2 and IQ3_S](https://github.com/ggml-org/llama.cpp/issues/21255)
 - [llama.cpp issue #29680 — keep-alive advertised, connection closed after a stream](https://github.com/ggml-org/llama.cpp/issues/29680)
 - [llama-swap issue #1205 — 502 `proxy error: EOF` after a streamed response](https://github.com/mostlygeek/llama-swap/issues/1205), [PR #1211 — `disableKeepAlives`](https://github.com/mostlygeek/llama-swap/pull/1211)
