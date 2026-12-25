@@ -89,22 +89,27 @@ shows for the gateway, llama-swap's web UI signing in by a form of its own
 A connection speaks Chat Completions (`/v1/chat/completions`), and the Responses API
 (`/v1/responses`) once its **API Type** is switched to **Responses**. OpenWebUI calls
 tools natively: every chat carries its built-in tools, some 7K tokens, evaluated on a chat's first
-message and taken from the cache after it, so a chat model needs a `ctx_size` well above that. With
-a chat's first message it also sends a short task request, for the chat's title. Reasoning and
-answer are streamed.
+message and taken from the cache after it, so a chat model needs a `ctx_size` well above that.
+After each answer it sends a task request for follow-up questions, and after a chat's first
+answer one for the chat's title and one for its tags, each on by default. Reasoning and answer
+are streamed.
 
 **Admin → Models** lists every model the gateway serves, the speech and image
 models included, and the chat's model selector offers them all, though none of them can chat.
 Turn off every model but the chat models: the selector then offers them alone. Speech and images name their model in their own settings (§5 to §7), which
 do not read this list. A model added to the inventory appears turned on.
 
-**Admin → Interface**, **Tasks**:
+**Admin → Interface**:
 
-- **Task Model** left empty, which OpenWebUI reads as the current chat
-  model: a title or a follow-up never swaps in another model. Naming one model there would load
-  it after every chat with the other.
-- **Autocomplete Generation** off: it sends a request at every pause
-  in typing. Keep **Title Generation**.
+- Under **Tasks**, **Task Model**: its two fields, **Local Task Model** and **External Task
+  Model**, left on **Current Model**, the chat's own: a title or a follow-up never swaps in
+  another model. A model chosen there would be loaded after every answer of another one.
+- Under **Generation**, **Title Generation**, **Follow Up Generation** and **Tags Generation**
+  each turn one of the task requests off for every user; **Personal → Interface** holds each
+  user's own switches, **Title Auto-Generation**, **Follow-Up Auto-Generation** and **Chat Tags
+  Auto-Generation**.
+- **Autocomplete Generation**, in the same section, left off: it sends a request at every pause
+  in typing.
 
 With `parallel = 1` on a llama-server model, a question asked while an agent runs waits for the
 agent to finish
@@ -121,7 +126,7 @@ agent to finish
 | **Speech-to-Text Engine** | `OpenAI` |
 | **API Base URL** | `http://10.0.2.2:8080/v1` |
 | **API Key** | ai-ctl's key |
-| **Request Format** | Multipart, as set by default |
+| **Request Format** | **Multipart Upload**, as set by default |
 | **STT Model** | `whisper-large-v3-turbo`, typed |
 
 **Personal → Audio**, **STT Settings**:

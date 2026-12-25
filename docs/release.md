@@ -11,18 +11,18 @@ rootless podman.
 
 A release is an annotated tag `vX.Y.Z` on the commit of `main` where `Cargo.toml` holds
 `version = "X.Y.Z"` and `CHANGELOG.md` heads its entry `## X.Y.Z — YYYY-MM-DD`; while in work, the
-entry reads `## X.Y.Z — unreleased`. The tag's message is that entry's lines, which the workflow
-publishes as the release's notes; it refuses a tag that is not annotated:
+entry reads `## X.Y.Z — unreleased`. The tag's message is the tag's name, an empty line, then
+that entry's lines. The workflow publishes it whole as the release's notes; it refuses a tag that
+is not annotated, and neither it nor the guard reads what the message says:
 
 ```bash
-git tag -a vX.Y.Z -F entry.md   # entry.md: the lines of the version's entry
+git tag -a vX.Y.Z -m vX.Y.Z -m "$(sed -n '/^## X\.Y\.Z — /,/^## /{/^## /!p}' CHANGELOG.md)"
 git push origin main vX.Y.Z
 ```
 
 The push of the tag runs the workflow `.github/workflows/release.yml` on GitHub Actions, in the
 public repository `sebetc4/ai-ctl`. It checks the tag, checks and builds ai-ctl, and publishes
-the binary `ai-ctl` with its `SHA256SUMS` on the tag's release, whose notes are the tag's message,
-the version's entry.
+the binary `ai-ctl` with its `SHA256SUMS` on the tag's release, whose notes are the tag's message.
 
 ---
 
@@ -81,7 +81,7 @@ it holds no clone: `gh`'s `--notes-from-tag` reads the tag from a clone, and ref
 | rustup-init | Its version in the URL and its SHA-256 | The `.sha256` beside it on `static.rust-lang.org/rustup/archive/<version>/` |
 | The Rust toolchain | `rust-toolchain.toml`'s version; rustup checks each component against its channel's manifest | `rust-toolchain.toml` and `Cargo.toml`'s `rust-version`, together ([toolchain.md §1](toolchain.md#1-requirements)) |
 | cargo-deny | Its musl release's version and SHA-256 | The `.sha256` published beside the release's archive, a developer's own `cargo-deny` moved to the same version |
-| llama-swap | ai-ctl's own pin, `ai-ctl gateway install` ([security.md §7](security.md#llama-swap-releases)) | Its newest release, before each release of ai-ctl |
+| llama-swap | ai-ctl's own pin, `ai-ctl gateway install` ([security.md §7](security.md#llama-swap-releases)) | `PINNED` in `src/domain/gateway.rs`: the release's number and the SHA-256 of its `linux_amd64` archive, read in the release's checksums file and found on the archive downloaded; a test checks it against that file's copy under `tests/fixtures/` |
 | The crates | `Cargo.lock`'s checksums, `--locked` | `cargo update`; the workflow's `cargo deny check` then judges them under `deny.toml` |
 
 Two inputs are not pinned, on purpose. The packages are Fedora 44's at the run, signed by
