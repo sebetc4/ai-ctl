@@ -217,7 +217,22 @@ pub fn render_compare(runs: &[Run]) -> String {
     out
 }
 
-/// The command lines and machines that differ between runs.
+/// What each run has of something, under `title`, unless they all have the
+/// same.
+fn differing(title: &str, values: Vec<String>) -> String {
+    if values.iter().all(|value| value == &values[0]) {
+        return String::new();
+    }
+    let rows: Vec<Vec<String>> = values
+        .into_iter()
+        .enumerate()
+        .map(|(index, value)| vec![format!("#{}", index + 1), value])
+        .collect();
+    format!("\n{title}\n{}", table(&rows, "  "))
+}
+
+/// The command lines, machines and versions of ai-ctl that differ between
+/// runs: two versions may take a measure differently.
 fn differences(runs: &[Run]) -> String {
     let mut out = String::new();
     let lines: Vec<BTreeSet<&String>> = runs
@@ -254,15 +269,9 @@ fn differences(runs: &[Run]) -> String {
             )
         })
         .collect();
-    if machines.iter().any(|machine| machine != &machines[0]) {
-        out.push_str("\nMachines that differ\n");
-        let rows: Vec<Vec<String>> = machines
-            .into_iter()
-            .enumerate()
-            .map(|(index, machine)| vec![format!("#{}", index + 1), machine])
-            .collect();
-        out.push_str(&table(&rows, "  "));
-    }
+    out.push_str(&differing("Machines that differ", machines));
+    let versions = runs.iter().map(|run| run.setup.ai_ctl.clone()).collect();
+    out.push_str(&differing("ai-ctl versions that differ", versions));
     out
 }
 
@@ -670,6 +679,17 @@ GPU over depth, prefill, session, overhead
         let text = render_compare(&[run(), depth_only]);
         assert!(text.contains("\nGPU over depth\n"), "{text}");
         assert!(!text.contains("tokens per step"), "{text}");
+    }
+
+    #[test]
+    fn runs_made_by_different_versions_of_ai_ctl_name_them() {
+        let mut later = run();
+        later.setup.ai_ctl = "0.4.4".into();
+        let text = render_compare(&[run(), later]);
+        assert!(
+            text.contains("\nai-ctl versions that differ\n  #1  0.2.0\n  #2  0.4.4\n"),
+            "{text}"
+        );
     }
 
     #[test]

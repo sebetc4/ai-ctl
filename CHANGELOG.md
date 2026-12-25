@@ -14,6 +14,7 @@
 - `doctor`'s remedy for a missing NVIDIA Container Toolkit names `docs/toolchain.md` §5, which gives NVIDIA's repository for the package: Fedora's own repositories do not hold it.
 - `bench run` measures the `prefill` scenario on a model whose reply opens on a token its server streams no text of, as Qwen3's `<think>` on llama-server v1.2.0, the inventory's llama.cpp example among them: the one token the scenario asks is timed at the end of its stream, where the run ended on `the stream ends without a token`, the scenarios after it never run.
 - `bench run` no longer times the load of a cached context in a fresh request on llama.cpp v1.2.0: the unmeasured request before a fresh one sends the fresh prompt itself, the cache allowed, where it sent a quarter of it, so that llama-server finds in its RAM cache (`--cache-ram`) no context closer to the prompt than its slot's, to load before it evaluates the prompt whole. The `prefill` scenario's time to the first token loses that load from its second repetition on, a quarter of a second of 27.5 s for 40K tokens on a 27B, and its speed, the server's own figure, is unchanged. A run takes longer: over its depths it evaluates the deepest prompt once more, and a scenario run alone its own prompt once more (`docs/bench.md`).
+- `bench compare` lists the versions of ai-ctl that made the runs when they differ, as it lists their command lines and their machines: two versions may take a measure differently, as the two entries above change the time to the first token.
 
 ## 0.4.3 — 2026-12-21
 

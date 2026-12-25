@@ -541,7 +541,9 @@ ai-ctl bench compare <RUN> <RUN>…
 ```
 
 Sets saved runs side by side, one table per measure. With two runs, a last column gives the
-second's change from the first.
+second's change from the first. Before the measures, it lists what differs between the runs: their
+command lines, their machines, and the versions of ai-ctl that made them, two of which may take a
+measure differently, as the changelog says of each.
 
 | Argument | Meaning |
 |---|---|
