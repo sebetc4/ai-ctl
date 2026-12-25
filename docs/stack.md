@@ -194,7 +194,8 @@ gateway's models: files in, a file out, one line back.
 - A client that speaks the Anthropic protocol uses `/v1/messages`; the Responses API is at
   `/v1/responses`, on both engines.
 - **Per request**, on llama-server; Basalt names the fields it takes beyond OpenAI's in its
-  OpenAPI document, `/upstream/<model>/openapi.json` through the gateway:
+  OpenAPI document, `/upstream/<model>/openapi.json` through the gateway once the model is
+  loaded, a request for a file starting none ([gpu/llama-swap.md](gpu/llama-swap.md)):
   - `reasoning_effort`: `none` turns thinking off; the other levels go to the template. Use
     `none` or `low` for simple tasks.
   - `response_format` with a `json_schema` for structured, guaranteed-valid output.
@@ -238,10 +239,6 @@ OpenCode's install script (`https://opencode.ai/install`) downloads the latest r
 it. Download the release's `opencode-linux-x64.tar.gz` instead, check its SHA-256 against the digest
 GitHub publishes, then give it to the script, `--binary <path> --no-modify-path`, for `~/.opencode/bin`.
 
-Checked with OpenCode 1.19.0 through the gateway, on an RTX 5090 Laptop's 27B: `grep`, `read`,
-`edit` with multi-line code and `bash` calls, a continued session and its title, with no template
-error; the turn after a tool call reuses the whole context.
-
 ### 4.3 OpenWebUI
 
 OpenWebUI, in a podman container, reaches the gateway at `http://10.0.2.2:8080/v1`.
@@ -263,8 +260,8 @@ connection, the empty task model and autocomplete turned off among them.
   budget.
 - **llama-benchy**: llama-bench-style measurements against any OpenAI-compatible endpoint — prompt
   and generation speeds by context depth, TTFT, prefix caching.
-- **GuideLLM** (vLLM project): load profiles and TTFT/ITL distributions against any
-  OpenAI-compatible server; no multi-turn mode found.
+- **GuideLLM** (vLLM project, v0.9.0): load profiles, multi-turn conversations and TTFT/ITL
+  distributions against any OpenAI-compatible server.
 
 ### 5.2 What ai-ctl Keeps
 
@@ -273,15 +270,16 @@ connection, the empty task model and autocomplete turned off among them.
 | `doctor` | The card and what it runs, driver, toolkit and compiler versions, CDI, the power profile, the display on the card, the RAM's protection, the models' files: outside llama.cpp's and llama-swap's scope |
 | Native builds | Exact commit, kernels for the machine's card, versioned builds with rollback, the CUDA 13.2 guard |
 | Gateway | llama-swap's configuration generated from the inventory, each model's VRAM budget in the `capacity` router's pool; the RAM's guard at each start; the gateway run between `up` and `down`, `down` returning once the VRAM is free |
-| Bench | Multi-turn agent sessions measured through `timings.cache_n`, the drafts of speculative decoding from `/metrics`, and the runtime of each run — which neither llama-benchy nor GuideLLM records |
+| Bench | What llama-server and Basalt alone report: an agent session's cached tokens, `timings.cache_n`, the drafts of speculative decoding from `/metrics`, and with each run its build, its flags and the card |
 
 ---
 
 ## 6. Checklist
 
-- [ ] `ai-ctl doctor` without a failure: among its checks, a CUDA toolkit other than 13.2, the
-      display off the NVIDIA card where the machine has an integrated GPU, mains power and the
-      profile `performance`, and for the image runtime a CDI specification on the loaded driver
+- [ ] `ai-ctl doctor` without a failure, a CUDA toolkit other than 13.2 among its checks, and
+      without these warnings, which leave its exit code at 0: the display on the NVIDIA card where
+      the machine has an integrated GPU, battery power or a profile other than `performance`, and
+      for the image runtime a CDI specification of another driver than the one loaded
 - [ ] Each model's two budgets measured on this card, a llama-server model with `fit = "off"`: its
       log does not say when `--fit` moved layers to the CPU ([models.md §6](models.md#6-measure-its-vram-and-ram))
 - [ ] A model with an MTP head: `ai-ctl bench run` shows drafts proposed and accepted
@@ -298,5 +296,5 @@ connection, the empty task model and autocomplete turned off among them.
 - [llama.cpp — llama-server's routes and key, `tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp)
 - [llama.cpp issue #21255 — CUDA 13.2 and IQ3_S](https://github.com/ggml-org/llama.cpp/issues/21255)
 - [llama-benchy (NVIDIA forums)](https://forums.developer.nvidia.com/t/new-tool-llama-benchy-llama-bench-style-benchmarking-for-any-llm-backend-vllm-sglang-llama-cpp-etc/356698)
-- [GuideLLM](https://github.com/vllm-project/guidellm)
+- [GuideLLM](https://github.com/vllm-project/guidellm), at v0.9.0: its [multi-turn guide](https://github.com/vllm-project/guidellm/blob/v0.9.0/docs/en/guides/multiturn.md)
 - [OpenCode — provider configuration](https://opencode.ai/docs/providers/)

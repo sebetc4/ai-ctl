@@ -38,9 +38,10 @@ v0.11.0.
   than from a copy in RAM, slower to prefill; its n-gram table, most of the file, is read from the
   disk either way. Past conversations stay in RAM, which a model's `ram_mib` counts
   ([models.md §6](../models.md#6-measure-its-vram-and-ram)).
-- **An image after a full context.** The encoder takes its memory beside the conversation the card
-  holds: a context sized to fill the card leaves it none, and the request is refused,
-  `no device memory for the image encoder`. So a model that reads
+- **An image after a full context.** On the 27B, the encoder takes its memory beside the
+  conversation the card holds: a context sized to fill the card leaves it none, and the request is
+  refused, `no device memory for the image encoder`. On Qwen4-35B-A3B it borrows slots of the
+  expert cache, and a request they cannot serve is refused as needing them. So a model that reads
   images is given a `ctx_size` that leaves the encoder its room, and its `vram_mib` is read while
   it reads an image at the end of a full conversation.
 - **While it loads and when it fails.** With `--health-loading 503`, which ai-ctl gives, `/health`

@@ -12,7 +12,7 @@ at `v0.9.9`, with ai-ctl's patch applied.
 ## 1. The Project
 
 - **Repository.** `https://github.com/0xShug0/audio.cpp.git`, Apache-2.0, "Copyright 2026 ShugoAI
-  LLC". Its README counts more than a hundred audio models.
+  LLC". Its README counts 185 families of audio models.
 - **Releases.** The releases are the tags `vX.Y.Z`, beside suffixed tags
   (`v0.9.2-drama3-base-small`), older `release-0.N` tags and test tags. A strict `vX.Y.Z` pattern
   picks the plain releases.
@@ -39,7 +39,9 @@ at `v0.9.9`, with ai-ctl's patch applied.
 
 ## 3. Serving
 
-- **Configuration.** The models come from a JSON file, `--config <server.json>`. ai-ctl writes
+- **Configuration.** The models come from a JSON file, `--config <server.json>`, whose entry
+  `--model`, `--model-id`, `--family`, `--task`, `--mode` and `--session-option` would write over
+  on the command line. ai-ctl writes
   `lazy_load: false`, `ui: false`, `voice_dir` when the model has voices, and one model with its
   `id`, `family`, `path` (a GGUF, or a directory of safetensors), and its `task`, `mode` and
   `session_options` when the inventory gives them; the server takes `task` for `tts` and `mode`
@@ -77,7 +79,8 @@ at `v0.9.9`, with ai-ctl's patch applied.
     `/v1/audio/transcriptions/live/details`, and `POST /v1/audio/transcriptions/details`,
     `/v1/batches/transcriptions` and `/v1/audio/alignments`.
   - `/v1/tasks/unload_models` and `/v1/tasks/unload_all_models`, which empty the server of its
-    model: llama-swap still counts it as running, and the next request loads it again.
+    model: llama-swap (v285), which follows the server's process, still counts it as running,
+    and the next request loads it again.
 - **Routes it refuses.** `/v1/models/load` and `/unload` answer 403, the build holding no model
   manager; `/v1/ui/upload` and `/v1/ui/path-status` answer 403 with the UI off, as ai-ctl runs it.
 - **Transcription takes WAV only, judged by the upload's file name**: a name with another
@@ -92,7 +95,8 @@ at `v0.9.9`, with ai-ctl's patch applied.
 - **Behind llama-swap.** Each model runs as
   `audiocpp_server --config <file> --no-ui --host 127.0.0.1 --port ${PORT}`, with
   `checkEndpoint: /health`; the file is the one `up` writes for the model. The inventory refuses
-  the flags `config`, `host`, `port`, `no-ui`, `ui` and `ui-management`. The gateway routes
+  the flags `config`, `model`, `model-id`, `family`, `task`, `mode`, `session-option`, `host`,
+  `port`, `no-ui`, `ui` and `ui-management`. The gateway routes
   `/v1/audio/speech`, `/v1/audio/transcriptions` and `/v1/audio/voices?model=<id>` by their model,
   forwards `POST /audioapi/v1/tasks/run` as `/v1/tasks/run`, and reaches any other route by
   `/upstream/<model>/…` ([gpu/llama-swap.md](../gpu/llama-swap.md#what-llama-swap-offers)).
@@ -128,13 +132,14 @@ at `v0.9.9`, with ai-ctl's patch applied.
 A model's files are its publisher's when audio.cpp reads their format, failing that the project's
 own GGUF conversions in `audio-cpp/audio.cpp-gguf`, each checked as
 [models.md §3](../models.md#3-check-its-files) says. An entry names its `family`, which the server
-does not tell from the files, and its `task`.
+does not tell from the files, and its `task`. Four families among those v0.9.9 runs, as examples:
 
 - **Qwen3-TTS** (`qwen3_tts`) reads Qwen's own safetensors, the eight files of audio.cpp's package
-  `qwen3_tts_1_7b_base_safetensors`. It clones a voice, and a request without a reference fails
-  with 500, `Qwen3 base TTS requires voice clone reference audio`. The session option
-  `qwen3_tts.weight_type` quantizes at load (`native`, `f32`, `f16`, `bf16`, `q8_0`): two entries
-  over the same files serve two precisions. A request's `language` reaches the talker, `Auto` when
+  `qwen3_tts_1_7b_base_safetensors`. This variant, Base, clones a voice, and a request without a
+  reference fails with 500, `Qwen3 base TTS requires voice clone reference audio`; the family's
+  two others, CustomVoice and VoiceDesign, need none. The session option `qwen3_tts.weight_type`
+  quantizes at load (`native`, `f32`, `f16`, `bf16`, `q8_0`): two entries over the same files
+  serve two precisions. A request's `language` reaches the talker, `Auto` when
   the request gives none.
 - **Qwen3-ASR** (`qwen3_asr`), speech to text, reads Qwen's safetensors or a GGUF, and detects the
   language when the request gives none.
@@ -177,4 +182,5 @@ Read in OpenWebUI 0.13.0, in its audio router (Sources). Its speech-to-text requ
 ## Sources
 
 - [audio.cpp](https://github.com/0xShug0/audio.cpp) at `v0.9.9`: [`app/server/`](https://github.com/0xShug0/audio.cpp/tree/v0.9.9/app/server), its server; [`docs/gguf.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/gguf.md); [`model_specs/`](https://github.com/0xShug0/audio.cpp/tree/v0.9.9/model_specs), a file a family; [`docs/models/fish_audio.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/fish_audio.md)
+- [llama-swap](https://github.com/mostlygeek/llama-swap) at `v285`: [`internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go), its routes; [`internal/process/process_command.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/process/process_command.go), the process it follows
 - [OpenWebUI](https://github.com/open-webui/open-webui) at `v0.13.0`: [`backend/open_webui/routers/audio/__init__.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/routers/audio/__init__.py), its audio router

@@ -59,9 +59,10 @@ ai-ctl's three patches applied, and what it says of llama-swap at v285, the rele
   - The key and the origins: `--api-key`, `--api-key-file` and `--cors-origins` (§3).
   - The jobs' files: `--model-dir`, `--dgl-dir`, `--output-dir`, and `--autodl`, off by default
     (Jobs, below).
-- **Placement, `--auto-fit`, on by default.** Each component is placed by the free VRAM read at
-  the start: on the GPU first, then in RAM, then on disk, by its guide, rather than the start
-  failing. So a model started while another holds part of the card would run from RAM, slower: its
+- **Placement, `--auto-fit`, on by default.** Each component computes on the GPU, and the weights
+  that do not fit the free VRAM read at the start stay in RAM, then on disk, by its guide, rather
+  than the start failing. So a model started while another holds part of the card would run with
+  weights left in RAM, slower: its
   `vram_mib` is what keeps llama-swap from starting it there.
 - **The weights load before the server listens**, under the `--eager-load` ai-ctl gives it: it
   reads the weights the card and the RAM hold, then listens, and ends with 1 when the model does
@@ -155,8 +156,8 @@ ai-ctl's three patches applied, and what it says of llama-swap at v285, the rele
     no video route that reads the model from the body. By `/upstream/<model>/…` the submission
     reaches the server, whose `poll_url` lacks the `/upstream/<model>` a client must put back.
   - **llama-swap does not see a job run**: it counts the requests in flight, and a job has none
-    between two polls. Another client's request for another model stops the job's server at once,
-    the job lost, and so does its `ttl` when nobody polls. An image asked by
+    between two polls. Another client's request for a model that does not fit the card beside it stops
+    the job's server at once, the job lost, and so does its `ttl` when nobody polls. An image asked by
     `/v1/images/generations` has no such fault, its request staying open; with `?wait=true` a
     job's request stays open too, so that another client's request waits for the clip, and the
     `ttl` does not run under it.

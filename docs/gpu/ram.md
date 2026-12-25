@@ -70,8 +70,8 @@ counted for the starts that follow: podman puts its server in a group of its own
 
 ## When a Start Is Refused
 
-The client gets llama-swap's HTTP 500, `upstream command exited prematurely`, which does not give the
-reason. The gateway's log does (`ai-ctl logs`):
+The client gets llama-swap's HTTP 500, `upstream command exited prematurely` (v285), which does not
+give the reason. The gateway's log does (`ai-ctl logs`):
 
 ```text
 error: model `qwen3-4b` needs 1372 MiB of RAM and 1016 MiB are left for it: 3064 MiB are available, less the 2048 MiB kept for the rest of the machine (ram_reserve_mib)
@@ -116,7 +116,7 @@ Fedora's `-m 4` and `-M` both go: given a share and a size, `earlyoom` acts on t
 With no model running, it stops another program at the same threshold, a browser's tab for one. When it
 stops Basalt's engine alone, a request whose answer has not started gets a 503 that says so and a
 streamed chat under way an error then `[DONE]`, and the next one starts the engine again in the same
-scope, under the same limit.
+scope, under the same limit ([basalt.md §1](../llm/basalt.md#1-the-engine), v0.11.0).
 
 ---
 

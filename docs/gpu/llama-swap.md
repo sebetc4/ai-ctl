@@ -1,8 +1,8 @@
 # GPU Arbitration: llama-swap
 
 One NVIDIA card serves every local AI workload, and llama-swap is the only component that starts or
-stops a model's server on it. This document says how the card is shared, why llama-swap holds that
-role, what each model declares it can do, and what llama-swap does that ai-ctl relies on. The RAM's
+stops a model's server on it. This document says how the card is shared,
+what each model declares it can do, and what llama-swap does that ai-ctl relies on. The RAM's
 guard is in [ram.md](ram.md), who can reach the gateway in [security.md](../security.md). What it
 says of llama-swap is read at v285, the release ai-ctl pins.
 
@@ -112,8 +112,9 @@ what each model can do, and never chooses one for a client.
   its own in the inventory: `output`, `"image"` when absent or `"video"`, and `image_input`,
   true when absent, false for a model that takes no reference image nor first frame. Another
   kind's model that sets one is refused. A video model shows `output_modalities: ["video"]`
-  and `modality: "text+image->video"`; llama-swap has no flag for video among its
-  `capabilities`, which hold `vision` alone for it, so the modalities are what a client reads.
+  and `modality: "text+image->video"`, or `"text->video"` with `image_input = false`; llama-swap
+  has no flag for video among its `capabilities`, which hold `vision` alone for one that takes
+  images and nothing for the other, so the modalities are what a client reads.
   An image model with `image_input = false` shows `modality: "text->image"` and
   `image_generation` alone.
 - **`context`, the window of one request**: `ctx_size`, divided by `parallel` when the slots do
@@ -123,8 +124,9 @@ what each model can do, and never chooses one for a client.
   out, so that it never exceeds a slot's context. It also caps a slot at the model's training
   context, which the inventory does not read: within it, llama-server refuses no prompt shorter
   than the window (`n_ctx_slot` in `tools/server/server-context.cpp`, llama.cpp v1.2.0). Basalt's
-  window is its whole `ctx_size`: its slots share one pool of KV cells, which always holds one
-  conversation of the whole context ([llm/basalt.md](../llm/basalt.md#1-the-engine)).
+  window is its whole `ctx_size`: its slots share one pool of KV cells, which holds one
+  conversation of the whole context on a model that refuses to start otherwise
+  ([llm/basalt.md](../llm/basalt.md#1-the-engine)).
 - **`tools` for every llama-server and Basalt model.** A chat model of the inventory is taken to
   call tools, which a coding client needs ([stack.md §4.2](../stack.md#42-opencode)). The inventory
   has no field for a model that cannot, such as an embedding model.
@@ -137,18 +139,6 @@ what each model can do, and never chooses one for a client.
   model embeds in its file: the server answers, once its model has started.
 - **Out of the inventory's reach**: an `mmproj` that reads audio, which llama-server would serve,
   is declared as image; an `mmproj` given as a flag rather than a file is not counted.
-
----
-
-## Why llama-swap
-
-One controller a domain, audio, image or video beside the LLMs, would not know the others' state:
-it may start a server and load a model while the card is already taken, and nothing that only
-watches the card can make a client's request wait for the room it needs. The arbiter has to sit on
-the path of the requests, where it sees which model each one names, starts and stops the servers
-accordingly, and holds a request while its model loads. llama-swap is that proxy, and already
-speaks to each of the five servers: ai-ctl generates its configuration and adds no layer of its
-own between a client and a model.
 
 ---
 
@@ -187,8 +177,9 @@ own between a client and a model.
   `/running` lists the models loaded; `/logs/stream/<model>` streams one's output, which
   `ai-ctl logs <model>` reads. A model's `cmd` runs it, and `cmdStop` stops a container.
 - **Readiness**: llama-swap forwards to a model only once `GET <checkEndpoint>` answers 200 on its
-  port, asked without the key, and gives up after `healthCheckTimeout`, 120 s by default. Until
-  then a request waits.
+  port, asked without the key, and gives up after `healthCheckTimeout`, 120 s by default, counted
+  again each time a backend that reports its load's progress, as Basalt does in its 503, reports
+  another value. Until then a request waits.
 - **`hooks.on_startup.preload`** starts the models the inventory marks `preload = true` as the
   gateway starts, by sending each a `GET /`, and takes the model's state for the outcome: a model
   not ready after it leaves `failed to preload model <id>: not ready (status <n>)` in the log.
@@ -208,10 +199,11 @@ own between a client and a model.
   moves that one to another port, which another server may just have left.
 - **A port another server left in TIME-WAIT binds.** A backend that llama-swap stops closes its
   connections first, which leaves TIME-WAIT sockets on its port for 60 s. Every server ai-ctl
-  runs binds with `SO_REUSEADDR`, `llama-server`, `audiocpp_server` and Basalt by their own code,
+  runs binds with `SO_REUSEADDR`, `llama-server` (v1.2.0), `audiocpp_server` (v0.9.9) and Basalt
+  (v0.11.0) by their own code,
   `whisper-server` and `sd-server` by ai-ctl's `reuse-address.patch`
   ([security.md §7](../security.md#build-sources)), and so starts on such a port, whatever server
-  left it. Without the patch, a `whisper-server` binding with cpp-httplib's `SO_REUSEPORT` exits
+  left it. Without the patch, a `whisper-server` (v1.9.6) binding with cpp-httplib's `SO_REUSEPORT` exits
   there, "couldn't bind to server socket".
 
 **The activity store.** llama-swap keeps one line a request in a SQLite file, `store.path`, which
@@ -248,6 +240,7 @@ memory and go when it stops.
 
 - [llama-swap](https://github.com/mostlygeek/llama-swap), its [configuration reference](https://github.com/mostlygeek/llama-swap/blob/v285/docs/config.example.yaml), [routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go) and [`capacity` router, `internal/router/capacity.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/router/capacity.go)
 - [llama-swap #1242 — the `capacity` router](https://github.com/mostlygeek/llama-swap/pull/1242)
-- [llama.cpp — a slot's context, `tools/server/server-context.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-context.cpp)
-- [audio.cpp](https://github.com/0xShug0/audio.cpp)
-- [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
+- [llama.cpp — a slot's context, `tools/server/server-context.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-context.cpp), and [its listener, `tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp)
+- [audio.cpp — its listener, `app/server/http.cpp`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/app/server/http.cpp)
+- [whisper.cpp — the server's HTTP library, `examples/server/httplib.h`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/httplib.h)
+- [Basalt — its listener and its `/health`, `serve/handler.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/handler.py)
