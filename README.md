@@ -1,24 +1,94 @@
 # ai-ctl
 
-A command-line tool for local AI backends sharing a single NVIDIA GPU: diagnose the machine, build
-the backends natively, serve them through one gateway that arbitrates the VRAM, and benchmark them.
+A command-line tool that makes a Fedora machine with one NVIDIA card a local AI server: chat, speech
+to text, text to speech, images and video, every model behind one gateway that speaks OpenAI's and
+Anthropic's APIs. It diagnoses the machine, builds the engines for its card, runs the gateway,
+[llama-swap](https://github.com/mostlygeek/llama-swap), and measures the chat models.
 
-ai-ctl does not reimplement what the backends or the gateway already do — model switching, prompt
-caching, speculative decoding, OpenAI and Anthropic APIs, request routing. It covers what sits
-around them. It serves chat, speech-to-text, text-to-speech and images: the LLM stack is described
-in [docs/stack.md](docs/stack.md), the speech servers in [docs/audio/](docs/audio/), the image
-server in [docs/image/](docs/image/), the gateway's arbitration of the GPU in
-[docs/gpu/llama-swap.md](docs/gpu/llama-swap.md), and OpenWebUI's use of them all in
-[docs/openwebui.md](docs/openwebui.md).
+## What It Adds to llama-swap
+
+llama-swap starts a model's server at the request that names it, runs together the models whose
+declared memory fits the card, and stops an idle one. It reads a configuration written by hand, and
+takes each model's memory as declared: it measures none. ai-ctl is what stands around it, and does
+again nothing that it or the engines do: model switching, prompt caching, speculative decoding, the
+APIs, routing.
+
+| Part of ai-ctl | What it brings |
+|---|---|
+| `doctor` | The card, the driver, the CUDA toolkit, the compilers, the RAM, the builds, the models' files and the gateway checked, each problem with the command that fixes it |
+| `build` | llama.cpp, whisper.cpp, stable-diffusion.cpp, audio.cpp and Basalt compiled from their releases for the machine's card, each build kept beside the others, one command back to an older one |
+| `gateway install`, `up`, `down` | The llama-swap release ai-ctl pins, checked by its hash; its configuration written from one file, the inventory: each model's command, its VRAM budget, what it can do, and an API key every server asks for; nothing running outside `up` and `down`, and `down` returning once the card is free |
+| The RAM's guard, at the head of each model's command | A model that declares its RAM started only when the machine holds it, and every model run in a scope of its own that the kernel stops before the desktop: llama-swap decides no start on the RAM |
+| `status`, `logs` | The gateway, its models, the card's memory and the RAM in one reading; the log of every model |
+| `bench` | A chat model measured through the gateway: its speed by depth of context, a fresh prompt, the cache's reuse across an agent's turns, what the gateway adds, with the card's memory, heat and clocks |
+
+## Which Card Runs What
+
+One NVIDIA card, on Fedora, with any amount of VRAM and RAM. ai-ctl reads the card and builds for
+it; a model declares the memory it takes, and one the card or the RAM cannot hold is refused with
+its reason.
+
+| Cards | Engines |
+|---|---|
+| RTX 20, 30 and 40 series | llama.cpp (chat), whisper.cpp (speech to text), audio.cpp (speech, both ways), stable-diffusion.cpp (images and video) |
+| RTX 50 series | The same, and Basalt (chat), which runs on these cards alone |
+| Older than the RTX 20 series | None: CUDA 13 compiles for none of them, and `doctor` says so |
+
+Machines with several cards, AMD's and Intel's cards and other systems are not supported.
+
+## A First Answer
+
+From a fresh Fedora to a small chat model that answers, Qwen3-4B on llama.cpp, the first example of
+the inventory, for a card of 8 GB or more:
+
+1. **The driver, the CUDA toolkit and the compilers**, by
+   [docs/toolchain.md](docs/toolchain.md#2-fresh-install-fedora-44).
+2. **ai-ctl**, [built or installed](#build) as `~/.local/bin/ai-ctl`, then the inventory and the
+   checks, each with its fix:
+
+   ```bash
+   mkdir -p ~/models
+   ai-ctl init --models-dir ~/models
+   ai-ctl doctor
+   ```
+
+3. **The engine and the gateway:**
+
+   ```bash
+   ai-ctl build llama.cpp
+   ai-ctl gateway install
+   ```
+
+4. **The model**, by [docs/models.md](docs/models.md), whose commands are this example's: its
+   download at the commit the example names, the checks of its files, then its entry, uncommented
+   in `~/.config/ai-ctl/inventory.toml`.
+5. **The answer:**
+
+   ```bash
+   ai-ctl up
+   key() { printf 'Authorization: Bearer %s\n' "$(cat ~/.local/state/ai-ctl/api-key)"; }
+   key | curl -s -H @- -H 'Content-Type: application/json' http://127.0.0.1:8080/v1/chat/completions \
+     -d '{"model": "qwen3-4b", "messages": [{"role": "user", "content": "Say hello."}],
+          "reasoning_effort": "none"}' | jq -r '.choices[0].message.content'
+   ```
+
+[docs/models.md](docs/models.md) takes any other model the same way, down to the measure of the
+memory it declares: an example's budgets are those of the card it was measured on.
+[docs/openwebui.md](docs/openwebui.md) puts a chat interface in front of the gateway, and
+[docs/README.md](docs/README.md) indexes the rest: the LLM stack, the speech and image servers, how
+the card and the RAM are shared, security.
 
 ## Build
 
 The working tree, for development, with the Rust toolchain `rust-toolchain.toml` pins, which
-rustup installs at the first `cargo` command; the Makefile's targets run this build:
+rustup (`sudo dnf install rustup`, then `rustup-init`) installs at the first `cargo` command; the
+Makefile's targets run this build, and the last line installs it for the commands of this page:
 
 ```bash
+git clone https://github.com/sebetc4/ai-ctl && cd ai-ctl
 cargo build --release
 ./target/release/ai-ctl --help
+install -Dm 0755 target/release/ai-ctl ~/.local/bin/ai-ctl
 ```
 
 A release, what production runs: the binary the release workflow built and checked at the tag,
@@ -206,7 +276,7 @@ ai-ctl status               # the gateway, its models, the GPU memory and the RA
 ai-ctl status --json        # the same as one JSON document, for scripts and clients
 ai-ctl logs                 # the gateway's log, every model's output included
 ai-ctl logs -f              # follow it until the gateway stops
-ai-ctl logs qwen3.8-27b-basalt  # one model's output, then live, until Ctrl-C or the gateway stops
+ai-ctl logs qwen3-4b        # one model's output, then live, until Ctrl-C or the gateway stops
 ai-ctl down                 # unload the models and stop llama-swap; returns once their VRAM is free
 ```
 
@@ -248,8 +318,8 @@ runs, which `logs <model>` streams.
 
 ### Use the speech and image models
 
-The gateway serves them at OpenAI's routes, each request naming its model; the key goes to curl
-on its standard input, so that no command line shows it:
+The gateway serves them at OpenAI's routes, each request naming its model, here the inventory's
+examples; the key goes to curl on its standard input, so that no command line shows it:
 
 ```bash
 key() { printf 'Authorization: Bearer %s\n' "$(cat ~/.local/state/ai-ctl/api-key)"; }
@@ -258,23 +328,25 @@ key | curl -s -H @- http://127.0.0.1:8080/v1/audio/transcriptions \
   -F model=whisper-large-v3-turbo -F file=@speech.mp3
 
 key | curl -s -H @- -H 'Content-Type: application/json' http://127.0.0.1:8080/v1/audio/speech \
-  -d '{"model": "qwen3-tts", "input": "Bonjour.", "voice": "<voice>"}' > speech.wav
+  -d '{"model": "voxtral-4b-tts", "input": "Bonjour.", "voice": "fr_male"}' > speech.wav
 
 key | curl -s -H @- -H 'Content-Type: application/json' http://127.0.0.1:8080/v1/images/generations \
-  -d '{"model": "flux-3-image-klein", "prompt": "…", "size": "1024x1024", "response_format": "b64_json"}' |
+  -d '{"model": "qwen-image-2.1-turbo", "prompt": "…", "size": "1024x1024", "response_format": "b64_json"}' |
   jq -r '.data[0].b64_json' | base64 -d > image.png
 ```
 
-A cloning model's `voice` names a recording of the inventory's voice library; the models, their
-voices, sizes and times are in [docs/audio/](docs/audio/) and [docs/image/](docs/image/).
+A model with voices of its own, such as Voxtral, takes one of their names as `voice`; a model that
+clones a voice takes a recording of the inventory's voice library. Each server's routes and options
+are in [docs/audio/](docs/audio/README.md) and [docs/image/](docs/image/README.md).
 
 ### Benchmark a model
 
 ```bash
-ai-ctl bench run qwen3.8-27b-llama                    # every scenario, each measure made 5 times
-ai-ctl bench run qwen3.8-27b-llama --repeat 10 --scenario session
+ai-ctl bench run my-model                             # every scenario, each measure made 5 times
+ai-ctl bench run my-model --repeat 10 --scenario session
+ai-ctl bench run qwen3-4b --scenario depth            # one scenario, here on a context of 8192 tokens
 ai-ctl bench list                                     # the saved runs, oldest first
-ai-ctl bench compare 20261011T154305Z-qwen3.8-27b-llama 20261011T171210Z-qwen3.8-27b-llama
+ai-ctl bench compare 20261011T154305Z-my-model 20261011T171210Z-my-model
 ```
 
 `bench run` measures a llama-server or Basalt model the running gateway serves, through the gateway, with
@@ -300,11 +372,10 @@ does, and each fresh prompt first empties the conversations Basalt parked in RAM
 Every run also checks the drafts of speculative decoding each request reports against the server's
 `/metrics` counters, and reads the GPU every 250 ms: memory, temperature, SM clock, power, and
 what slowed the clocks down — the power limit, heat or the hardware. A column of its own gives the
-readings NVML puts down to a board or reliability policy: on this machine, those the power limit
-does not hold ([docs/bench.md](docs/bench.md)). Each request measured is printed on stderr as
-it is measured, the overhead's every ten requests each way, the run's tables on stdout. On the
-27B, a run of 5 repetitions takes about 6 minutes on Basalt and 16 on llama.cpp. A request that fails ends the run; the
-scenarios it completed before are saved, and the error names the saved run.
+readings NVML puts down to a board or reliability policy ([docs/bench.md](docs/bench.md#reading-the-gpu)).
+Each request measured is printed on stderr as it is measured, the overhead's every ten requests each
+way, the run's tables on stdout. A request that fails ends the run; the scenarios it completed before
+are saved, and the error names the saved run.
 
 A run refuses to start unless the gateway runs the configuration this ai-ctl gives from the
 inventory and the current builds, so that it records what it measures: the model's inventory entry, its source —
@@ -315,7 +386,7 @@ measure; with two runs, a last column gives the second's change from the first.
 
 ```text
 ~/.local/share/ai-ctl/bench/
-  20261011T154305Z-qwen3.8-27b.json    one run: its setup, its plan, every request's timings
+  20261011T154305Z-my-model.json    one run: its setup, its plan, every request's timings
 ```
 
 ### Shell completions
@@ -329,9 +400,9 @@ ai-ctl completions fish > ~/.config/fish/completions/ai-ctl.fish
 ## The Inventory
 
 The declarative list of what the gateway serves: backends, and the models they run, with their
-flags and VRAM budgets. ai-ctl generates the gateway configuration from it. The one
-`init` installs, [assets/inventory.toml](assets/inventory.toml), gives an example of each engine; the
-table below gives every key.
+flags and budgets. ai-ctl generates the gateway configuration from it. The one
+`init` installs, [assets/inventory.toml](assets/inventory.toml), gives an example of each engine, and
+[docs/models.md](docs/models.md) says how a model gets into it; the table below gives every key.
 
 ```toml
 version = 2
@@ -343,8 +414,7 @@ vram_margin_mib = 1024             # optional; GPU memory models running togethe
 ram_reserve_mib = 8192             # optional; RAM kept for everything that is not a model, here of 64 GiB
 expose = false                     # optional; true allows a listen address other machines reach
 
-[defaults.llama-server]            # flags every llama-server model gets
-flash-attn = "on"
+[defaults.llama-server]            # optional; flags every llama-server model gets
 parallel = 1
 no-mmproj-offload = true           # true passes the flag alone; false leaves it out
 
@@ -359,21 +429,21 @@ kind = "llama-server"
 source = { image = "ghcr.io/ggml-org/llama.cpp:server-cuda13-b11541@sha256:42e80867b03cc22e8cf744c07e0b3194f078838ab6c476095ecdc1621271ec95" }
 
 [[models]]
-id = "qwen3.8-27b-llama"           # the `model` clients request
+id = "qwen3-4b"                    # the `model` clients request
 backend = "llama-native"
-repo = "unsloth/Qwen3.8-27B-GGUF"  # for the `hf download` remedy
-dir = "llm/qwen3.8-27b"            # relative to models_dir
-ctx_size = 98304
-vram_mib = 20876
+repo = "unsloth/Qwen3-4B-GGUF"     # for the `hf download` remedy
+dir = "llm/qwen3-4b"               # relative to models_dir
+ctx_size = 8192
+vram_mib = 5618                    # its peak on the card, here an RTX 5090 Laptop's
+ram_mib = 1372                     # optional; its peak in RAM
 ttl = 1800                         # seconds idle before the gateway stops it
 preload = true                     # loaded as the gateway starts, before any request
 
 [models.files]                     # llama-server flag -> file in `dir`
-model = "Qwen3.8-27B-UD-Q4_K_M.gguf"
-mmproj = "mmproj-F16.gguf"
+model = "Qwen3-4B-Q8_0.gguf"
 
 [models.flags]                     # added to the defaults, overriding them
-cache-type-k = "q8_0"
+cache-ram = 1024
 ```
 
 | Key | Rule |
@@ -394,9 +464,9 @@ inventory breaks. A backend kind decides which model fields apply.
 
 ## Documentation
 
-[docs/README.md](docs/README.md) indexes the documentation by domain: the commands, the
-architecture, how the GPU is shared, security, the LLM stack, the speech and image servers,
-OpenWebUI and the build toolchain.
+[docs/README.md](docs/README.md) indexes the documentation by domain: the commands, the builds, the
+models, how the card and the RAM are shared, security, the LLM stack, the speech and image servers,
+OpenWebUI, the toolchain, a release and the architecture of the code.
 
 ## License
 

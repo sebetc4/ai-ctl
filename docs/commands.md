@@ -128,7 +128,7 @@ target of a link that points nowhere. Edit the installed inventory, or move it a
 one. It fails too when the machine's RAM cannot be read.
 
 ```bash
-ai-ctl init --models-dir /ai/models
+ai-ctl init --models-dir ~/models
 ```
 
 ## doctor
@@ -376,16 +376,16 @@ The JSON document, with the gateway running:
     "pid": 4242,
     "listen": "127.0.0.1:8080",
     "url": "http://127.0.0.1:8080",
-    "models": [{ "id": "qwen3.8-27b-basalt", "state": "ready", "loaded": true }],
+    "models": [{ "id": "qwen3-4b", "state": "ready", "loaded": null }],
     "configuration": { "state": "current", "reason": null },
-    "gpu_mib": 21877
+    "gpu_mib": 5618
   },
-  "gpu": { "used_mib": 22015, "usable_mib": 24075 },
-  "leftovers": [{ "pid": 991, "name": "llama-server", "mib": 21000 }],
+  "gpu": { "used_mib": 5640, "usable_mib": 24043 },
+  "leftovers": [],
   "ram": {
-    "available_mib": 37204,
+    "available_mib": 43738,
     "reserve_mib": 8192,
-    "models": [{ "id": "qwen3.8-27b-basalt", "ram_mib": 8896, "held_mib": 5837 }],
+    "models": [{ "id": "qwen3-4b", "ram_mib": 1372, "held_mib": 343 }],
     "earlyoom": "acts"
   }
 }
@@ -446,7 +446,7 @@ without an error.
 
 ```bash
 ai-ctl logs -f
-ai-ctl logs qwen3.8-27b-basalt
+ai-ctl logs qwen3-4b
 ```
 
 ## guard
@@ -521,8 +521,8 @@ in RAM, and on disk where `conversation-cache-disk-mib` is set, of every model i
 reply may end before the tokens asked ([bench.md](bench.md#basalt)).
 
 ```bash
-ai-ctl bench run qwen3.8-27b-llama
-ai-ctl bench run qwen3.8-27b-llama --repeat 10 --scenario depth --scenario prefill
+ai-ctl bench run my-model
+ai-ctl bench run my-model --repeat 10 --scenario depth --scenario prefill
 ```
 
 ### bench list
@@ -548,7 +548,7 @@ second's change from the first.
 | `RUN` | Two or more saved runs, as `bench list` names them; the first is the reference |
 
 ```bash
-ai-ctl bench compare 20261011T154305Z-qwen3.8-27b-llama 20261011T171210Z-qwen3.8-27b-llama
+ai-ctl bench compare 20261011T154305Z-my-model 20261011T171210Z-my-model
 ```
 
 ## completions

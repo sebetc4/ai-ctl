@@ -120,7 +120,7 @@ concurrent I/O operations, with `#[async_trait]` only where a port must be async
 |---|---|
 | Domain | Unit tests in the module |
 | Application | Use cases run against test doubles of their ports |
-| Infrastructure | Parsers and adapters tested on outputs captured on this machine, in `tests/fixtures/`, each listed with its capture in `tests/fixtures/README.md`: `nvcc`, `podman`, `/proc`, llama-swap's `/running` and `/logs/stream`, llama-server's and Basalt's `/props`, `/tokenize`, `/detokenize`, `/apply-template` and `/metrics`…; integration tests where the real dependency is cheap. The GPU is read through NVML, which no unit test calls; the binary's tests of `doctor`, `status` and `build list` load it, and assert nothing that depends on it |
+| Infrastructure | Parsers and adapters tested on outputs captured from the real tools, in `tests/fixtures/`, each listed with its capture in `tests/fixtures/README.md`: `nvcc`, `podman`, `/proc`, llama-swap's `/running` and `/logs/stream`, llama-server's and Basalt's `/props`, `/tokenize`, `/detokenize`, `/apply-template` and `/metrics`…; integration tests where the real dependency is cheap. The GPU is read through NVML, which no unit test calls; the binary's tests of `doctor`, `status` and `build list` load it, and assert nothing that depends on it |
 | Presentation | Rendering tests in the module; command-line parsing and the binary's commands in `tests/` |
 
 The tests follow four conventions:
@@ -189,6 +189,6 @@ processes only within the bounds `up` and `down` give them, and on the loopback.
 │   └── presentation/
 └── tests/               Integration and command-line tests
     ├── bin/             Programs the tests put first on PATH: the fake systemd-run of guard.rs
-    ├── fixtures/        Outputs captured on this machine, README.md listing each with its capture, and the tests' inventory
+    ├── fixtures/        Outputs captured from the real tools, README.md listing each with its capture, and the tests' inventory
     └── snapshots/       The gateway configurations generated for the tests' inventory
 ```

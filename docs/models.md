@@ -32,8 +32,10 @@ refused by `doctor`, `gateway config` and `up`.
 | Speech, both ways | audio.cpp | its own GGUF conversions, and the publisher's safetensors of some families ([audio/audio-cpp.md](audio/audio-cpp.md#5-models)) | RTX 20 to RTX 50 |
 | Images and video | stable-diffusion.cpp | GGUF and safetensors | RTX 20 to RTX 50 |
 
-**Its size.** The weights go to the card whole, so the files' size is a floor; a chat model's
-context adds to it, and an image model's largest image. As an example, on an RTX 5090 Laptop with
+**Its size.** A model served from the card holds its weights there, about the size of its files,
+then a chat model's context, or an image model's largest image. An engine can also keep part of a
+model in RAM, far slower: llama-server does so by itself when the card lacks room (§4), and
+stable-diffusion.cpp on its `offload-to-cpu`. As an example, on an RTX 5090 Laptop with
 llama.cpp v1.2.0: Qwen3-4B in Q8_0, a file of 4.0 GiB, takes 5618 MiB with a context of 8192 tokens,
 and Qwen3-1.7B in Q8_0, 1.7 GiB, takes 5710 MiB with one of 32,768. Only the measure of §6 says
 what a model takes on a given card.
@@ -63,15 +65,21 @@ directory under the inventory's `models_dir`, by use in the examples: `llm/`, `s
 REPO=unsloth/Qwen3-4B-GGUF
 FILES=(Qwen3-4B-Q8_0.gguf)
 DIR=~/models/llm/qwen3-4b
-# The commit the repository is at; write it down.
-REV=$(curl -sf "https://huggingface.co/api/models/$REPO" | jq -r .sha); echo "$REV"
+REV=22c9fc8a8c7700b76a1789366280a6a5a1ad1120   # the commit the inventory's example names
 hf download "$REPO" "${FILES[@]}" --revision "$REV" --local-dir "$DIR"
+```
+
+For a model of your own, the commit is the one its repository is at, to write down:
+
+```bash
+REV=$(curl -sf "https://huggingface.co/api/models/$REPO" | jq -r .sha); echo "$REV"
 ```
 
 A repository's `main` moves, a commit does not: the checks of §3 hold for the files of that commit,
 and a later download at it gives the same files. The inventory keeps no commit; its examples write
 each download's as a comment above the model, which is a good place for yours. A newer commit is
-checked the same way before it replaces the files.
+checked the same way before it replaces the files. The checks of §3 read `REPO`, `FILES`, `DIR` and
+`REV` as set here.
 
 ---
 
@@ -110,7 +118,7 @@ inserts links while the weights stay untouched, so the hash of a repackaged file
 the template is read and compared with the base model's. The base model is named on the
 repository's page; its template is its `chat_template.jinja`, or the `chat_template` of its
 `tokenizer_config.json`. llama.cpp's own reader comes with the clone `ai-ctl build llama.cpp` keeps,
-and `uvx` fetches what it needs:
+and `uvx`, of the package `uv` (`sudo dnf install uv`), fetches what it needs:
 
 ```bash
 BASE=Qwen/Qwen3-4B
@@ -184,6 +192,7 @@ files = { model = "Qwen3-4B-Q8_0.gguf" }
 
 [models.flags]
 cache-ram = 1024
+fit = "off"                        # until §6: a load the card cannot hold then fails
 ```
 
 - **`ctx_size`**, for a chat model, is the tokens one conversation holds, the model's own limit at
@@ -196,6 +205,11 @@ cache-ram = 1024
 - **`cache-ram`**, for a llama-server model, bounds the past conversations it keeps in RAM, in MiB.
   llama-server keeps 8192 by default, which a machine of 16 GB does not have to give
   ([llm/llama-cpp.md](llm/llama-cpp.md#7-settings-not-to-miss)).
+- **`fit = "off"`**, for a llama-server model, while it is measured. By default llama-server moves
+  layers to the CPU when the card lacks room for the model and 1024 MiB beside it, with no line in
+  its log (v1.2.0): the model answers, many times slower, and the budget read in §6 would be that of
+  a model partly in RAM. With `fit = "off"`, such a load fails, and `ai-ctl logs` shows
+  `cudaMalloc failed: out of memory`: lower `ctx_size`, or take a smaller file.
 
 The [README](../README.md#the-inventory) gives every key and each kind's own. Then `doctor` checks
 the entry and its files and names what is missing, the engine's build is made, once for an engine,
@@ -304,7 +318,8 @@ request does not fill them:
 - **On Basalt**, give it conversations that fill its context, each new, until two in a row add less
   than 64 MiB.
 
-**6. Write both** in the model's entry, then `ai-ctl down` and `ai-ctl up`. `doctor` no longer
+**6. Write both** in the model's entry, where `fit = "off"` may stay or go, then `ai-ctl down` and
+`ai-ctl up`. `doctor` no longer
 warns, models whose budgets fit together in the card may run together
 ([gpu/llama-swap.md](gpu/llama-swap.md#how-the-gpu-is-shared)), and `ai-ctl status` shows what the
 model holds of the RAM it declares. A budget holds for the entry as it was measured: a change of its
