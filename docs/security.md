@@ -81,8 +81,11 @@ the user, which can read everything ai-ctl reads.
   and KoboldCpp, `/metrics`, its logs, its monitor's data, the loading, unloading, pause and sleep
   of its model, and the six `POST` routes under `/api/salty/` and `/api/config/` by which its page
   reads and edits the file `config` names, which write nothing on a server started without one, as
-  ai-ctl's are. A `GET` that reads nothing asks no key: it gets 405 on a path that takes a `POST`
-  alone, 404 on a path with no handler.
+  ai-ctl's are. A `GET` that reads nothing asks no key: it gets 405 on the ten routes of the
+  model's APIs that take a `POST` alone, `/v1/chat/completions` and `/tokenize` among them, and
+  404 on the other paths without a `GET` handler, the model's controls and `/api/config/`
+  included, but those of an OpenAI API it does not serve, such as `/v1/embeddings`, which get the
+  401.
 
 Loopback keeps the network out, not the machine's other users: every local process reaches it.
 
@@ -159,7 +162,10 @@ variables of the environment `up` runs in pass to the backends, and llama-server
 more: `AIP_MODE=PREDICTION` moves it to the port `AIP_HTTP_PORT` names, 8080 by default, where
 llama-swap does not look for it, and `LLAMA_SERVER_ROUTER_PORT` has it refuse a browser's requests
 (`tools/server/server-http.cpp`). Neither opens it: its host and its key stay. Run `up` from an
-environment that sets none of them. A container gets only the variables `podman run --env` names.
+environment that sets none of them. A container gets less of it than a native server, which
+inherits it whole: `LLAMA_API_KEY`, which `podman run --env` names, and the proxy variables podman
+passes on by default, `http_proxy`, `https_proxy`, `ftp_proxy`, `no_proxy` and their upper-case
+forms (podman-run(1), `--http-proxy`), which may carry a proxy's credentials.
 
 ### What It Guards
 
@@ -216,8 +222,9 @@ log stream and use the GPU.
   used for browsing.** ai-ctl and the clients of §6 never need it.
 - **The gateway's port while the gateway is down.** Between `ai-ctl down` and `ai-ctl up`,
   `127.0.0.1:8080` is free, and any account can bind it, the port being above 1024. The clients
-  keep sending the key there: OpenCode reads the file and sends it as a bearer token, and
-  OpenWebUI does the same; a program can hold it back until `ai-ctl status --json` says the
+  keep sending the key there, as a bearer token: OpenCode, which reads it in the file, and
+  OpenWebUI, which holds it in its settings (§6); a program can hold it back until
+  `ai-ctl status --json` says the
   gateway runs at a loopback address and it has itself checked that the PID `status` gives,
   `gateway.pid`, holds the listening socket, which `status` does not look at. A process
   that holds the port gets the key, which
@@ -296,9 +303,11 @@ when it has no key. ai-ctl leaves both as they are: CORS guards nothing here.
 
 - **`allowedOrigins` is not access control**, as llama-swap's own guide *CORS and browser access*
   puts it. A request from an origin it does not list "is still handled
-  normally", only without CORS headers. A plain cross-origin `GET` sends no preflight, "so the
-  work happens and the result is thrown away"; so does a form `POST`. A list of origins hides
-  the answers from the other pages, and stops none of their requests.
+  normally", only without CORS headers. A list of origins stops, of another page's requests, those
+  the browser preflights, such as a `POST` with a JSON body: "the browser stops at the failed
+  `OPTIONS` and never sends the real request, so no model is loaded". One without a preflight, a
+  plain cross-origin `GET`, is sent all the same, "so the work happens and the result is thrown
+  away", and a client that is no browser ignores the list.
 - llama-swap strips the CORS headers an upstream sets on proxied responses, so a backend's own
   CORS headers never reach a page through the gateway. An empty `allowedOrigins` is refused at
   startup.
@@ -314,7 +323,7 @@ when it has no key. ai-ctl leaves both as they are: CORS guards nothing here.
 |---|---|---|
 | ai-ctl | Reads the file at each request; its health checks send none | ai-ctl's file |
 | OpenCode | `"apiKey": "{file:~/.local/state/ai-ctl/api-key}"` in `opencode.json` ([stack.md §4.2](stack.md#42-opencode)) | ai-ctl's file; OpenCode's configuration holds no key |
-| A program of your own | Reads the file at each request, and sends the key once `ai-ctl status --json` says the gateway runs at a loopback address and it has itself checked that the PID `status` gives holds the listening socket ([stack.md §4.1](stack.md#41-a-program-of-your-own)) | ai-ctl's file |
+| A program of your own | As you write it: it can read the file at each request, and hold the key back until `ai-ctl status --json` says the gateway runs at a loopback address and it has itself checked that the PID `status` gives holds the listening socket ([stack.md §4.1](stack.md#41-a-program-of-your-own)) | ai-ctl's file |
 | OpenWebUI | Pasted into five settings: its OpenAI connection, speech to text, text to speech, image generation and image editing ([openwebui.md §3](openwebui.md#3-the-key)) | Its volume, `open-webui` |
 
 A client that holds the key passes the gateway on to whoever uses the client. OpenCode's tools
@@ -429,21 +438,19 @@ newest tag chooses what it compiles, as with `build`, and it adds no check of it
 runs it; no timer or unit does. llama-swap is not among what it builds.
 
 Before the compile, the recipe's patches change the sources: `build.json` names them, and the
-build keeps a copy of each in its `patches/`. A release one of them no longer applies to is
-refused, so that no server is built without what its patch adds. A build made before its recipe
-gained a patch, set one of its CMake options or changed its value, such as llama.cpp's
-`LLAMA_USE_PREBUILT_UI=OFF`, or installed another Python, is not built as its recipe says: `doctor` reports such a current
-build, failing when the inventory runs its project, and `up` and `gateway config` refuse it when
-a model runs on it, each with `ai-ctl build <project> --ref <id> --force`, the build's full
-commit in place of an `<id>` named after its commit, or `ai-ctl build <project>` at the newest
-release when the project withdrew the release `<id>` or the recipe's patches, rebased since onto a
-newer release, no longer apply to it. Of the options ai-ctl sets for every project, the card's architecture alone,
-`CMAKE_CUDA_ARCHITECTURES`, is compared, with the machine's card: `doctor` reports a build made
-for another card, and `up` and `gateway config` refuse it, in the same way
-([builds.md](builds.md#build)). The others, such as the compilers' paths, are not compared, nor an
-option a recipe no longer sets, nor those it sets for a release alone, llama.cpp's `LLAMA_BUILD_IS_DEV=OFF`,
-which change what the server says of itself, not what it does. A patch is matched by its name: one rebased onto a newer release keeps its name
-and its change, and one whose change differs takes a new name.
+build keeps a copy of each in its `patches/`. A release one of them does not apply to is
+refused, so that no server is built without what its patch adds ([builds.md](builds.md#build)).
+A build made before its recipe gained a patch, set one of its CMake options or changed its value,
+such as llama.cpp's `LLAMA_USE_PREBUILT_UI=OFF`, or installed another Python, and one made for
+another card, is not what its recipe builds: `doctor` reports such a current build, and `up` and
+`gateway config` refuse it when a model runs on it, naming `ai-ctl build use` for a suitable build
+installed already, then the commands that build it again
+([commands.md](commands.md#gateway-config)). The check does not see everything: of the options
+ai-ctl sets for every project, it compares the card's architecture alone, not the others, such as
+the compilers' paths, nor an option a recipe no longer sets, nor those it sets for a release
+alone, llama.cpp's `LLAMA_BUILD_IS_DEV=OFF`, which change what the server says of itself, not what
+it does. A patch is matched by its name: one rebased onto a newer release keeps its name and its
+change, and one whose change differs takes a new name.
 
 llama.cpp is built with `LLAMA_USE_PREBUILT_UI=OFF`, so `llama-server` has no web UI. Left on,
 its build downloads the UI from the Hugging Face bucket `ggml-org/llama-ui`, falling back to the
@@ -502,8 +509,8 @@ decoders run in the server's processes, as the user.
   lets a submission answer once its job has ended, `?wait=true` on a route the key already
   guards, so that the gateway sees the model busy for the whole of a video; the held request
   takes one of the server's threads, and its client's leaving cancels the job. Its
-  `z-image-parts.patch` loads Z-Image's attention weights as their publisher splits them, in
-  three parts where the project's own loader reads the first alone. Its recipe builds it with
+  `z-image-parts.patch` changes how one model's weights are loaded, and nothing a request reaches
+  ([stable-diffusion-cpp.md §1](image/stable-diffusion-cpp.md#1-build)). Its recipe builds it with
   `SD_OPENSSL` off:
   a request holding the key can make `sd-server` download over HTTPS the model files a DGL script
   names, and without OpenSSL it answers 501, "this server was
@@ -526,7 +533,8 @@ else the first on the gateway's `PATH`, as the user and with llama-swap's enviro
 `AI_CTL_API_KEY` in it. It encodes a clip asked as `mp4` or `webm` and the `.flac`, `.mp3` and
 `.m4a` sounds a DGL script saves, and reads the sounds and videos a script loads by their path
 that the server's own readers, of WAV and AVI, do not take, any such file the user can read given
-to its demuxers. Each run is held to ffmpeg's format and protocol whitelists, a file or a pipe
+to its demuxers. A run that reads is held to ffmpeg's format and protocol whitelists, a file or a
+pipe; one that encodes takes the server's own samples or frames from a pipe, under no whitelist
 ([stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)).
 
 ### Models
@@ -587,7 +595,7 @@ runs no code of the repository, only `gh` on the build's artifact, its sum check
 | `~/.local/state/ai-ctl/` | 0700 | The state: every file below but the inventory |
 | `~/.local/state/ai-ctl/api-key` | 0600 | The key |
 | `~/.local/state/ai-ctl/gateway/gateway.json` | 0644 | The running gateway's record: PID, binary, address, no secret; removed when it stops |
-| `~/.local/state/ai-ctl/gateway/.lock` | 0644 | The lock `up`, `down`, `status`, `build prune` and `build --force` take, and what its last holder did, no secret |
+| `~/.local/state/ai-ctl/gateway/.lock` | 0644 | The lock `up`, `down` and `build prune` take, as do `build --force` and `build update` while they install over a build and `status` while it removes a stale record ([commands.md](commands.md#concurrency)), and what its last holder did, no secret |
 | `~/.local/state/ai-ctl/gateway/starts.json`, `starts.lock` | 0644 | The models the guard let start, each with its PID, its start time and its `ram_mib`, and the lock a start holds, no secret |
 | `~/.local/state/ai-ctl/gateway/llama-swap.yaml` | 0644 | The configuration `up` wrote, no secret |
 | `~/.local/state/ai-ctl/gateway/output/`, `gateway/dgl/`, `gateway/input/web-uploads/` | 0755, in a 0700 directory | What a DGL job of `sd-server` writes, and the scripts and media files a key holder saves, each folder created by the server at its first write, never emptied by ai-ctl |
