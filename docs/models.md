@@ -117,8 +117,13 @@ applies to every request, `tokenizer.chat_template`. A poisoned template changes
 inserts links while the weights stay untouched, so the hash of a repackaged file says nothing of it:
 the template is read and compared with the base model's. The base model is named on the
 repository's page; its template is its `chat_template.jinja`, or the `chat_template` of its
-`tokenizer_config.json`. llama.cpp's own reader comes with the clone `ai-ctl build llama.cpp` keeps,
-and `uvx`, of the package `uv` (`sudo dnf install uv`), fetches what it needs:
+`tokenizer_config.json`. llama.cpp's own reader, `gguf-py`, comes with the clone
+`ai-ctl build llama.cpp` keeps, and `uvx`, of the package `uv` (`sudo dnf install uv`), builds it and
+runs it. For that, `uvx` fetches from PyPI the reader's build backend, `poetry-core`, and the
+packages it asks for, `numpy`, `tqdm`, `pyyaml` and `requests`, with those they ask for in turn
+(llama.cpp v1.2.0, `gguf-py/pyproject.toml`), each at the newest version PyPI serves that day,
+under your own uv configuration: nothing pins them, and their code runs in your account
+([security.md §7](security.md#models)).
 
 ```bash
 BASE=Qwen/Qwen3-4B
@@ -333,7 +338,7 @@ is measured again.
 ## Sources
 
 - [Hugging Face Hub — the `hf` command-line tool](https://huggingface.co/docs/huggingface_hub/guides/cli)
-- [llama.cpp — `gguf-dump`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/gguf-py/gguf/scripts/gguf_dump.py), [the prompt cache, `tools/server/server-slot-sched.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-slot-sched.cpp)
+- [llama.cpp — `gguf-dump`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/gguf-py/gguf/scripts/gguf_dump.py), [what it is built with and asks for, `gguf-py/pyproject.toml`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/gguf-py/pyproject.toml), [the prompt cache, `tools/server/server-slot-sched.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-slot-sched.cpp)
 - [Basalt — a pack's chat protocol and template, its guide of Qwen4-35B-A3B](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/models/qwen4-35b-a3b.md), at v0.11.0
 - [Pillar Security — LLM backdoors at the inference level: poisoned templates](https://www.pillar.security/blog/llm-backdoors-at-the-inference-level-the-threat-of-poisoned-templates), [chat template backdoors across 18 models and 4 engines](https://www.pillar.security/blog/from-discovery-to-large-scale-validation-chat-template-backdoors-across-18-models-and-4-engines), [arXiv 2602.04653](https://arxiv.org/pdf/2602.04653v3)
 - [whisper.cpp — the models and their SHA-1](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/models/README.md)

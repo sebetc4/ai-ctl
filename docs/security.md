@@ -545,7 +545,10 @@ applies to every request, and a poisoned template changes the answers while the 
 untouched. Doctor's remedy for a missing model file is
 `hf download <repo> <files> --revision <commit> --local-dir <dir>`. `<commit>` stays a placeholder
 for a commit the user pins: a shell refuses the line as it stands. The remedy points to
-[models.md §3](models.md#3-check-its-files) for the SHA-256 and template checks. The same section compares
+[models.md §3](models.md#3-check-its-files) for the SHA-256 and template checks. The template check
+runs llama.cpp's reader of a GGUF through `uvx`, which fetches its build backend and its packages
+from PyPI at the newest version of each, with no lock and no digest, and runs them in the user's
+account: unlike Basalt's build above, nothing ai-ctl holds pins that code. The same section compares
 the template a Basalt pack carries, or the encoder Basalt renders the prompts of a pack of Qwen4's
 chat protocol with, with the publisher's.
 
