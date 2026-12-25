@@ -93,11 +93,23 @@ impl BackendKind {
                 "api-key",
                 "api-key-file",
             ],
-            // The server takes its models from the configuration ai-ctl
-            // writes, its UI off, and reads `--ui` wherever it stands.
-            BackendKind::AudiocppServer => {
-                &["config", "host", "port", "no-ui", "ui", "ui-management"]
-            }
+            // The server takes its model from the configuration ai-ctl
+            // writes, which these would write over, its UI off, and reads
+            // `--ui` wherever it stands.
+            BackendKind::AudiocppServer => &[
+                "config",
+                "model",
+                "model-id",
+                "family",
+                "task",
+                "mode",
+                "session-option",
+                "host",
+                "port",
+                "no-ui",
+                "ui",
+                "ui-management",
+            ],
             BackendKind::Basalt => &[
                 // `basalt serve`'s own: the pack, the Python it runs on, and
                 // the engine it gives the server, the build's.
@@ -1594,7 +1606,20 @@ mod tests {
             ),
             (
                 BackendKind::AudiocppServer,
-                &["config", "host", "port", "no-ui", "ui", "ui-management"],
+                &[
+                    "config",
+                    "model",
+                    "model-id",
+                    "family",
+                    "task",
+                    "mode",
+                    "session-option",
+                    "host",
+                    "port",
+                    "no-ui",
+                    "ui",
+                    "ui-management",
+                ],
             ),
         ];
         for (kind, flags) in reserved {

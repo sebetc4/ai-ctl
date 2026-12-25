@@ -10,6 +10,7 @@
 - The inventory `init` installs loads no model as the gateway starts. One installed by an earlier release still says `preload = true` for `qwen3.8-27b-basalt`, so that a first request for another model, such as an image, waits for the 27B to load, then to stop: to load it at its first request instead, remove that line from its model, then run `ai-ctl down` and `ai-ctl up`.
 - A model's way to the gateway is one document, `docs/models.md`: its choice by card, its download at a commit, the checks of its files, which leave `docs/stack.md`, its entry in the inventory and the measure of its two budgets; `doctor`'s remedies for a missing model file and for a model with no `ram_mib` name its sections. The documents describe ai-ctl on any card it supports: the models, the benches and the settings of the laptop it was built on are no longer in them, `docs/image/models.md` and `docs/bench-results.md` among those gone.
 - An inventory can no longer pass `listen-fd` to a model on Basalt: the flag, which Basalt v0.11.0 adds, has the server serve on a socket passed in and leave aside the address and the port ai-ctl gives it. `doctor`, `up` and `gateway config` refuse it with the other flags ai-ctl sets.
+- An inventory can no longer pass `model`, `model-id`, `family`, `task`, `mode` or `session-option` to a model on audio.cpp: on the command line, audio.cpp v0.9.9 writes them over the model of the configuration ai-ctl gives it, which the entry's own fields describe.
 
 ## 0.4.3 — 2026-12-21
 
