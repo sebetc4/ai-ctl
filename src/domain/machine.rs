@@ -308,7 +308,7 @@ impl Tool {
             Tool::Git => "sudo dnf install git",
             Tool::Podman => "sudo dnf install podman",
             Tool::NvidiaCtk => {
-                "sudo dnf install nvidia-container-toolkit   # from NVIDIA's repository"
+                "sudo dnf install nvidia-container-toolkit   # from NVIDIA's repository, docs/toolchain.md §5"
             }
             Tool::Uv => "sudo dnf install uv",
         }
@@ -353,7 +353,7 @@ pub(super) mod tests {
         assert_eq!(Tool::Uv.install(), "sudo dnf install uv");
         assert_eq!(
             Tool::NvidiaCtk.install(),
-            "sudo dnf install nvidia-container-toolkit   # from NVIDIA's repository"
+            "sudo dnf install nvidia-container-toolkit   # from NVIDIA's repository, docs/toolchain.md §5"
         );
     }
 
