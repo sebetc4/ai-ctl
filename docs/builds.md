@@ -51,6 +51,25 @@ tensor cores.
 llama.cpp, whisper.cpp, stable-diffusion.cpp and audio.cpp run on each of these cards; Basalt runs on
 the RTX 50 series alone, and `build` refuses it on another card, before any download.
 
+**A build's RAM.** A build runs one compile job per processor unless `--jobs` says otherwise, and its
+RAM is that of the jobs running together. As an example, on a machine of 24 threads building for an
+RTX 5090 Laptop with CUDA 13.5, 24 jobs:
+
+| Project, at | The build's peak | Its heaviest step |
+|---|---|---|
+| llama.cpp v1.2.0 | 10.2 GiB | 0.8 GiB |
+| whisper.cpp v1.9.6 | 11.5 GiB | 1.1 GiB |
+| stable-diffusion.cpp `master-1307-0a45f1e` | 27.1 GiB | 6.8 GiB, one CUDA kernel, `cute_attention.cu` |
+| audio.cpp v0.9.9 | 5.6 GiB | 0.9 GiB |
+| Basalt v0.11.0 | 12.0 GiB | 1.3 GiB |
+
+Count half a GiB a job, a little over one for stable-diffusion.cpp, and compare the product with
+the RAM available, which `ai-ctl status` gives: when it passes it, lower `--jobs`, as on a machine
+of 16 GB with many threads. stable-diffusion.cpp's kernel takes its 7 GiB whatever the jobs, an RTX
+20's architecture included: the build needs that much free with `--jobs 1`. A build short of RAM
+has a compiler killed, by the kernel or by `earlyoom`, and fails with the last lines of its log;
+nothing is installed, and the same command with fewer jobs builds it.
+
 Each project's recipe:
 
 | Project | Repository, and the submodules built | Release tags | Server | Smoke test | Device listing | Patches |
@@ -128,7 +147,7 @@ llama-swap            v285                 pinned v285                 current
 | `current` | At the newest release, or past it, as after a release its project withdrew |
 | `behind` | At an older release |
 | `not built` | No current build; one a `current` link names but that cannot be read is warned of on stderr, and counts as none |
-| `built from a commit` | Built through a `--ref` that no release names, or at a llama.cpp nightly `b<N>`, as ai-ctl built them before 0.3.1 |
+| `built from a commit` | Built through a `--ref` that no release names, a llama.cpp nightly `b<N>` among them |
 | `off its recipe: …` | At the newest release or past it, but built before its recipe applied a patch, set a CMake option or changed its Python, as `doctor` reports it |
 | `cannot read its releases: …` | The repository could not be read or holds no release, or ai-ctl has no recipe for the project; the other projects are still told |
 

@@ -1,9 +1,9 @@
 # Release
 
 How a release of ai-ctl is made, checked, built and published, what the workflow that does it
-pins and trusts, how each pin is renewed, and how production installs a release. The facts
-below were checked by the workflow's steps run in its image under rootless podman 5.8.9 on this
-machine on 2026-11-06, and by runs of the workflow on GitHub, the last on 2026-11-23.
+pins and trusts, how each pin is renewed, and how production installs a release. Fedora is the
+target: the workflow builds in Fedora 44's image, and its steps run the same in that image under
+rootless podman.
 
 ---
 
@@ -24,8 +24,9 @@ M62 of `docs/reviews/delivered-code/mutants.json` moved to that digest; the defa
 is read again against the copy `IGNORED_PATHS` holds in `src/domain/gateway_config.rs`, which
 replaces it; its `-version` output and checksums file are captured into `tests/fixtures/`; `llama-swap -validate` runs on the
 configuration's snapshots, their `store.path` pointed into an existing scratch directory, since
-`-validate` refuses a store whose directory does not exist or cannot be written, and the gateway runs end to end on this machine, a chat, a
-transcription, a speech, an image and a clip.
+`-validate` refuses a store whose directory does not exist or cannot be written, and the gateway
+runs end to end on a machine that serves a model of each kind, a chat, a transcription, a speech,
+an image and a clip.
 
 The push of the tag runs the workflow `.github/workflows/release.yml` on GitHub Actions, in the
 public repository `sebetc4/ai-ctl`. It checks the tag, checks and builds ai-ctl, and publishes
@@ -85,7 +86,7 @@ it holds no clone: `gh`'s `--notes-from-tag` reads the tag from a clone, and ref
 | Each action, `actions/checkout`, `upload-artifact`, `download-artifact` | Its commit, the version in a comment | `curl -fsSL https://api.github.com/repos/actions/<name>/git/ref/tags/<version>`, a release at least two weeks old |
 | rustup-init | Its version in the URL and its SHA-256 | The `.sha256` beside it on `static.rust-lang.org/rustup/archive/<version>/` |
 | The Rust toolchain | `rust-toolchain.toml`'s version; rustup checks each component against its channel's manifest | `rust-toolchain.toml` and `Cargo.toml`'s `rust-version`, together ([toolchain.md §1](toolchain.md#1-requirements)) |
-| cargo-deny | Its musl release's version and SHA-256 | The `.sha256` published beside the release's archive, and this machine's `cargo-deny` moved to the same version |
+| cargo-deny | Its musl release's version and SHA-256 | The `.sha256` published beside the release's archive, a developer's own `cargo-deny` moved to the same version |
 | llama-swap | ai-ctl's own pin, `ai-ctl gateway install` ([security.md §7](security.md#llama-swap-releases)) | Its newest release, before each release of ai-ctl (§1) |
 | The crates | `Cargo.lock`'s checksums, `--locked` | `cargo update`, reviewed by the review's dependency axis |
 
@@ -94,10 +95,9 @@ Fedora: its `updates` repository keeps the newest build alone, so a pinned versi
 at its next update, and they are the target's own packages. RustSec's advisory database, which
 `cargo deny check` fetches at each run, is meant to be the newest.
 
-Two builds of the same sources, in two fresh containers of the pinned image, gave the same
-binary, SHA-256 `760808cd…` on 2026-11-06. The run on GitHub gave another, `101221b4…`: the
-binary holds the paths of cargo's home, `/github/home/.cargo` on the runner, so a build compares
-with a build of the same home alone.
+Two builds of the same sources, in two fresh containers of the pinned image, give the same
+binary. A run on GitHub gives another: the binary holds the paths of cargo's home,
+`/github/home/.cargo` on the runner, so a build compares with a build of the same home alone.
 
 ---
 
@@ -123,9 +123,9 @@ repository.
 ## 5. Installing a Release
 
 Production runs a release's binary, the one the workflow checked, downloaded with GitHub's CLI,
-`gh`, from Fedora's repositories (`sudo dnf install gh`), logged in once by `gh auth login`, its
-token kept in the GNOME keyring. The binary is linked against Fedora 44's glibc and holds the shipped
-inventory and the patches; it needs no Rust toolchain.
+`gh`, from Fedora's repositories (`sudo dnf install gh`), logged in once by `gh auth login`. The
+binary is linked against Fedora 44's glibc and holds the inventory `init` installs and the patches;
+it needs no Rust toolchain.
 
 ```bash
 dir=$(mktemp -d)
@@ -144,17 +144,6 @@ to try a branch before its tag, comes the same way from the run's artifact:
 
 ## Sources
 
-- The workflow's steps, run in its image under rootless podman 5.8.9 on 2026-11-06: two runs, the
-  second green from end to end (roadmap `fresh-history-and-ci`, phase 2).
-- `actionlint` 1.7.12 on the workflow, 2026-11-06.
-- The run by hand on GitHub on 2026-11-06, on the roadmap's branch, green from
-  end to end, and its artifact installed by §5's command with `gh` 2.97.0, its sum checked, the
-  binary run on this machine.
-- The first run of a tag on GitHub, v0.2.0's, on 2026-11-06: the build job green, the release
-  job failed on `using --notes-from-tag with --repo is not supported`. The fixed step's two API
-  calls, run on this machine against that tag the same day, gave the notes `--notes-from-tag`
-  gives from a clone; `actionlint` 1.7.12, with its `shellcheck` 0.11.0, found nothing in the
-  fixed workflow. Its first run on GitHub is v0.2.0's tag in the repository made again that day.
-- The release notes of `actions/checkout` v7.0.1, `actions/upload-artifact` v7.0.2 and
-  `actions/download-artifact` v8.0.2.
-- The run by hand on GitHub on 2026-11-23: green from end to end.
+- [GitHub's CLI — `gh release create`](https://cli.github.com/manual/gh_release_create), [`gh release download`](https://cli.github.com/manual/gh_release_download)
+- [`actions/checkout`](https://github.com/actions/checkout), [`actions/upload-artifact`](https://github.com/actions/upload-artifact), [`actions/download-artifact`](https://github.com/actions/download-artifact)
+- [rustup — its archive of releases](https://static.rust-lang.org/rustup/archive/), [cargo-deny](https://github.com/EmbarkStudios/cargo-deny)
