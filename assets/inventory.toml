@@ -54,8 +54,10 @@ ram_reserve_mib = ${RAM_RESERVE_MIB}
 #files = { model = "Qwen3-4B-Q8_0.gguf" }
 #
 #[models.flags]
-# Past conversations kept in RAM, in MiB. llama-server keeps 8192 by default, more than a machine of 16 GB
-# has left for it: raise it with the RAM, and ram_mib with it.
+# Past conversations kept in RAM, in MiB, which ram_mib counts. llama-server keeps 8192 by default, more
+# than a machine of 16 GB has left for it. At 1024, a conversation that fills this context, 1152 MiB once
+# saved, is not kept, and is computed again when a client comes back to it: raise it with the RAM, and
+# ram_mib with it.
 #cache-ram = 1024
 
 
@@ -126,6 +128,8 @@ ram_reserve_mib = ${RAM_RESERVE_MIB}
 #id = "qwen-image-2.1-turbo"
 #backend = "sd-native"
 #dir = "image/qwen-image-2.1-turbo"
+# Its peak on the card while it makes an image of 4096×4096, the largest sd-server makes; its peak in RAM
+# for one of 2048×2048, then an edit at that size.
 #vram_mib = 23495
 #ram_mib = 18506
 #ttl = 1800
@@ -138,7 +142,7 @@ ram_reserve_mib = ${RAM_RESERVE_MIB}
 #
 #[models.flags]
 # The weights wait in RAM, each part on the card for its step alone, which leaves the card to the
-# image's own work: the largest, 2048×2048, takes nearly all of 24 GB even so.
+# image's own work: its largest takes nearly all of 24 GB even so.
 #offload-to-cpu = true
 # What this model was distilled for: 8 steps, with no guidance.
 #steps = 8
