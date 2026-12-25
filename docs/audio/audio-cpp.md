@@ -53,7 +53,8 @@ at `v0.9.9`, with ai-ctl's patch applied.
   - `--busy-timeout-ms`, 300000 by default: a request that finds the model busy for that long gets
     a 503; the one running is not cut.
   - `--cors-origins` is off by default.
-  - `--no-ui` turns the web UI off, and `--voice-dir` sets the voice library.
+  - `--no-ui` turns the web UI off, and `--voice-dir` sets the voice library, over the file's
+    `voice_dir`.
 - **Model ids.** A request's `model` reaches the server unchanged, so a model's id in llama-swap
   equals its id in this file, which ai-ctl writes from the inventory. An unknown id answers 400,
   `unknown model id: <id>`.
@@ -95,8 +96,8 @@ at `v0.9.9`, with ai-ctl's patch applied.
 - **Behind llama-swap.** Each model runs as
   `audiocpp_server --config <file> --no-ui --host 127.0.0.1 --port ${PORT}`, with
   `checkEndpoint: /health`; the file is the one `up` writes for the model. The inventory refuses
-  the flags `config`, `model`, `model-id`, `family`, `task`, `mode`, `session-option`, `host`,
-  `port`, `no-ui`, `ui` and `ui-management`. The gateway routes
+  the flags `config`, `model`, `model-id`, `family`, `task`, `mode`, `session-option`,
+  `voice-dir`, `host`, `port`, `no-ui`, `ui` and `ui-management`. The gateway routes
   `/v1/audio/speech`, `/v1/audio/transcriptions` and `/v1/audio/voices?model=<id>` by their model,
   forwards `POST /audioapi/v1/tasks/run` as `/v1/tasks/run`, and reaches any other route by
   `/upstream/<model>/…` ([gpu/llama-swap.md](../gpu/llama-swap.md#what-llama-swap-offers)).

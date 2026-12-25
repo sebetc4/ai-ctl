@@ -93,9 +93,9 @@ impl BackendKind {
                 "api-key",
                 "api-key-file",
             ],
-            // The server takes its model from the configuration ai-ctl
-            // writes, which these would write over, its UI off, and reads
-            // `--ui` wherever it stands.
+            // The server takes its model and its voices from the
+            // configuration ai-ctl writes, which these would write over, its
+            // UI off, and reads `--ui` wherever it stands.
             BackendKind::AudiocppServer => &[
                 "config",
                 "model",
@@ -104,6 +104,7 @@ impl BackendKind {
                 "task",
                 "mode",
                 "session-option",
+                "voice-dir",
                 "host",
                 "port",
                 "no-ui",
@@ -1614,6 +1615,7 @@ mod tests {
                     "task",
                     "mode",
                     "session-option",
+                    "voice-dir",
                     "host",
                     "port",
                     "no-ui",
