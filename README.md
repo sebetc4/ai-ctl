@@ -328,7 +328,7 @@ key | curl -s -H @- http://127.0.0.1:8080/v1/audio/transcriptions \
   -F model=whisper-large-v3-turbo -F file=@speech.mp3
 
 key | curl -s -H @- -H 'Content-Type: application/json' http://127.0.0.1:8080/v1/audio/speech \
-  -d '{"model": "voxtral-4b-tts", "input": "Bonjour.", "voice": "fr_male"}' > speech.wav
+  -d '{"model": "voxtral-4b-tts", "input": "Hello.", "voice": "casual_male"}' > speech.wav
 
 key | curl -s -H @- -H 'Content-Type: application/json' http://127.0.0.1:8080/v1/images/generations \
   -d '{"model": "qwen-image-2.1-turbo", "prompt": "…", "size": "1024x1024", "response_format": "b64_json"}' |

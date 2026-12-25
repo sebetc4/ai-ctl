@@ -147,8 +147,8 @@ does not tell from the files, and its `task`. Four families among those v0.9.9 r
   project's, their spec embedded.
   - Fish clones a voice, and takes directions written in square brackets in the text, such as
     `[whispering]` or `[laughing]`, which its chunking keeps whole.
-  - Voxtral's 20 voices are presets embedded in the GGUF (`voice_id`, default `casual_male`;
-    `fr_male` and `fr_female` among them), which the voice list does not show. It speaks en, fr,
+  - Voxtral's 20 voices are presets embedded in the GGUF (`voice_id`, default `casual_male`),
+    which the voice list does not show. It speaks en, fr,
     es, de, it, pt, nl, ar and hi. With no `seed` in the request, the acoustic seed is random, so
     two runs of one sentence differ.
 

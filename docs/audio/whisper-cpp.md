@@ -52,7 +52,7 @@ and answers, what guards it, and which models it reads. What it says of whisper.
 
   ai-ctl gives `whisper-server` `--language auto` as a default of its own, which the kind's
   `[defaults.whisper-server]` and the model's flags override by their `language`, so that an
-  inventory written by hand does not decode French as English without a word.
+  inventory written by hand does not decode another language as English without a word.
 - **Audio.** Without `--convert`, the upload is decoded in memory: WAV, MP3, FLAC and Ogg Vorbis.
   It decodes neither Opus nor WebM, a browser's recording: a client converts it first, as
   OpenWebUI does (§5).

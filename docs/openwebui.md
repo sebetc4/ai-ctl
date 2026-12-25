@@ -3,7 +3,7 @@
 OpenWebUI is the client for daily use of the gateway: chat, dictation, answers read aloud, images
 made and edited. ai-ctl does not manage it. This guide says how to run it and how to set each of
 these uses, and what each setting does to the gateway. It describes OpenWebUI 0.13.0, the image §1
-pins, in its English and French interfaces. The model ids are those of the inventory's examples:
+pins, in its English interface. The model ids are those of the inventory's examples:
 yours are your inventory's.
 
 What OpenWebUI sends to each server, and how each fits, is in the server's document:
@@ -45,14 +45,12 @@ podman run -d --name openwebui -p 127.0.0.1:18000:8080 \
 
 The avatar's menu, bottom left, opens two places:
 
-- **Settings** (Réglages) opens one dialog holding both your own settings, under **Personal**
-  (Personnel), and OpenWebUI's, under **Admin** (Administrateur): every setting below is
-  there.
-- **Admin Panel** (Panneau d'administration) opens the users, evaluations and functions first; its
+- **Settings** opens one dialog holding both your own settings, under **Personal**, and
+  OpenWebUI's, under **Admin**: every setting below is there.
+- **Admin Panel** opens the users, evaluations and functions first; its
   Settings tab leads to the same dialog.
 
-Each page has its own **Save** (Enregistrer) button, bottom right. The labels below are the
-English interface's, the French interface's in parentheses where they differ.
+Each page has its own **Save** button, bottom right.
 
 A value typed in a field is sent as typed: a model saved as `" voxtral-4b-tts"`, a space first, is a
 model the gateway does not know. Retype a field that fails rather than looking for another cause
@@ -80,33 +78,33 @@ shows for the gateway, llama-swap's web UI signing in by a form of its own
 
 ## 4. Chat
 
-**Admin → Connections** (Connexions), **OpenAI API** (API compatibles OpenAI):
+**Admin → Connections**, **OpenAI API**:
 
 | Setting | Value |
 |---|---|
 | The connection to `https://api.openai.com/v1` created by default | Off |
 | A connection to `http://10.0.2.2:8080/v1` | On, ai-ctl's key as its key |
-| **Ollama API** (API Ollama) | Off |
+| **Ollama API** | Off |
 
 A connection speaks Chat Completions (`/v1/chat/completions`), and the Responses API
-(`/v1/responses`) once its **API Type** (Type d'API) is switched to **Responses**. OpenWebUI calls
+(`/v1/responses`) once its **API Type** is switched to **Responses**. OpenWebUI calls
 tools natively: every chat carries its built-in tools, some 7K tokens, evaluated on a chat's first
 message and taken from the cache after it, so a chat model needs a `ctx_size` well above that. With
 a chat's first message it also sends a short task request, for the chat's title. Reasoning and
 answer are streamed.
 
-**Admin → Models** (Modèles) lists every model the gateway serves, the speech and image
+**Admin → Models** lists every model the gateway serves, the speech and image
 models included, and the chat's model selector offers them all, though none of them can chat.
 Turn off every model but the chat models: the selector then offers them alone. Speech and images name their model in their own settings (§5 to §7), which
 do not read this list. A model added to the inventory appears turned on.
 
-**Admin → Interface** (Interface utilisateur), **Tasks** (Tâches):
+**Admin → Interface**, **Tasks**:
 
-- **Task Model** (Modèle pour les tâches) left empty, which OpenWebUI reads as the current chat
+- **Task Model** left empty, which OpenWebUI reads as the current chat
   model: a title or a follow-up never swaps in another model. Naming one model there would load
   it after every chat with the other.
-- **Autocomplete Generation** (Génération des suggestions) off: it sends a request at every pause
-  in typing. Keep **Title Generation** (Génération du Titre).
+- **Autocomplete Generation** off: it sends a request at every pause
+  in typing. Keep **Title Generation**.
 
 With `parallel = 1` on a llama-server model, a question asked while an agent runs waits for the
 agent to finish
@@ -116,25 +114,26 @@ agent to finish
 
 ## 5. Speech to Text
 
-**Admin → Audio**, **Speech-to-Text** (Reconnaissance vocale):
+**Admin → Audio**, **Speech-to-Text**:
 
 | Setting | Value |
 |---|---|
-| **Speech-to-Text Engine** (Moteur de reconnaissance vocale) | `OpenAI` |
-| **API Base URL** (URL de base de l'API) | `http://10.0.2.2:8080/v1` |
-| **API Key** (Clé API) | ai-ctl's key |
-| **Request Format** (Format de la requête) | Multipart, as set by default |
-| **STT Model** (Modèle de Speech-to-Text) | `whisper-large-v3-turbo`, typed |
+| **Speech-to-Text Engine** | `OpenAI` |
+| **API Base URL** | `http://10.0.2.2:8080/v1` |
+| **API Key** | ai-ctl's key |
+| **Request Format** | Multipart, as set by default |
+| **STT Model** | `whisper-large-v3-turbo`, typed |
 
-**Personal → Audio**, **STT Settings** (Réglages de Speech-to-Text):
+**Personal → Audio**, **STT Settings**:
 
-- **Speech-to-Text Engine** on **Default** (Par défaut), the administrator's engine. **Web API**
-  (API Web) would use the browser's recognition instead.
-- **Language** (Langue) `fr`, or the language you speak. OpenWebUI sends a language only when this
-  is set, and `whisper-server` guesses it otherwise, which can miss on a dictation of a few
-  seconds, a sentence coming back in another language.
+- **Speech-to-Text Engine** on **Default**, the administrator's engine. **Web API** would use the
+  browser's recognition instead.
+- **Language** set to the language you speak, by the code `whisper-server` knows it under, its
+  ISO 639-1 code for most. OpenWebUI sends a language only when this is set, and `whisper-server`
+  guesses it otherwise, which can miss on a dictation of a few seconds, a sentence coming back in
+  another language.
 
-To dictate, click the microphone in the input bar, **Voice Input** (Saisie vocale), speak, then
+To dictate, click the microphone in the input bar, **Voice Input**, speak, then
 the ✓ to confirm; the text lands in the input bar. The waveform beside it starts a voice call
 instead. The first dictation loads the model.
 
@@ -146,13 +145,13 @@ instead. The first dictation loads the model.
 
 | Setting | Value |
 |---|---|
-| **Text-to-Speech Engine** (Moteur de Text-to-Speech) | `OpenAI` |
-| **API Base URL** (URL de base de l'API) | `http://10.0.2.2:8080/v1` |
-| **API Key** (Clé API) | ai-ctl's key |
-| **TTS Model** (Modèle de Text-to-Speech) | `voxtral-4b-tts`, typed over `tts-1` |
-| **TTS Voice** (Voix de Text-to-Speech) | One of the model's voices, such as `fr_male`, typed over `alloy` |
-| **Additional Parameters** (Paramètres supplémentaires) | `{}` |
-| **Response Splitting** (Division de la réponse) | Punctuation: one request per sentence |
+| **Text-to-Speech Engine** | `OpenAI` |
+| **API Base URL** | `http://10.0.2.2:8080/v1` |
+| **API Key** | ai-ctl's key |
+| **TTS Model** | `voxtral-4b-tts`, typed over `tts-1` |
+| **TTS Voice** | One of the model's voices, typed over `alloy` |
+| **Additional Parameters** | `{}` |
+| **Response Splitting** | Punctuation: one request per sentence |
 
 - OpenWebUI asks for the models and the voices without the key, gets llama-swap's 401, and offers
   OpenAI's instead: type the model and the voice.
@@ -160,10 +159,10 @@ instead. The first dictation loads the model.
   takes the library's: each `<voice>.wav` in the directory its entry's `voices` names, written
   without `.wav`, with its transcript in `prompt_text`
   ([audio-cpp.md §3](audio/audio-cpp.md#3-serving)).
-- **Personal → Audio**: **Text-to-Speech Engine** on **Default** (Par défaut). **Set Voice**
-  (Choisir la voix) holds your own voice, the administrator's by default.
+- **Personal → Audio**: **Text-to-Speech Engine** on **Default**. **Set Voice** holds your own
+  voice, the administrator's by default.
 
-To hear an answer, click the speaker under it, **Read Aloud** (Lire à haute voix). A speech model
+To hear an answer, click the speaker under it, **Read Aloud**. A speech model
 whose budget does not fit the card beside the chat model's evicts it: the first sentence waits for
 the speech model to load, and the next chat message for the chat model to load again
 ([gpu/llama-swap.md](gpu/llama-swap.md#how-the-gpu-is-shared)).
@@ -172,34 +171,34 @@ the speech model to load, and the next chat message for the chat model to load a
 
 ## 7. Images
 
-**Admin → Images**, **Create Image** (Création d'image):
+**Admin → Images**, **Create Image**:
 
 | Setting | Value |
 |---|---|
-| **Image Generation** (Génération d'image) | On |
-| **Image Generation Engine** (Moteur de génération d'image) | **Default (Open AI)** (Par défaut (OpenAI)) |
-| **API Base URL** (URL de base de l'API) | `http://10.0.2.2:8080/v1` |
-| **API Key** (Clé API) | ai-ctl's key |
-| **Model** (Modèle) | An image model (§8), typed |
-| **Image Size** (Taille de l'image) | `1024x1024` |
+| **Image Generation** | On |
+| **Image Generation Engine** | **Default (Open AI)** |
+| **API Base URL** | `http://10.0.2.2:8080/v1` |
+| **API Key** | ai-ctl's key |
+| **Model** | An image model (§8), typed |
+| **Image Size** | `1024x1024` |
 
-**Edit Image** (Modification d'image), on the same page:
-
-| Setting | Value |
-|---|---|
-| **Image Edit** (Modification d'image) | On |
-| **Image Edit Engine** (Moteur de modification d'image) | **Default (Open AI)** (Par défaut (OpenAI)) |
-| **API Base URL** (URL de base de l'API) | `http://10.0.2.2:8080/v1` |
-| **API Key** (Clé API) | ai-ctl's key |
-| **Model** (Modèle) | An image model (§8), typed |
-| **Image Size** (Taille de l'image) | `1024x1024` |
-
-**Admin → Documents**, **Files** (Fichiers), below the retrieval settings:
+**Edit Image**, on the same page:
 
 | Setting | Value |
 |---|---|
-| **Image Compression Width** (Compression de la largeur de l'image) | `1024` |
-| **Image Compression Height** (Compression de la hauteur de l'image) | `1024` |
+| **Image Edit** | On |
+| **Image Edit Engine** | **Default (Open AI)** |
+| **API Base URL** | `http://10.0.2.2:8080/v1` |
+| **API Key** | ai-ctl's key |
+| **Model** | An image model (§8), typed |
+| **Image Size** | `1024x1024` |
+
+**Admin → Documents**, **Files**, below the retrieval settings:
+
+| Setting | Value |
+|---|---|
+| **Image Compression Width** | `1024` |
+| **Image Compression Height** | `1024` |
 
 - The image size is the size the image models make. `sd-server` makes up to 4096×4096; a model's
   own limit and the card's come first, and a larger image takes longer
@@ -209,11 +208,11 @@ the speech model to load, and the next chat message for the chat model to load a
   with its projector kept on the CPU. OpenWebUI compresses an image
   when you upload it from your computer; a file picked from OpenWebUI's own list keeps the size
   it was uploaded at. The image model gets the compressed image too.
-- The **Steps** (Étapes) are not sent to an `OpenAI` engine: each model's steps are the
+- The **Steps** are not sent to an `OpenAI` engine: each model's steps are the
   inventory's.
 
-In a chat, open the input bar's **Integrations** (Intégrations) menu and turn **Image** on, then
-ask for an image. The toggle shows only when the settings the page loaded have image generation on: reload
+In a chat, open the input bar's **Integrations** menu and turn **Image** on, then ask for an
+image. The toggle shows only when the settings the page loaded have image generation on: reload
 the page after turning it on. Without the toggle, the chat model is given no image tool, and says
 so. The chat model calls OpenWebUI's `generate_image` tool with a prompt of its own; with an
 image attached, its `edit_image` tool, with the image's address, which OpenWebUI lists in the
@@ -257,8 +256,9 @@ without restarting anything.
   the settings dialog in
   [`src/lib/components/chat/SettingsModal.svelte`](https://github.com/open-webui/open-webui/blob/v0.13.0/src/lib/components/chat/SettingsModal.svelte),
   and the labels in the frontend's
-  [English](https://github.com/open-webui/open-webui/blob/v0.13.0/src/lib/i18n/locales/en-US/translation.json) and
-  [French](https://github.com/open-webui/open-webui/blob/v0.13.0/src/lib/i18n/locales/fr-FR/translation.json) locales.
+  [English locale](https://github.com/open-webui/open-webui/blob/v0.13.0/src/lib/i18n/locales/en-US/translation.json).
+- [whisper.cpp v1.9.6 — `src/whisper.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/src/whisper.cpp),
+  the languages `whisper-server` knows, by code and by name.
 - [podman 5.8.11 — `podman run --network`](https://github.com/podman-container-tools/podman/blob/v5.8.11/docs/source/markdown/options/network.md),
   for `slirp4netns` and `allow_host_loopback`.
 - [stack.md §4](stack.md#4-client-configuration) for the key and the gateway's API.
