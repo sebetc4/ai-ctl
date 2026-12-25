@@ -36,8 +36,8 @@ v0.11.0.
   tower, with `--vision dynamic`, borrows VRAM for the image it reads and holds none between images.
   `--mmap-experts`, for `qwen4exp` alone, reads Qwen4-35B-A3B's experts from the pack's file rather
   than from a copy in RAM, the first rounds after a start running slower while its pages are read
-  in; its n-gram table, most of the file, is read from the
-  disk either way. Past conversations stay in RAM, which a model's `ram_mib` counts
+  in; its n-gram table, most of the file, is read from the disk either way. The conversation a
+  prompt displaces stays in RAM, one at a time by default, which a model's `ram_mib` counts
   ([models.md §6](../models.md#6-measure-its-vram-and-ram)).
 - **An image after a full context.** On the 27B, the encoder takes its memory beside the
   conversation the card holds: a context sized to fill the card leaves it none, and the request is
@@ -101,9 +101,9 @@ ai-ctl sets none of them by itself: each is Basalt's default until a model's `[m
 a `[defaults.basalt]` table, says otherwise. The inventory's example sets one, `kv`.
 
 - **`kv`**, `fp16` by default: `"int8"` and `"nvfp4"` take about a half and a third of it, which
-  lets a longer context fit the card. `nvfp4` is the one Basalt's guides call opt-in, for a small
-  loss against `int8`. Should a model's answers turn incoherent at long contexts on it, `kv =
-  "int8"` changes that model alone, at the gateway's next `down` then `up`, nothing built again;
+  lets a longer context fit the card. `nvfp4` is the one Basalt's guide of Qwen4-35B-A3B calls
+  opt-in, for a small loss against `int8`. Should a model's answers turn incoherent at long
+  contexts on it, `kv = "int8"` changes that model alone, at the gateway's next `down` then `up`, nothing built again;
   its `ctx_size` is then lowered to what the card holds, and its `vram_mib` and `ram_mib` measured
   again.
 - **`max-running`**, 1 by default: one request at a time, which gets the whole context.

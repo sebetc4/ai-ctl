@@ -166,10 +166,9 @@ A script or a tool that calls the gateway, such as one through which a coding ag
 the local models.
 
 - Base URL `http://127.0.0.1:8080/v1`. Reading the key from ai-ctl's file at each request follows
-  a key that changed. Between `ai-ctl down` and `ai-ctl up` any account can bind the gateway's
-  port: a program can hold the key back until `ai-ctl status --json` says the gateway runs at a
-  loopback address and it has itself checked that the PID `status` gives holds the listening
-  socket ([security.md §3](security.md#what-it-does-not-guard)).
+  a key that changed; [security.md §3](security.md#what-it-does-not-guard) says when a program
+  holds it back, any account being able to bind the gateway's port between `ai-ctl down` and
+  `ai-ctl up`.
 - It can find a model by what `/v1/models` says each can do — for an image, `image` in
   `architecture.output_modalities` or `capabilities.image_generation`, never `vision`
   ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). ai-ctl chooses none for a

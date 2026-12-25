@@ -33,9 +33,10 @@ Its router mode, several models behind one server, is not used: llama-swap alone
 | Rollback | Versioned builds kept side by side | The image's tag, pinned by digest |
 | Failure modes | A toolkit's bugs (CUDA 13.2), a compiler too new for `nvcc` | A CDI specification left on an older driver, SELinux labels, mounted paths |
 
-Neither is faster by construction: both run kernels compiled for the card, and what differs, a
-generic CPU backend in the image and one tuned for the machine in a native build, does not count
-while the whole model is on the card. ai-ctl builds natively by default, for the exact commit and
+Neither is faster by construction: both run kernels compiled for the card, and what differs, the
+CPU backend, every variant of it in the image, which picks one for the processor as it starts,
+and the one compiled for the machine in a native build, does not count while the whole model is on
+the card. ai-ctl builds natively by default, for the exact commit and
 the control over the options, and takes an image as a second runtime, so that
 [the bench](../bench.md) compares the two on one model and the same flags. An image is a backend of
 the inventory whose `source` names it, for `llama-server` alone
