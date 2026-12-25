@@ -123,70 +123,68 @@ counted by position, on both engines, and the share of drafts accepted rests on 
 
 ## Reading a Run
 
-The example is one run of every scenario, 5 repetitions, made by ai-ctl 0.4.2 on an RTX 5090
-Laptop with 24 GB, on mains power and the profile `performance`: llama.cpp v1.2.0's native build, a
-dense model of 27B parameters in 4 bits with its MTP head, a context of 98,304 tokens, two tokens
-drafted a step.
+The example is one run of every scenario, 5 repetitions, on an RTX 5090 Laptop with 24 GB, on mains
+power and the profile `performance`: llama.cpp v1.2.0's native build, a dense model of 27B
+parameters in 4 bits with its MTP head, a context of 98,304 tokens, two tokens drafted a step.
 `±` is the standard deviation, over the repetitions, and over the card's readings for its power.
 `bench run` prints:
 
 ```text
-qwen3.8-27b-llama at 2026-12-20T20:23:07Z: context of 98304 tokens, 5 repetitions
+qwen3.8-27b-llama at 2026-12-25T23:16:31Z: context of 98304 tokens, 5 repetitions
 Source: llama.cpp v1.2.0
 
 Generation by context depth, 512 tokens asked per request
-  depth          prefill     generation      TTFT        drafts
-  8192           1768.3 t/s  82.3 ± 0.0 t/s  80 ± 1 ms   85.4%
-  32768          1575.2 t/s  68.9 ± 0.3 t/s  100 ± 1 ms  85.9%
-  65536          1350.1 t/s  57.2 ± 0.2 t/s  125 ± 5 ms  89.3%
-  97791 (limit)  1179.3 t/s  47.1 ± 0.2 t/s  144 ± 2 ms  85.2%
+  depth          prefill     generation      TTFT         drafts
+  8192           1778.5 t/s  82.7 ± 0.2 t/s  97 ± 6 ms    86.1%
+  32768          1565.7 t/s  63.4 ± 5.6 t/s  157 ± 51 ms  85.9%
+  65536          1339.1 t/s  57.1 ± 0.2 t/s  128 ± 6 ms   89.3%
+  97791 (limit)  1178.3 t/s  47.1 ± 0.1 t/s  150 ± 15 ms  85.2%
 
 Prefill of fresh prompts, 40960 tokens each
   prefill           TTFT
-  1501.2 ± 5.9 t/s  27.50 ± 0.21 s
+  1501.7 ± 3.3 t/s  27.31 ± 0.06 s
 
 Agent sessions: 5 of 10 turns, 512 tokens asked per reply
   turn  TTFT           cached  evaluated
-  1     4.69 ± 0.02 s  0       8192
-  2     755 ± 10 ms    8703    1053
-  3     762 ± 6 ms     10267   1048
+  1     4.71 ± 0.03 s  0       8192
+  2     775 ± 15 ms    8703    1053
+  3     782 ± 10 ms    10267   1048
   …
-  10    849 ± 4 ms     21192   1050
+  10    884 ± 3 ms     21192   1050
   The cache grew at every turn of every session.
-  Drafts accepted: 90.2%
+  Drafts accepted: 90.3%
 
 Gateway overhead: 50 requests each way
          gateway   direct    added
-  TTFT   72.6 ms   72.3 ms   +0.3 ms
-  total  228.8 ms  228.4 ms  +0.4 ms
+  TTFT   88.3 ms   88.8 ms   -0.5 ms
+  total  243.2 ms  244.1 ms  -0.9 ms
 
-Drafts: 89.4% of 28338 accepted, 2.79 tokens per decoding step
+Drafts: 89.5% of 28265 accepted, 2.79 tokens per decoding step
   position  1      2
-  accepted  93.3%  85.3%
+  accepted  93.3%  85.5%
   The requests account for every draft the server counted.
 
-GPU: 3791 readings
-            peak memory  max temp  SM clock            power       slowed by  policy limit
-  depth     20876 MiB    83 °C     1657 MHz, min 1515  151 ± 22 W  power 99%  1%
-  prefill   20874 MiB    83 °C     2010 MHz, min 1507  170 ± 16 W  power 98%  2%
-  session   20876 MiB    83 °C     1620 MHz, min 1590  143 ± 12 W  power 99%  1%
-  overhead  20876 MiB    73 °C     1762 MHz, min 1590  127 ± 2 W   power 86%  14%
-  run       20876 MiB    83 °C     1642 MHz, min 1507  150 ± 20 W  power 99%  1%
+GPU: 4189 readings
+            peak memory  max temp  SM clock            power       slowed by   policy limit
+  depth     21367 MiB    82 °C     1950 MHz, min 1560  154 ± 21 W  power 100%  0%
+  prefill   20881 MiB    82 °C     2017 MHz, min 1507  172 ± 12 W  power 99%   1%
+  session   21363 MiB    82 °C     1635 MHz, min 1522  144 ± 13 W  power 99%   1%
+  overhead  20879 MiB    71 °C     1785 MHz, min 1650  123 ± 4 W   power 93%   7%
+  run       21367 MiB    82 °C     1777 MHz, min 1507  152 ± 20 W  power 99%   1%
 ```
 
 - **Depth.** The `prefill` column is the speed of each fill, `generation` and `TTFT` those of the
   512 tokens asked on the filled context. Generation slows as the context fills, here by 43 % from
   8K tokens to the limit: the speed that counts is the one at the depth a client works at.
-- **Prefill.** A fresh prompt of 40K tokens waits 27.5 s for its first token, a quarter of a
-  second of it, from the second repetition on, spent by llama-server on saving its slot's context
-  and loading a cached one, which ai-ctl 0.4.2 leaves in the measure. A client that keeps its
-  system prompt stable and its variable content at the end pays the wait once.
+- **Prefill.** A fresh prompt of 40K tokens waits 27.3 s for its first token. A client that keeps
+  its system prompt stable and its variable content at the end pays the wait once.
 - **Sessions.** The first turn evaluates 8K tokens; each turn after it sends the whole history back
   and waits under a second, `cached` holding all but the new turn, about 1K tokens `evaluated`. A
   time that climbs back to the first turn's, or a `cached` that stops growing, which the line under
   the table says, means the cache is missed: a prompt that changes at its beginning, or a template
   that renders the history differently from one turn to the next.
-- **Overhead.** The gateway adds under a millisecond to a request.
+- **Overhead.** The two ways differ by under a millisecond: the gateway adds nothing the measure
+  shows.
 - **Drafts.** With two tokens drafted a step, 89 % are accepted and a step yields 2.79 tokens; the
   second position is accepted less than the first. Whether one more drafted token pays is read
   in the generation's speed, one run a value. The last line checks the requests' own counts against
@@ -206,7 +204,7 @@ GPU: 3791 readings
   reliability policy. On that laptop, reliability is what NVML reports when the power limit does
   not hold the clocks: at idle, between requests, and for about half a second at a time under load,
   the clock then at 0.98 of the capped readings around it, from 0.83 to 1.07. So "slowed by"
-  leaves it out: here 1 to 2 % of the depth, prefill and session scenarios, and 14 % of the
+  leaves it out: here 1 % at the most of the depth, prefill and session scenarios, and 7 % of the
   overhead scenario, whose short requests leave the card waiting.
 
 A reading holds the card's memory, temperature, clock, power and clock reasons together: on a card
