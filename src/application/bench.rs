@@ -1453,14 +1453,16 @@ mod tests {
         let world = World::basalt();
         let (run, events) = world.run(&Scenario::ALL);
         run.unwrap();
-        // The bare prompt is all the fresh request parks.
-        let bare = FakeChat::prompt(&prompt::agent(""));
+        // The bare prompt, cut to the warm-up's tokens, is all the fresh
+        // request parks.
+        let bare = (Step::SetAside, prompt::agent(""), WARMUP_GENERATE);
         let steps = measured(&events);
-        let sent = world.sent();
+        let requests = world.chat.requests.borrow();
         for (i, (step, _)) in steps.iter().enumerate() {
             if step.fresh() {
-                let before = (steps[i - 1].0, sent[i - 1].1.as_str());
-                assert_eq!(before, (Step::SetAside, bare.as_str()), "before {step}");
+                let lead = &requests[i - 1].1;
+                let before = (steps[i - 1].0, lead.messages.clone(), lead.max_tokens);
+                assert!(before == bare, "before {step}");
             }
         }
     }
