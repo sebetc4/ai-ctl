@@ -45,23 +45,34 @@ frozen at one commit, and cut by the model's own tokenizer: `/tokenize` gives th
 **A fresh prompt that is fresh.** A request that must miss the prompt cache sends
 `cache_prompt: false`, which makes llama-server evaluate the prompt whole. It comes after an
 unmeasured request: the same one with the cache allowed, and 16 tokens asked at the most. With
-`--cache-ram`, llama-server v1.2.0 may do two things before a request starts, inside the time to
-its first token and outside the prefill's speed, which is the server's own. Given a prompt that
-keeps less than half of its slot's context, or that shares no more than 10 % with any slot's
-(`--slot-prompt-similarity`), it saves the slot's context into the RAM cache, unless it is there
-already. And when the RAM cache holds a context closer to the prompt than the slot's, it saves the
-slot's and loads that one, even for a prompt it then evaluates whole (`has_better`, at the end of
-`server_slot_sched::select`). The unmeasured request pays both, and leaves the prompt whole in the
-slot: no cached context is closer to it, and the fresh request starts on neither a save nor a
-load. As an example, on an RTX 5090 Laptop, a context of 8190 tokens of Qwen3-4B in 8 bits,
-1152 MiB, is saved in 0.3 to 0.5 s and loaded in 0.1 to 0.25 s. A fresh request that takes a token
-from the cache all the same, its `timings.cache_n` above 0, fails the run: its measure would be
-another request's.
+`--cache-ram`, llama-server v1.2.0 may do three things as a request starts, inside the time to its
+first token and outside the prefill's speed, which is the server's own:
+
+- given a prompt that keeps less than half of its slot's context, or that shares no more than
+  10 % with any slot's (`--slot-prompt-similarity`), it saves the slot's context into the RAM cache;
+- when the RAM cache holds a context closer to the prompt than the slot's, it saves the slot's and
+  loads that one, even for a prompt it then evaluates whole (`has_better`, at the end of
+  `server_slot_sched::select`);
+- by default (`--cache-idle-slots`), it saves the context of every other slot that is idle, and
+  empties those slots when they share one KV cache, as the four slots of a model with no
+  `parallel` do.
+
+It saves no context the RAM cache already holds, and none whose state is larger than
+`--cache-ram`, which it therefore never loads: the 8190 tokens of the prefill of the inventory's
+llama.cpp example take 1152 MiB, over its `cache-ram` of 1024.
+
+The unmeasured request pays the three, and leaves the prompt whole in its slot, the idle slots
+saved: no cached context is closer to the prompt, and the fresh request starts on neither a save
+nor a load. As an example, on an RTX 5090 Laptop, with a `cache-ram` of 4096, that context of
+8190 tokens of Qwen3-4B in 8 bits is saved in 0.33 to 0.54 s and loaded in 0.13 to 0.25 s. A fresh
+request that takes a token from the cache all the same, its `timings.cache_n` above 0, fails the
+run: its measure would be another request's.
 
 The unmeasured request evaluates what the slot does not hold of the prompt yet, the whole of it at
 the most. The prompts all begin alike, a longer one going further into the same code: over its
 depths, a run evaluates the deepest prompt once more, and a scenario run alone its own prompt once
-more.
+more. The overhead's requests come after an unmeasured one too, the same short request, which
+puts their prompt in the slot.
 
 **A first token the stream does not show.** The time to the first token is the time to the first
 streamed delta that carries content or reasoning. A server may send no delta for a token:
@@ -112,9 +123,10 @@ counted by position, on both engines, and the share of drafts accepted rests on 
 
 ## Reading a Run
 
-The example is one run of every scenario, 5 repetitions, on an RTX 5090 Laptop with 24 GB, on mains
-power and the profile `performance`: llama.cpp v1.2.0's native build, a dense model of 27B
-parameters in 4 bits with its MTP head, a context of 98,304 tokens, two tokens drafted a step.
+The example is one run of every scenario, 5 repetitions, made by ai-ctl 0.4.2 on an RTX 5090
+Laptop with 24 GB, on mains power and the profile `performance`: llama.cpp v1.2.0's native build, a
+dense model of 27B parameters in 4 bits with its MTP head, a context of 98,304 tokens, two tokens
+drafted a step.
 `±` is the standard deviation, over the repetitions, and over the card's readings for its power.
 `bench run` prints:
 
@@ -165,8 +177,10 @@ GPU: 3791 readings
 - **Depth.** The `prefill` column is the speed of each fill, `generation` and `TTFT` those of the
   512 tokens asked on the filled context. Generation slows as the context fills, here by 43 % from
   8K tokens to the limit: the speed that counts is the one at the depth a client works at.
-- **Prefill.** A fresh prompt of 40K tokens waits 27.5 s for its first token. A client that keeps
-  its system prompt stable and its variable content at the end pays it once.
+- **Prefill.** A fresh prompt of 40K tokens waits 27.5 s for its first token, a quarter of a
+  second of it, from the second repetition on, spent by llama-server on saving its slot's context
+  and loading a cached one, which ai-ctl 0.4.2 leaves in the measure. A client that keeps its
+  system prompt stable and its variable content at the end pays the wait once.
 - **Sessions.** The first turn evaluates 8K tokens; each turn after it sends the whole history back
   and waits under a second, `cached` holding all but the new turn, about 1K tokens `evaluated`. A
   time that climbs back to the first turn's, or a `cached` that stops growing, which the line under
@@ -202,5 +216,5 @@ that does not give one of them, the run goes on with a warning and without the c
 
 ## Sources
 
-- [llama.cpp — the slot's choice and the prompt cache, `tools/server/server-slot-sched.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-slot-sched.cpp), [`cache_prompt` and a slot's context, `tools/server/server-context.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-context.cpp), [a streamed chunk's deltas, `tools/server/server-task.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-task.cpp), at v1.2.0
-- [Basalt — the conversation cache, its checkpoints, a request's draft counts and `/v1/cache/clear`, `docs/running.md`](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/running.md), [`prompt-cache-root` and `prompt-cache-every`, its configuration reference](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/configuration/index.md), [`CTX_SLACK`, `serve/prompt.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/prompt.py), [`logit_bias`, `serve/api/logit_bias.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/api/logit_bias.py), [the passes a request counts, `serve/service_finish.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/service_finish.py), [its metrics, `docs/metrics.md`](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/metrics.md), at v0.11.0
+- [llama.cpp — the slot's choice and the prompt cache, `tools/server/server-slot-sched.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-slot-sched.cpp), [`cache_prompt` and a slot's context, `tools/server/server-context.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-context.cpp), [a streamed chunk's deltas, `tools/server/server-task.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-task.cpp), [`--cache-ram`, `--cache-idle-slots` and `--kv-unified`, `common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/common/arg.cpp), at v1.2.0
+- [Basalt — the conversation cache, its checkpoints, a request's draft counts and `/v1/cache/clear`, `docs/running.md`](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/running.md), [`prompt-cache-root` and `prompt-cache-every`, its configuration reference](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/configuration/index.md), [`CTX_SLACK`, `serve/prompt.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/prompt.py), [`logit_bias`, `serve/api/logit_bias.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/api/logit_bias.py), [the passes a request counts, `serve/service_finish.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/service_finish.py), [`/metrics` in Prometheus's format, `docs/metrics.md`](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/metrics.md), [its two counters of drafts, `serve/prometheus.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/prometheus.py), at v0.11.0

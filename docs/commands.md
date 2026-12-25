@@ -188,8 +188,9 @@ ai-ctl carries for it, the only source of trust, unpacks the `llama-swap` binary
 (`-version` must name the release), installs it and makes it current. The steps go to stderr; the
 release installed to stdout. Nothing is installed when a step fails. Each release's directory
 records the digest its archive was checked against, `archive.sha256`: the pinned release installed
-already against the pinned digest becomes current again without a download; one with no record or
-another digest, as an older ai-ctl left it, is downloaded and checked again. The output names the
+already against the pinned digest becomes current again without a download; one whose directory
+holds no record or another digest, as that of a release installed by hand, is downloaded and
+checked again. The output names the
 current binary and the release it replaces. It takes no option.
 
 ```bash
@@ -293,7 +294,7 @@ Before starting, `up` pulls the images the models run on, and refuses when:
   the first to read the `capacity` router the configuration runs the models on;
 - the current llama-swap is the pinned release but its directory records no check against the
   pinned digest, or another release whose directory records no check by an ai-ctl that pins it,
-  as an older ai-ctl installed it, naming `ai-ctl gateway install`;
+  as that of a release installed by hand, naming `ai-ctl gateway install`;
 - a backend in use runs a build made for another card, or without a patch its recipe now applies, one
   of its CMake options at its value or its Python, with the commands that build it again, as `gateway config` gives them;
 - the GPU cannot be read, since the models are sized to its memory, or is older than the RTX 20 series;
@@ -347,11 +348,10 @@ ai-ctl status [--json]
 
 Prints whether the gateway runs, its address and PID, its models and their state, and the GPU
 memory in use, with the share the gateway's models hold. A model llama-swap takes for ready whose
-server holds none is said to hold no model, with the `ai-ctl logs` command that shows why: Basalt's
-server stays up and answers its `/health` with `"loaded": false` once it refused to load the model
-again after its start, such as after its engine stopped, and ends 2 to 3 s after a refused first
-load, the model then leaving the list. `status` asks each ready model's own server, on its port and
-without the key. It also says when the inventory, a build
+server holds none is said to hold no model, with the `ai-ctl logs` command that shows why, as a
+model on Basalt whose server refused to load it again after its start
+([llm/basalt.md §1](llm/basalt.md#1-the-engine)). `status` asks each ready model's own server, on
+its port and without the key. It also says when the inventory, a build
 or llama-swap changed since the gateway started, or another ai-ctl started it, and lists the processes an earlier gateway left
 on the GPU with the `kill` command that ends them. Its last lines tell the machine's RAM
 ([gpu/ram.md](gpu/ram.md)): what is available, what the guard keeps for the rest of the machine, what
@@ -484,9 +484,10 @@ ai-ctl bench run [--repeat <N>] [--scenario <SCENARIO>]… <MODEL>
 
 Measures a llama-server or Basalt model the running gateway serves, through the gateway, with the protocol
 of [docs/bench.md](bench.md), and saves the run. Each request measured is printed on stderr as it
-is measured, but the overhead's, printed every ten requests each way; the request that sets the
-context aside before a fresh prompt is not. The run's tables go on stdout, then the saved run's id
-and path.
+is measured, but the overhead's, printed every ten requests each way; the unmeasured request
+that comes before each fresh request, and before the overhead's, is not
+([bench.md](bench.md#how-a-measure-is-taken)). The run's tables go on stdout, then the saved run's
+id and path.
 
 | Argument | Meaning |
 |---|---|
