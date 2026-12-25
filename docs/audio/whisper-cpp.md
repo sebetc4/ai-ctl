@@ -64,8 +64,8 @@ and answers, what guards it, and which models it reads. What it says of whisper.
   `File Not Found (<path>)`, and every 400's body into `Invalid request`: a client learns no more
   of a refused request.
 - **Binding its port.** Its cpp-httplib sets `SO_REUSEPORT` in place of `SO_REUSEADDR`, where
-  llama-server (v1.2.0) sets `SO_REUSEADDR` alone by default. With it, a second `whisper-server` binds a port the first
-  still listens on, the kernel sharing the connections between them without a word, and the server
+  llama-server (v1.2.0) sets `SO_REUSEADDR` alone by default. Under `SO_REUSEPORT`, a second
+  `whisper-server` binds a port the first still listens on, the kernel sharing the connections between them without a word, and the server
   cannot bind a port in TIME-WAIT, which another server just left: it exits 1, `couldn't bind to
   server socket`. ai-ctl binds it with `SO_REUSEADDR` alone, by a patch of its own,
   `reuse-address.patch`: a second server on the port exits 1 with that message, and a port in
@@ -73,8 +73,8 @@ and answers, what guards it, and which models it reads. What it says of whisper.
   which ai-ctl never gives it.
 - **Stopping.** Once it listens, a first SIGTERM stops it cleanly, with 0.
 - **Behind llama-swap.** Each model runs as
-  `whisper-server --host 127.0.0.1 --port ${PORT} --inference-path /v1/audio/transcriptions --model <file> --language auto`,
-  then its flags, with `checkEndpoint: /health`. The gateway (llama-swap v285) routes
+  `whisper-server --host 127.0.0.1 --port ${PORT} --inference-path /v1/audio/transcriptions --model <file>`,
+  then its flags in alphabetical order, `--language auto` among them, with `checkEndpoint: /health`. The gateway (llama-swap v285) routes
   `POST /v1/audio/transcriptions` by the multipart form's `model` field. The inventory refuses the
   flags `host`, `port`, `model`, `inference-path` and `request-path`.
 
@@ -152,7 +152,7 @@ in [openwebui.md §5](../openwebui.md#5-speech-to-text).
 
 ## Sources
 
-- [whisper.cpp](https://github.com/ggml-org/whisper.cpp) at `v1.9.6`: [`examples/server/server.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/server.cpp), [`models/README.md`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/models/README.md), [`models/download-ggml-model.sh`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/models/download-ggml-model.sh)
+- [whisper.cpp](https://github.com/ggml-org/whisper.cpp) at `v1.9.6`: [`examples/server/server.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/server.cpp), [`examples/server/httplib.h`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/httplib.h), its HTTP library, [`examples/common-whisper.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/common-whisper.cpp), its audio decoders, [`models/README.md`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/models/README.md), [`models/download-ggml-model.sh`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/models/download-ggml-model.sh)
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) at `v1.2.0`: [`tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp), its listener
 - [llama-swap](https://github.com/mostlygeek/llama-swap) at `v285`: [`internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go), its routes
 - [OpenWebUI](https://github.com/open-webui/open-webui) at `v0.13.0`: [`backend/open_webui/routers/audio/__init__.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/routers/audio/__init__.py), its audio router; [`backend/open_webui/env.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/env.py); [`src/lib/components/chat/MessageInput/VoiceRecording.svelte`](https://github.com/open-webui/open-webui/blob/v0.13.0/src/lib/components/chat/MessageInput/VoiceRecording.svelte), its recorder

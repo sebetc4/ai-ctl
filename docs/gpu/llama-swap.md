@@ -31,7 +31,7 @@ ai-ctl ────────────────────────�
    the head of each model's command, to check the machine's RAM before it gives its place to the
    server ([ram.md](ram.md)). Nothing runs between `down` and `up`.
 3. **A client** knows tasks, not VRAM: OpenCode, OpenWebUI or a program of your own only calls the
-   gateway, and picks a model by what `/v1/models` says it can do
+   gateway, naming the model it wants, and `/v1/models` says what each can do
    ([stack.md §4](../stack.md#4-client-configuration)).
 
 What follows from it:
@@ -61,7 +61,7 @@ What follows from it:
 
 ## The Backends
 
-An inventory's backends are of five kinds, each backend with one model or more:
+An inventory's backends are of five kinds:
 
 | Domain | Backend | What it is |
 |---|---|---|
@@ -85,7 +85,7 @@ a new model or backend can be tried beside the others.
 
 The configuration ai-ctl generates declares each model's `capabilities`, from the inventory alone
 and by its backend's kind, and llama-swap shows them in `/v1/models` before any model is loaded:
-a client picks a model by what it can do, with no list of models of its own. ai-ctl declares
+a client can pick a model by what it can do, with no list of models of its own. ai-ctl declares
 what each model can do, and never chooses one for a client.
 
 | Model | `in` | `out` | `tools` | `context` |
@@ -124,18 +124,18 @@ what each model can do, and never chooses one for a client.
   context, which the inventory does not read: within it, llama-server refuses no prompt shorter
   than the window (`n_ctx_slot` in `tools/server/server-context.cpp`, llama.cpp v1.2.0). Basalt's
   window is its whole `ctx_size`: its slots share one pool of KV cells, which holds one
-  conversation of the whole context on a model that refuses to start otherwise
+  conversation of the whole context on the 27B, refused at its start otherwise; Qwen4-35B-A3B
+  starts on a warning, and a conversation may then run out of room before the context's end
   ([llm/basalt.md](../llm/basalt.md#1-the-engine)).
 - **`tools` for every llama-server and Basalt model.** A chat model of the inventory is taken to
   call tools, which a coding client needs ([stack.md §4.2](../stack.md#42-opencode)). The inventory
   has no field for a model that cannot, such as an embedding model.
 - **The declared values are the only ones.** After a model starts, llama-swap asks its backend's
   `/v1/models` what it supports, without the key; every backend ai-ctl runs asks for the key there,
-  so on ai-ctl's gateway that discovery never completes. `disableAuto` is not written: it would
-  only stop using a result that never comes.
-- **No voices.** `capabilities.voices` would answer `GET /v1/audio/voices` without starting the
-  model, but ai-ctl would have to read the voice library at each `up`, and cannot list the presets a
-  model embeds in its file: the server answers, once its model has started.
+  so on ai-ctl's gateway that discovery never completes.
+- **Voices are the server's to list.** ai-ctl declares no `capabilities.voices`:
+  `GET /v1/audio/voices` starts the model, whose server answers with its library and the presets
+  its file embeds.
 - **Out of the inventory's reach**: an `mmproj` that reads audio, which llama-server would serve,
   is declared as image; an `mmproj` given as a flag rather than a file is not counted.
 
@@ -154,8 +154,10 @@ what each model can do, and never chooses one for a client.
   which reaches audio.cpp as `/v1/tasks/run`. `/v1/models` lists the models.
 - **The request's `model`** is read from a JSON body, a multipart or URL-encoded form, or the
   query of a `GET` such as `/v1/audio/voices?model=…`. A routed request that names none gets a 404,
-  `no model id could be identified`, and a path llama-swap has no route for, such as
-  `GET /sdapi/v1/sd-models`, its plain `404 page not found`.
+  `no model id could be identified`, or a 400 for a form without it or an empty body; a
+  `/v1/realtime` socket opened without it may name its model in its `session.update` event. A
+  path llama-swap has no route for, such as
+  `GET /sdapi/v1/sd-models`, gets its plain `404 page not found`.
 - **`/upstream/<model>/<path>`** gives direct access to a model's server, for the paths llama-swap
   does not route (`/tokenize`, `/metrics`, `/slots`…), and starts the model when it is stopped,
   but for a path that matches `upstream.ignorePaths`, which gets a 409 then: by default a path
@@ -167,7 +169,8 @@ what each model can do, and never chooses one for a client.
   whose requirements fit every pool run together; to start one that does not fit, llama-swap evicts,
   among the idle models when they free enough and among all the running ones otherwise, those
   whose `evict_cost` adds up to the least, then the fewest, then by ID, and past 100000 steps of
-  that search keeps a plan that fits. **It measures no VRAM** and reads no metric of the machine:
+  that search keeps a plan that fits; ai-ctl gives each model its `vram_mib` as `evict_cost`
+  ([stack.md §3.3](../stack.md#33-server-and-gateway-arguments)). **It measures no VRAM** and reads no metric of the machine:
   the requirements are the administrator's, and a model that declares none takes nothing. A model
   that declares more than a pool holds is refused when the configuration loads, which is why
   ai-ctl bounds each budget it writes to the pool.

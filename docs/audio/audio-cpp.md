@@ -40,8 +40,8 @@ at `v0.9.9`, with ai-ctl's patch applied.
 ## 3. Serving
 
 - **Configuration.** The models come from a JSON file, `--config <server.json>`, whose entry
-  `--model`, `--model-id`, `--family`, `--task`, `--mode` and `--session-option` would write over
-  on the command line. ai-ctl writes
+  `--model`, `--family`, `--task`, `--mode` and `--session-option` would write over on the command
+  line, `--model-id` naming the entry. ai-ctl writes
   `lazy_load: false`, `ui: false`, `voice_dir` when the model has voices, and one model with its
   `id`, `family`, `path` (a GGUF, or a directory of safetensors), and its `task`, `mode` and
   `session_options` when the inventory gives them; the server takes `task` for `tts` and `mode`
@@ -67,7 +67,7 @@ at `v0.9.9`, with ai-ctl's patch applied.
   - `POST /v1/audio/speech` takes JSON `model`, `input` and `voice`, and answers `audio/wav`. It
     also takes `language`, `seed`, the sampling options and `instructions`, and a `voice_ref`, a
     reference voice given as a path on the host, read as the server's user, or as base64 data of
-    5 MiB at the most.
+    5 MiB at the most, with its transcript, `reference_text`, for a family that asks one.
   - `GET /v1/audio/voices?model=<id>` answers `{"voices":[…]}`, a list of strings: the files of
     the voice library and the model's own, not the presets a family embeds.
   - `POST /v1/audio/transcriptions` takes a multipart `file`, `model`, `language`, `prompt` and
@@ -135,9 +135,11 @@ own GGUF conversions in `audio-cpp/audio.cpp-gguf`, each checked as
 does not tell from the files, and its `task`. Four families among those v0.9.9 runs, as examples:
 
 - **Qwen3-TTS** (`qwen3_tts`) reads Qwen's own safetensors, the eight files of audio.cpp's package
-  `qwen3_tts_1_7b_base_safetensors`. This variant, Base, clones a voice, and a request without a
-  reference fails with 500, `Qwen3 base TTS requires voice clone reference audio`; the family's
-  two others, CustomVoice and VoiceDesign, need none. The session option `qwen3_tts.weight_type`
+  `qwen3_tts_1_7b_base_safetensors`. This variant, Base, clones a voice: a request without a
+  reference fails with 500, `Qwen3 base TTS requires voice clone reference audio`, and one without
+  the reference's transcript with `Qwen3 voice clone ICL mode requires reference text`, so a
+  library voice needs its line of `prompt_text` (§3). The family's two others, CustomVoice and
+  VoiceDesign, need no reference. The session option `qwen3_tts.weight_type`
   quantizes at load (`native`, `f32`, `f16`, `bf16`, `q8_0`): two entries over the same files
   serve two precisions. A request's `language` reaches the talker, `Auto` when
   the request gives none.
@@ -169,7 +171,8 @@ Read in OpenWebUI 0.13.0, in its audio router (Sources). Its speech-to-text requ
   pydub, unless pydub is bypassed ([whisper-cpp.md §5](whisper-cpp.md#5-openwebui)).
 - **Model and voice lists.** The model list (`GET {base}/audio/models`, then `{base}/models`) and
   the voice list (`GET {base}/audio/voices`, without `?model=`) are requested without the key.
-  Through the gateway they get 401, and OpenWebUI falls back to `tts-1`, `tts-1-hd` and OpenAI's
+  Through the gateway, `{base}/audio/models`, which llama-swap has no route for, gets 404 and the
+  two others 401, and OpenWebUI falls back to `tts-1`, `tts-1-hd` and OpenAI's
   six voices, so the model and the voice are typed by hand. audio.cpp's voice list is a list of
   strings, where OpenWebUI reads `voices[].id` and `voices[].name`.
 - **Speech-to-text does not fit.** OpenWebUI converts a recording to MP3, a WAV included
@@ -181,6 +184,6 @@ Read in OpenWebUI 0.13.0, in its audio router (Sources). Its speech-to-text requ
 
 ## Sources
 
-- [audio.cpp](https://github.com/0xShug0/audio.cpp) at `v0.9.9`: [`app/server/`](https://github.com/0xShug0/audio.cpp/tree/v0.9.9/app/server), its server; [`docs/gguf.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/gguf.md); [`model_specs/`](https://github.com/0xShug0/audio.cpp/tree/v0.9.9/model_specs), a file a family; [`docs/models/fish_audio.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/fish_audio.md)
+- [audio.cpp](https://github.com/0xShug0/audio.cpp) at `v0.9.9`: [`app/server/`](https://github.com/0xShug0/audio.cpp/tree/v0.9.9/app/server), its server; [`docs/gguf.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/gguf.md); [`model_specs/`](https://github.com/0xShug0/audio.cpp/tree/v0.9.9/model_specs), a file a family; its guides of the families of §5, [`qwen3_tts.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/qwen3_tts.md), [`qwen3_asr.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/qwen3_asr.md), [`fish_audio.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/fish_audio.md) and [`voxtral_tts.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/voxtral_tts.md)
 - [llama-swap](https://github.com/mostlygeek/llama-swap) at `v285`: [`internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go), its routes; [`internal/process/process_command.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/process/process_command.go), the process it follows
 - [OpenWebUI](https://github.com/open-webui/open-webui) at `v0.13.0`: [`backend/open_webui/routers/audio/__init__.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/routers/audio/__init__.py), its audio router
