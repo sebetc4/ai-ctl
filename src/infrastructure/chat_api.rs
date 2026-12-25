@@ -455,6 +455,18 @@ mod tests {
     }
 
     #[test]
+    fn a_reply_of_one_token_with_text_is_timed_at_that_token() {
+        let mut stream = Stream::default();
+        let at = Duration::from_millis;
+        let token = r#"{"choices":[{"delta":{"content":"Hi"}}]}"#;
+        assert!(!stream.event(token, at(120)).unwrap());
+        let usage = r#"{"choices":[],"usage":{"prompt_tokens":22,"completion_tokens":1}}"#;
+        assert!(!stream.event(usage, at(130)).unwrap());
+        let client = stream.finish(at(140)).unwrap().sample.client;
+        assert_eq!((client.ttft, client.total), (at(120), at(140)));
+    }
+
+    #[test]
     fn pings_comments_and_carriage_returns_are_read_past() {
         let mut events = Events::default();
         let first = events
@@ -504,6 +516,11 @@ mod tests {
         let empty = b"HTTP/1.0 200 OK\r\n\r\ndata: {\"choices\":[]}\n\ndata: [DONE]\n\n";
         assert_eq!(
             reply_to(empty).unwrap_err().to_string(),
+            "the stream ends without a token"
+        );
+        let none = b"HTTP/1.0 200 OK\r\n\r\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":22,\"completion_tokens\":0}}\n\ndata: [DONE]\n\n";
+        assert_eq!(
+            reply_to(none).unwrap_err().to_string(),
             "the stream ends without a token"
         );
         assert_eq!(
