@@ -324,7 +324,7 @@ impl Lifecycle<'_> {
         if target.release != PINNED.release {
             let (standing, remedy) = off_the_pin(target.release);
             events(Event::Warning(format!(
-                "llama-swap {standing}; run `{remedy}`"
+                "llama-swap {standing}; run `{remedy}`, then `ai-ctl down` and `ai-ctl up`"
             )));
         }
         for image in &prepared.images {
@@ -1344,13 +1344,13 @@ mod tests {
             (
                 "v285",
                 "llama-swap v285 is current, behind v286, the release this ai-ctl pins; run \
-                 `ai-ctl gateway install`",
+                 `ai-ctl gateway install`, then `ai-ctl down` and `ai-ctl up`",
             ),
             (
                 "v287",
                 "llama-swap v287 is current, ahead of v286, the release this ai-ctl pins and was \
                  tested with; run `ai-ctl gateway install   # back to v286; or run an ai-ctl \
-                 that pins v287`",
+                 that pins v287`, then `ai-ctl down` and `ai-ctl up`",
             ),
         ] {
             let mut world = World::new();

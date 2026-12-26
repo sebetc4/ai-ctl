@@ -456,9 +456,10 @@ a release behind the pin or ahead of it whose directory records no check: only a
 a release records its check, so a llama-swap put there by other means is refused, and one ahead of
 the pin runs once the ai-ctl that pins it installed it. A release behind the pin whose check is
 recorded, as the one an earlier ai-ctl pinned and installed, runs too, until `ai-ctl gateway
-install` replaces it: what this document says of llama-swap is then not read in the release that
-runs, a fix the pinned one brings being absent from it, and `up` warns of either each time it
-starts one, as `doctor` does, naming the pinned release and that command. The binary runs at once
+install` makes the pinned one current, then `ai-ctl down` and `ai-ctl up` restart the gateway on
+it: what this document says of llama-swap is until then not read in the release that runs, a fix
+the pinned one brings being absent from it. `up` warns of either each time it starts one, with the
+three commands, and `doctor` warns of it too, with the first. The binary runs at once
 (`-version`), then as the gateway.
 
 ### Build Sources
