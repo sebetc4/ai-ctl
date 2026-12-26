@@ -104,6 +104,17 @@ impl BackendKind {
                 "connect",
                 // Its own unloading, which llama-swap does.
                 "sleep-idle-seconds",
+                // More than the model to a request holding the key: the
+                // user's files and a shell, the programs an MCP server
+                // names, a proxy to any URL, a host of the machine's own
+                // networks as a request's media.
+                "tools",
+                "agent",
+                "mcp-servers-config",
+                "mcp-servers-json",
+                "ui-mcp-proxy",
+                "webui-mcp-proxy",
+                "media-allow-private-urls",
             ],
             // `request-path` would move every route, `/health` included.
             BackendKind::WhisperServer => {
@@ -2099,6 +2110,14 @@ mod tests {
             "connect",
             // Its own unloading, which llama-swap does.
             "sleep-idle-seconds",
+            // What a request holding the key would get beyond the model.
+            "tools",
+            "agent",
+            "mcp-servers-config",
+            "mcp-servers-json",
+            "ui-mcp-proxy",
+            "webui-mcp-proxy",
+            "media-allow-private-urls",
         ];
         for flag in reserved {
             let mut parts = parts();
@@ -2113,24 +2132,6 @@ mod tests {
                 "{flag}"
             );
         }
-    }
-
-    #[test]
-    fn what_llama_server_opens_to_a_key_holder_is_the_inventorys_to_set() {
-        let mut parts = parts();
-        let flags = parts.defaults.get_mut(&BackendKind::LlamaServer).unwrap();
-        for flag in [
-            "tools",
-            "agent",
-            "mcp-servers-config",
-            "mcp-servers-json",
-            "ui-mcp-proxy",
-            "webui-mcp-proxy",
-            "media-allow-private-urls",
-        ] {
-            flags.insert(flag.into(), FlagValue::Text("x".into()));
-        }
-        assert_eq!(Inventory::new(parts).map(drop), Ok(()));
     }
 
     #[test]

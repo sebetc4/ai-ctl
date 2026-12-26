@@ -50,7 +50,9 @@ the user, which can read everything ai-ctl reads.
   another model, `hf-repo`, `docker-repo`, `model-url`, `mmproj-url`, `embd-gemma-default`,
   `fim-qwen-1.5b-default`, `fim-qwen-3b-default`, `fim-qwen-7b-default`, `fim-qwen-7b-spec`,
   `fim-qwen-14b-spec`, `fim-qwen-30b-default`, `gpt-oss-20b-default`, `gpt-oss-120b-default`,
-  `vision-gemma-4b-default` and `vision-gemma-12b-default`; or unload it, `sleep-idle-seconds`.
+  `vision-gemma-4b-default` and `vision-gemma-12b-default`; unload it, `sleep-idle-seconds`; or
+  give a key holder more than the model, a shell among it, `tools`, `agent`, `mcp-servers-config`,
+  `mcp-servers-json`, `ui-mcp-proxy`, `webui-mcp-proxy` and `media-allow-private-urls`.
   An image backend runs with `--network host` and binds the same address
   ([llm/llama-cpp.md §2](llm/llama-cpp.md#2-native-build-or-official-image)).
 - **The audio and image backends**, `whisper-server`, `sd-server` and `audiocpp_server`, on the
@@ -291,9 +293,7 @@ log stream and use the GPU.
   every model unloaded and every inference request refused with 503 until a resume, which the
   gateway's activity store keeps across `ai-ctl down` and `ai-ctl up`. It can read the running
   configuration through `/api/mcp`, each model's command and paths, with the variables named like a
-  key redacted. On a llama-server model it can do what the inventory opens by `tools`, `agent` or
-  another flag of [llm/llama-cpp.md §4](llm/llama-cpp.md#4-settings-not-to-miss), the user's files
-  and a shell among it. It can empty an `audiocpp_server` of its model through
+  key redacted. It can empty an `audiocpp_server` of its model through
   `/upstream/<model>/v1/tasks/unload_all_models`, the next request loading it again. It can have
   the speech servers read files of the host by their path, as the user: `audiocpp_server` reads
   the audio a JSON transcription request or a `voice_ref` names, and answers its transcription or

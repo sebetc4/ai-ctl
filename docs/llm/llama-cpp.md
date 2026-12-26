@@ -86,7 +86,8 @@ passes into its container ([stack.md §3.3](../stack.md#33-server-and-gateway-ar
 
 The inventory refuses the flags ai-ctl sets, `host`, `port`, `alias`, `metrics`, `ctx-size`,
 `model`, `api-key` and `api-key-file`, and those that in llama-server v1.2.0 replace the model,
-move the server or unload it (`common/arg.cpp`, `tools/server/`):
+move the server, unload it or give a request more than the model (`common/arg.cpp`,
+`tools/server/`):
 
 - **Another model.** `hf-repo` and `docker-repo` download a model and load it in place of
   `--model`'s, and a repository that holds a `preset.ini` makes the server llama-server's own
@@ -104,6 +105,16 @@ move the server or unload it (`common/arg.cpp`, `tools/server/`):
   which opens the server to a remote browser, and stops the start where that program is not found.
 - **Its own unloading.** `sleep-idle-seconds`, which the gateway's `ttl` replaces
   ([§4, Idle unload](#4-settings-not-to-miss)).
+- **More than the model to whoever holds the key.** There is one key and no roles
+  ([security.md §3](../security.md#3-the-api-key)), so that each of these would be every client's.
+  `tools` and `agent` open `/tools`, by which a request holding the key reads and writes the
+  user's files and runs a shell command, `read_file`, `write_file` and `exec_shell_command` among
+  its tools. `mcp-servers-config` and `mcp-servers-json` run the programs they name and open the
+  same route to their tools. `ui-mcp-proxy`, its other name `webui-mcp-proxy`, and `agent` open
+  `/cors-proxy`, which fetches the URL a request names. `media-allow-private-urls` lets the URL of
+  a request's image, sound or video name a host of the machine's own networks, loopback included,
+  which llama-server refuses otherwise. `up` keeps their variables, `LLAMA_ARG_TOOLS` among them,
+  out of the gateway's environment.
 
 A flag, or a file's flag, that is none of the long options
 `llama-server --help` lists at v1.2.0 is not refused: `doctor` and `up` warn of it
@@ -160,16 +171,6 @@ own defaults until a model needs otherwise.
   entirely; the next request starts it again. llama-server's own `sleep-idle-seconds` is not used,
   and the inventory refuses it: it keeps the process and loads the model again at the next
   request, whatever else holds the card by then.
-- **What an inventory opens to whoever holds the key**: some options of llama-server v1.2.0 give a
-  request holding the key more than the model, each off unless a table of the inventory sets it.
-  `tools` and `agent` open `/tools`, by which such a request reads and writes the user's files and
-  runs a shell command, `read_file`, `write_file` and `exec_shell_command` among its tools.
-  `mcp-servers-config` and `mcp-servers-json` run the programs they name and open the same route to
-  their tools. `ui-mcp-proxy`, its other name `webui-mcp-proxy`, and `agent` open `/cors-proxy`,
-  which fetches the URL a request names. `media-allow-private-urls` lets the URL of a request's
-  image, sound or video name a host of the machine's own networks, loopback included, which
-  llama-server refuses otherwise. `up` keeps their variables, `LLAMA_ARG_TOOLS` among them, out of
-  the gateway's environment ([security.md §3](../security.md#3-the-api-key)).
 
 ---
 
