@@ -76,7 +76,8 @@ chat model swaps it in, a reload of a few seconds to a few tens of seconds.
 The inventory holds each model's settings: one `[[models]]` entry per model ID, with its files,
 its flags, its context size, its two budgets and its idle `ttl`, on a backend, a native build or
 an image. A `[defaults.<kind>]` table gives flags to every model of a kind, whatever its backend,
-so that a native build and an image run with the same settings; the inventory `init` installs has
+so that a native build and an image run with the same settings, but to one that embeds, those of
+llama-server being a chat model's; the inventory `init` installs has
 none, and each engine's own defaults hold until a model needs otherwise
 ([llm/llama-cpp.md §4](llm/llama-cpp.md#4-settings-not-to-miss),
 [llm/basalt.md §3](llm/basalt.md#3-settings-not-to-miss)). The
@@ -121,8 +122,8 @@ refused by `doctor`'s configuration check, `gateway config` and `up`. Evicting a
 enough and among all the running ones otherwise, those whose budgets add up to the least, which
 are the quickest to load again. As an example, on a card of 24,043 usable MiB the pool is 23,019:
 a chat model of 20,876 MiB and a speech model of 2,213 need 23,089, and never run together. A
-model with no `capacities` would take nothing and start beside any other, so ai-ctl writes one for
-every model; a margin that leaves the pool nothing is refused by `doctor`'s configuration check,
+model with no `capacities` takes nothing and starts beside any other, so ai-ctl writes one for
+every model but one that embeds, which runs on the CPU; a margin that leaves the pool nothing is refused by `doctor`'s configuration check,
 `gateway config` and `up`.
 
 ---
@@ -187,6 +188,15 @@ the local models.
     `POST /v1/chat/completions/control` with the action `reasoning_end`. llama-swap does not route
     that endpoint: call it at `/upstream/<model>/v1/chat/completions/control`.
   - `chat_template_kwargs` for any other template parameter.
+- **Embeddings** are asked at `/v1/embeddings` of a model that shows `capabilities.embeddings`, an
+  `input` of one text or several. `meta.llamaswap.embedding` of its entry in `/v1/models` gives what
+  to put before each text, `document` for one that is indexed and `query` for one that is searched,
+  and the vectors' `dimension`
+  ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). A text longer than
+  `context_length` is refused whole, never cut, in 400 or, by a model whose attention is not
+  causal, in 500 (llama-server v1.2.0): count its tokens first, `POST /upstream/<model>/tokenize`
+  with `add_special: true`, which counts those the server adds. A model with a `concurrency_limit`
+  answers 429 past it: retry, or do without.
 - **Maximise cache hits**: keep one stable system prompt per kind of sub-agent and put the variable
   content at the end. Each response's `timings.cache_n` tells how many tokens were reused, on both
   engines.

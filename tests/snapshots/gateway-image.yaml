@@ -112,6 +112,38 @@ models:
     capacities:
       vram: 20876
     evict_cost: 20876
+  "embedding":
+    cmd: |
+      /home/user/.local/bin/ai-ctl guard --model embedding --ram-mib 1680 --reserve-mib 8192 --llama-cpp --
+      /home/user/.local/share/ai-ctl/builds/llama.cpp/v1.2.0/llama-server
+      --host 127.0.0.1
+      --port ${PORT}
+      --alias embedding
+      --metrics
+      --model /models/embedding/text/embedding-Q8_0.gguf
+      --ctx-size 8192
+      --embeddings
+      --device none
+      --n-gpu-layers 0
+      --batch-size 8192
+      --ubatch-size 8192
+      --parallel 1
+      --threads 16
+    proxy: "http://127.0.0.1:${PORT}"
+    checkEndpoint: "/health"
+    env:
+      - "LLAMA_API_KEY=${env.AI_CTL_API_KEY}"
+    capabilities:
+      in: ["text"]
+      embeddings: true
+      context: 8192
+    metadata:
+      embedding:
+        dimension: 1024
+        normalized: true
+        document: ""
+        query: "Instruct: find the passage\nQuery:"
+    concurrencyLimit: 1
   "speech-to-text":
     cmd: |
       /home/user/.local/bin/ai-ctl guard --model speech-to-text --ram-mib 768 --reserve-mib 8192 --
@@ -233,3 +265,8 @@ upstream:
   ignorePaths:
     - "^/sdcpp/v1/jobs/"
     - ".*\\.(js|json|css|png|gif|jpg|jpeg|ico|txt)$"
+
+hooks:
+  on_startup:
+    preload:
+      - "embedding"

@@ -12,8 +12,8 @@ use crate::application::ports::{Installed, InventoryStore};
 
 use super::files;
 use crate::domain::inventory::{
-    AudiocppFields, Backend, BackendKind, BackendSource, FlagValue, Flags, Gateway, Inventory,
-    InventoryParts, Model, SdFields, SdOutput, UnsupportedVersion,
+    AudiocppFields, Backend, BackendKind, BackendSource, Embedding, FlagValue, Flags, Gateway,
+    Inventory, InventoryParts, Model, SdFields, SdOutput, UnsupportedVersion,
 };
 use crate::domain::text::{is_control_or_separator, unicode_escape};
 
@@ -211,6 +211,12 @@ pub fn parse(text: &str) -> Result<Inventory> {
                     }),
                     image_input: model.image_input,
                 },
+                concurrency_limit: model.concurrency_limit,
+                embedding: model.embedding.map(|embedding| Embedding {
+                    dimension: embedding.dimension,
+                    document: embedding.document,
+                    query: embedding.query,
+                }),
             })
         })
         .collect::<Result<Vec<_>>>()?;
@@ -307,7 +313,7 @@ struct ModelDto {
     #[serde(default)]
     flags: BTreeMap<String, toml::Value>,
     ctx_size: Option<u32>,
-    vram_mib: u32,
+    vram_mib: Option<u32>,
     ram_mib: Option<u32>,
     ttl: Option<u32>,
     #[serde(default)]
@@ -320,6 +326,16 @@ struct ModelDto {
     voices: Option<PathBuf>,
     output: Option<OutputDto>,
     image_input: Option<bool>,
+    concurrency_limit: Option<u32>,
+    embedding: Option<EmbeddingDto>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EmbeddingDto {
+    dimension: u32,
+    document: String,
+    query: String,
 }
 
 #[derive(Deserialize)]
@@ -363,7 +379,7 @@ mod tests {
     }
 
     #[test]
-    fn the_shipped_inventory_gives_an_example_of_each_engine() {
+    fn the_shipped_inventory_gives_an_example_of_each_engine_and_one_that_embeds() {
         let text = render(Path::new("/data/models"), 2048).unwrap();
         let inventory = parse(&with_its_examples(&text)).unwrap();
         let kinds: Vec<BackendKind> = inventory
@@ -375,13 +391,21 @@ mod tests {
             kinds,
             [
                 BackendKind::LlamaServer,
+                BackendKind::LlamaServer,
                 BackendKind::WhisperServer,
                 BackendKind::AudiocppServer,
                 BackendKind::SdServer,
                 BackendKind::Basalt,
             ]
         );
-        assert_eq!(inventory.backends().len(), kinds.len());
+        assert_eq!(inventory.backends().len(), BackendKind::ALL.len());
+        let embedding: Vec<&str> = inventory
+            .models()
+            .iter()
+            .filter(|model| model.embedding.is_some())
+            .map(|model| model.id.as_str())
+            .collect();
+        assert_eq!(embedding, ["embeddinggemma-2"]);
         assert!(
             inventory
                 .models()
@@ -405,7 +429,7 @@ mod tests {
             );
         }
         for model in inventory.models() {
-            assert!(model.vram_mib <= USABLE_MIB, "{}", model.id);
+            assert!(model.vram_mib <= Some(USABLE_MIB), "{}", model.id);
         }
     }
 
@@ -658,6 +682,34 @@ mod tests {
         let undeclared = parse(MINIMAL).unwrap();
         assert_eq!(undeclared.gateway().ram_reserve_mib, None);
         assert_eq!(undeclared.models()[0].ram_mib, None);
+    }
+
+    #[test]
+    fn a_model_that_embeds_tells_what_its_clients_read() {
+        let embedding = r#"concurrency_limit = 1
+        embedding = { dimension = 768, document = "", query = "find\n" }"#;
+        let text = MINIMAL.replace("vram_mib = 2048", embedding);
+        let inventory = parse(&text).unwrap();
+        let model = &inventory.models()[0];
+        assert_eq!(model.vram_mib, None);
+        assert_eq!(model.concurrency_limit, Some(1));
+        assert_eq!(
+            model.embedding,
+            Some(Embedding {
+                dimension: 768,
+                document: String::new(),
+                query: "find\n".into(),
+            })
+        );
+        for required in [
+            r#"dimension = 768, "#,
+            r#"document = "", "#,
+            r#", query = "find\n""#,
+        ] {
+            assert_eq!(text.matches(required).count(), 1, "{required}");
+            let message = error(&text.replace(required, ""));
+            assert!(message.contains("missing field"), "{message}");
+        }
     }
 
     #[test]

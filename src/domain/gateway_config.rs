@@ -17,8 +17,11 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use super::build::BuildId;
-use super::inventory::{BackendKind, Capabilities, FlagValue, Flags, Inventory, Modality, Model};
+use super::build::{Build, BuildId};
+use super::gateway::Sha256;
+use super::inventory::{
+    BackendKind, Capabilities, Embedding, FlagValue, Flags, Inventory, Modality, Model,
+};
 use super::memory::FIRST_VICTIM;
 use super::recipe::{LLAMA_CPP, PYTHON, PYTHON_ISOLATION};
 use super::text::{is_control_or_separator, joined};
@@ -190,16 +193,39 @@ pub struct ModelEntry {
     /// The configuration file the backend's server reads its model from,
     /// which `up` writes before it starts the gateway.
     pub file: Option<ConfigFile>,
-    /// The model's VRAM budget, in MiB, which is also what evicting it
-    /// costs: loading it again reads back about as many bytes.
-    pub vram_mib: u32,
-    /// What the model takes of the pool, in MiB: its budget, or the pool's
-    /// whole limit when its budget exceeds it, so that it runs alone.
-    pub capacity_mib: u64,
+    /// What the model takes of the card; none for one that runs on the CPU,
+    /// which the router then never evicts, nor another for it.
+    pub vram: Option<VramShare>,
     /// What `/v1/models` tells clients the model can do, before any load;
     /// llama-swap's own discovery asks the backend without the key, which
     /// it refuses.
     pub capabilities: Option<Capabilities>,
+    /// What `/v1/models` tells clients of the vectors of a model that
+    /// embeds, beside its capabilities.
+    pub vectors: Option<Vectors>,
+    /// The requests llama-swap passes on at once, refusing the next.
+    pub concurrency_limit: Option<u32>,
+}
+
+/// What a client needs to know of a model's vectors to build an index on
+/// them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Vectors {
+    pub embedding: Embedding,
+    /// What changes when the vectors may, as [`vectors_identity`] writes it;
+    /// none when a file of the model could not be read.
+    pub identity: Option<String>,
+}
+
+/// A model's part of the card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VramShare {
+    /// Its VRAM budget, in MiB, which is also what evicting it costs:
+    /// loading it again reads back about as many bytes.
+    pub budget_mib: u32,
+    /// What it takes of the pool, in MiB: its budget, or the pool's whole
+    /// limit when its budget exceeds it, so that it runs alone.
+    pub capacity_mib: u64,
 }
 
 /// The guard's flag for a server in a container, which podman puts in a
@@ -345,25 +371,45 @@ pub fn past_the_card(inventory: &Inventory, gpu_mib: u64) -> Vec<ConfigError> {
     inventory
         .models()
         .iter()
-        .filter(|model| u64::from(model.vram_mib) > gpu_mib)
-        .map(|model| ConfigError::PastTheCard {
+        .filter_map(|model| Some((model, model.vram_mib?)))
+        .filter(|&(_, vram_mib)| u64::from(vram_mib) > gpu_mib)
+        .map(|(model, vram_mib)| ConfigError::PastTheCard {
             model: model.id.clone(),
-            vram_mib: model.vram_mib,
+            vram_mib,
             gpu_mib,
         })
         .collect()
 }
 
+/// What changes when the vectors a model computes may: `build`, which runs
+/// it, the device, and `files`, the digests of its files in the order of
+/// their keys.
+pub fn vectors_identity(build: &Build, files: &[Sha256]) -> String {
+    let Build {
+        project,
+        id,
+        built_at,
+        ..
+    } = build;
+    let mut identity = format!("{project} {id} {built_at} cpu");
+    for digest in files {
+        let _ = write!(identity, " sha256:{digest}");
+    }
+    identity
+}
+
 /// Generates the configuration of `inventory` for a GPU of `gpu_mib` usable
 /// MiB, each backend running the program `runtimes` gives for its ID. Only
 /// the backends a model uses need one. The files a server reads are where
-/// `server_files` says. Every value the configuration cannot hold is listed
+/// `server_files` says, and `identities` gives the identity of the vectors of
+/// each model that embeds, by model. Every value the configuration cannot hold is listed
 /// in one error.
 pub fn generate(
     inventory: &Inventory,
     runtimes: &BTreeMap<String, Runtime>,
     gpu_mib: u64,
     server_files: ServerFiles,
+    identities: &BTreeMap<String, String>,
 ) -> Result<GatewayConfig, InvalidConfig> {
     let pool = Pool {
         gpu_mib,
@@ -373,7 +419,18 @@ pub fn generate(
     let models = inventory
         .models()
         .iter()
-        .filter_map(|model| entry(inventory, model, runtimes, server_files, pool, &errors))
+        .filter_map(|model| {
+            let identity = identities.get(&model.id).cloned();
+            entry(
+                inventory,
+                model,
+                identity,
+                runtimes,
+                server_files,
+                pool,
+                &errors,
+            )
+        })
         .collect();
     let mut errors = errors.into_inner();
     if pool.limit_mib() == 0 {
@@ -451,6 +508,7 @@ fn lossy(path: &Path) -> String {
 fn entry(
     inventory: &Inventory,
     model: &Model,
+    identity: Option<String>,
     runtimes: &BTreeMap<String, Runtime>,
     server_files: ServerFiles,
     pool: Pool,
@@ -523,9 +581,20 @@ fn entry(
             _ => vec![format!("{KEY_VARIABLE}={}", key_macro())],
         },
         file,
-        vram_mib: model.vram_mib,
-        capacity_mib: u64::from(model.vram_mib).min(pool.limit_mib()),
+        vram: model.vram_mib.map(|budget_mib| VramShare {
+            budget_mib,
+            capacity_mib: u64::from(budget_mib).min(pool.limit_mib()),
+        }),
         capabilities: inventory.capabilities(kind, model),
+        vectors: model.embedding.as_ref().map(|embedding| Vectors {
+            embedding: Embedding {
+                dimension: embedding.dimension,
+                document: text.checked_lines(&embedding.document),
+                query: text.checked_lines(&embedding.query),
+            },
+            identity,
+        }),
+        concurrency_limit: model.concurrency_limit,
     })
 }
 
@@ -631,11 +700,32 @@ fn llama_server(inventory: &Inventory, model: &Model, text: Text) -> Vec<Vec<Str
         vec!["--metrics".to_owned()],
     ];
     lines.extend(files(inventory, BackendKind::LlamaServer, model, text));
-    if let Some(ctx_size) = model.ctx_size {
-        lines.push(vec!["--ctx-size".to_owned(), ctx_size.to_string()]);
+    if let Some(ctx_size) = model.ctx_size.map(|size| size.to_string()) {
+        lines.push(vec!["--ctx-size".to_owned(), ctx_size.clone()]);
+        if model.embedding.is_some() {
+            lines.extend(embedding_options(&ctx_size));
+        }
     }
     lines.extend(flags(inventory, BackendKind::LlamaServer, model, text));
     lines
+}
+
+/// What makes a llama-server embed on the CPU. `--device none` is what keeps
+/// it off the GPU, of which it holds about 1 GiB under `--n-gpu-layers 0`
+/// alone. The ubatch holds the whole window: a model whose attention is not
+/// causal refuses a text longer than it.
+fn embedding_options(ctx_size: &str) -> Vec<Vec<String>> {
+    [
+        &["--embeddings"][..],
+        &["--device", "none"],
+        &["--n-gpu-layers", "0"],
+        &["--batch-size", ctx_size],
+        &["--ubatch-size", ctx_size],
+        &["--parallel", "1"],
+    ]
+    .iter()
+    .map(|words| words.iter().map(|&word| word.to_owned()).collect())
+    .collect()
 }
 
 /// whisper-server's arguments: loopback and `${PORT}`, transcribing on
@@ -847,6 +937,14 @@ impl Text<'_> {
         text.to_owned()
     }
 
+    /// A text whose line breaks the configuration escapes.
+    fn checked_lines(self, text: &str) -> String {
+        for line in text.split('\n') {
+            self.checked(line);
+        }
+        text.to_owned()
+    }
+
     fn option(self, flag: &str) -> String {
         self.checked(&format!("--{flag}"))
     }
@@ -970,20 +1068,31 @@ fn write_model(out: &mut String, model: &ModelEntry) {
     if let Some(capabilities) = &model.capabilities {
         write_capabilities(out, capabilities);
     }
-    if model.capacity_mib < u64::from(model.vram_mib) {
+    if let Some(vectors) = &model.vectors {
+        write_vectors(out, vectors);
+    }
+    if let Some(limit) = model.concurrency_limit {
+        let _ = writeln!(out, "    concurrencyLimit: {limit}");
+    }
+    if let Some(vram) = model.vram {
+        write_vram(out, vram);
+    }
+}
+
+fn write_vram(out: &mut String, vram: VramShare) {
+    let VramShare {
+        budget_mib,
+        capacity_mib,
+    } = vram;
+    if capacity_mib < u64::from(budget_mib) {
         let _ = writeln!(
             out,
-            "    # Its budget of {} MiB exceeds the pool's {}: it takes all of it,",
-            model.vram_mib, model.capacity_mib
+            "    # Its budget of {budget_mib} MiB exceeds the pool's {capacity_mib}: it takes all of it,"
         );
         out.push_str("    # and runs alone.\n");
     }
-    let _ = writeln!(
-        out,
-        "    capacities:\n      {VRAM_POOL}: {}",
-        model.capacity_mib
-    );
-    let _ = writeln!(out, "    evict_cost: {}", model.vram_mib);
+    let _ = writeln!(out, "    capacities:\n      {VRAM_POOL}: {capacity_mib}");
+    let _ = writeln!(out, "    evict_cost: {budget_mib}");
 }
 
 /// The model's `capabilities`, each modality by llama-swap's name; a field
@@ -998,12 +1107,36 @@ fn write_capabilities(out: &mut String, capabilities: &Capabilities) {
     };
     out.push_str("    capabilities:\n");
     let _ = writeln!(out, "      in: {}", modalities(capabilities.input));
-    let _ = writeln!(out, "      out: {}", modalities(capabilities.output));
+    if !capabilities.output.is_empty() {
+        let _ = writeln!(out, "      out: {}", modalities(capabilities.output));
+    }
     if capabilities.tools {
         out.push_str("      tools: true\n");
     }
+    if capabilities.embeddings {
+        out.push_str("      embeddings: true\n");
+    }
     if let Some(context) = capabilities.context {
         let _ = writeln!(out, "      context: {context}");
+    }
+}
+
+/// The `metadata` llama-swap hands on whole in `/v1/models`. llama-server
+/// normalizes its vectors unless told otherwise, which the inventory refuses.
+fn write_vectors(out: &mut String, vectors: &Vectors) {
+    let Embedding {
+        dimension,
+        document,
+        query,
+    } = &vectors.embedding;
+    let _ = writeln!(
+        out,
+        "    metadata:\n      embedding:\n        dimension: {dimension}\n        normalized: true"
+    );
+    let _ = writeln!(out, "        document: {}", quoted(document));
+    let _ = writeln!(out, "        query: {}", quoted(query));
+    if let Some(identity) = &vectors.identity {
+        let _ = writeln!(out, "        identity: {}", quoted(identity));
     }
 }
 
@@ -1034,8 +1167,8 @@ fn write_comment(out: &mut String, indent: &str, lines: &[&str]) {
     }
 }
 
-/// A YAML double-quoted scalar. The text holds no control character and no
-/// line separator.
+/// A YAML double-quoted scalar. The text holds no line separator, and no
+/// control character but the line break.
 fn quoted(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
@@ -1043,6 +1176,7 @@ fn quoted(text: &str) -> String {
         match c {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
             c => out.push(c),
         }
     }
@@ -1065,9 +1199,12 @@ fn shell_word(word: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::build::CommitId;
     use crate::domain::inventory::{
         AudiocppFields, Backend, BackendSource, Gateway, InventoryParts, SdOutput,
     };
+    use crate::domain::machine::{HostCompiler, Version};
+    use crate::domain::timestamp::Timestamp;
 
     fn native() -> Backend {
         Backend {
@@ -1103,12 +1240,14 @@ mod tests {
                 ("cache-type-k".into(), FlagValue::Text("q8_0".into())),
             ]),
             ctx_size: Some(98304),
-            vram_mib: 22733,
+            vram_mib: Some(22733),
             ram_mib: None,
             ttl: Some(1800),
             preload: false,
             audiocpp: Default::default(),
             sd: Default::default(),
+            concurrency_limit: None,
+            embedding: None,
         }
     }
 
@@ -1162,6 +1301,48 @@ mod tests {
     /// reserved by the driver.
     const GPU_MIB: u64 = 24075;
 
+    const NO_IDENTITY: BTreeMap<String, String> = BTreeMap::new();
+
+    /// The inventory of [`parts`], whose defaults are a chat model's, serving
+    /// `embed` alone, a model that embeds.
+    fn embedding_alone() -> InventoryParts {
+        let mut parts = parts();
+        parts.models = vec![Model {
+            dir: "embedding/embed".into(),
+            files: BTreeMap::from([("model".into(), "embed-Q8_0.gguf".into())]),
+            flags: Flags::from([("threads".into(), FlagValue::Int(16))]),
+            ctx_size: Some(8192),
+            vram_mib: None,
+            ttl: None,
+            embedding: Some(Embedding {
+                dimension: 768,
+                document: "title: none | text: ".into(),
+                query: "task: search result | query: ".into(),
+            }),
+            ..model("embed")
+        }];
+        parts
+    }
+
+    /// The text of `embed`'s entry in the configuration of `parts`, its
+    /// vectors identified by `identity`.
+    fn embedding_block(parts: InventoryParts, identity: Option<&str>) -> String {
+        let identities = identity
+            .map(|identity| ("embed".to_owned(), identity.to_owned()))
+            .into_iter()
+            .collect();
+        let inventory = Inventory::new(parts).unwrap();
+        let config = generate(
+            &inventory,
+            &runtimes(),
+            GPU_MIB,
+            server_files(),
+            &identities,
+        )
+        .unwrap();
+        block(&config.to_yaml(), "embed")
+    }
+
     /// Where the files the servers read go.
     const FILES: &str = "/state/gateway/files";
 
@@ -1179,6 +1360,7 @@ mod tests {
             &runtimes(),
             GPU_MIB,
             server_files(),
+            &NO_IDENTITY,
         )
         .map_err(|invalid| invalid.0)
     }
@@ -1189,7 +1371,7 @@ mod tests {
         parts.models = models
             .iter()
             .map(|&(id, vram_mib)| Model {
-                vram_mib,
+                vram_mib: Some(vram_mib),
                 ..model(id)
             })
             .collect();
@@ -1247,12 +1429,146 @@ mod tests {
     }
 
     #[test]
+    fn a_model_that_embeds_runs_on_the_cpu_and_takes_its_whole_window_at_once() {
+        let config = generated(embedding_alone()).unwrap();
+        assert_eq!(
+            lines(&config.models[0]),
+            [
+                "/data/builds/llama.cpp/b11538/llama-server",
+                "--host 127.0.0.1",
+                "--port ${PORT}",
+                "--alias embed",
+                "--metrics",
+                "--model /ai/models/embedding/embed/embed-Q8_0.gguf",
+                "--ctx-size 8192",
+                "--embeddings",
+                "--device none",
+                "--n-gpu-layers 0",
+                "--batch-size 8192",
+                "--ubatch-size 8192",
+                "--parallel 1",
+                "--threads 16",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_model_that_embeds_stays_outside_the_pool_and_says_what_its_vectors_are() {
+        let mut parts = embedding_alone();
+        parts.models[0].concurrency_limit = Some(1);
+        let block = embedding_block(parts, Some("llama.cpp v1.2.0"));
+        let (_, told) = block.split_once("    capabilities:\n").unwrap();
+        assert_eq!(
+            told,
+            r#"      in: ["text"]
+      embeddings: true
+      context: 8192
+    metadata:
+      embedding:
+        dimension: 768
+        normalized: true
+        document: "title: none | text: "
+        query: "task: search result | query: "
+        identity: "llama.cpp v1.2.0"
+    concurrencyLimit: 1
+"#
+        );
+    }
+
+    #[test]
+    fn a_model_whose_files_were_not_read_gives_its_vectors_no_identity() {
+        let block = embedding_block(embedding_alone(), None);
+        assert!(
+            block.contains("      embedding:\n        dimension: 768\n"),
+            "{block}"
+        );
+        assert!(!block.contains("identity"), "{block}");
+    }
+
+    #[test]
+    fn vectors_are_identified_by_their_build_their_device_and_their_files() {
+        let build = Build {
+            project: "llama.cpp".into(),
+            id: BuildId::parse("v1.2.0").unwrap(),
+            commit: CommitId::parse(&"7b923e60af".repeat(4)).unwrap(),
+            toolkit: Version::new(13, 5, 79),
+            host_compiler: HostCompiler {
+                command: "g++".into(),
+                path: "/usr/bin/g++".into(),
+                version: Version::new(16, 2, 1),
+            },
+            cmake_flags: BTreeMap::new(),
+            patches: Vec::new(),
+            python: None,
+            built_at: Timestamp::parse("2026-12-19T16:45:49Z").unwrap(),
+        };
+        let [weights, projector] = ["ab", "cd"].map(|byte| byte.repeat(32));
+        assert_eq!(
+            vectors_identity(
+                &build,
+                &[&weights, &projector].map(|digest| Sha256::parse(digest).unwrap())
+            ),
+            format!(
+                "llama.cpp v1.2.0 2026-12-19T16:45:49Z cpu sha256:{weights} sha256:{projector}"
+            )
+        );
+    }
+
+    #[test]
+    fn a_line_break_in_the_text_before_a_search_reaches_the_client() {
+        let mut parts = embedding_alone();
+        let embedding = parts.models[0].embedding.as_mut().unwrap();
+        embedding.document = String::new();
+        embedding.query = "Instruct: find the passage\nQuery:".into();
+        let block = embedding_block(parts, None);
+        assert!(
+            block.contains(
+                "        document: \"\"\n        query: \"Instruct: find the passage\\nQuery:\"\n"
+            ),
+            "{block}"
+        );
+    }
+
+    #[test]
+    fn the_text_before_a_document_or_a_search_is_checked_as_any_text() {
+        let refused = |document: &str, query: &str| {
+            let mut parts = embedding_alone();
+            let embedding = parts.models[0].embedding.as_mut().unwrap();
+            embedding.document = document.into();
+            embedding.query = query.into();
+            generated(parts).unwrap_err()
+        };
+        assert_eq!(
+            refused("${PORT}", "a\n\u{1b}[2K"),
+            [
+                ConfigError::Macro {
+                    model: "embed".into(),
+                    text: "${PORT}".into()
+                },
+                ConfigError::ControlCharacter {
+                    model: "embed".into(),
+                    text: "\u{1b}[2K".into()
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_chat_model_takes_a_concurrency_limit_too() {
+        let mut parts = parts();
+        parts.models[0].concurrency_limit = Some(3);
+        let block = block(&generated(parts).unwrap().to_yaml(), "qwen");
+        assert!(block.contains("    concurrencyLimit: 3\n"), "{block}");
+    }
+
+    #[test]
     fn llama_server_keeps_the_connections_it_advertises_from_llama_cpp_v1_1_0() {
         let opens_one_per_request = |runtime: Runtime| {
             let mut runtimes = runtimes();
             runtimes.insert("llama-native".into(), runtime);
             let inventory = Inventory::new(parts()).unwrap();
-            let config = generate(&inventory, &runtimes, GPU_MIB, server_files()).unwrap();
+            let config =
+                generate(&inventory, &runtimes, GPU_MIB, server_files(), &NO_IDENTITY).unwrap();
             config.models[0].disable_keep_alives
         };
         let build = |id: &str| native_build(&format!("/data/builds/llama.cpp/{id}/llama-server"));
@@ -1326,6 +1642,7 @@ mod tests {
             &runtimes,
             GPU_MIB,
             server_files(),
+            &NO_IDENTITY,
         )
         .unwrap();
         assert!(lines(&config.models[0]).contains(&pinned.to_owned()));
@@ -1474,12 +1791,14 @@ mod tests {
                 .collect(),
             flags,
             ctx_size: None,
-            vram_mib: 2213,
+            vram_mib: Some(2213),
             ram_mib: None,
             ttl: Some(600),
             preload: false,
             audiocpp: Default::default(),
             sd: Default::default(),
+            concurrency_limit: None,
+            embedding: None,
         }
     }
 
@@ -1597,8 +1916,14 @@ mod tests {
         (parts, runtimes): (InventoryParts, BTreeMap<String, Runtime>),
         files: ServerFiles,
     ) -> Result<GatewayConfig, Vec<ConfigError>> {
-        generate(&Inventory::new(parts).unwrap(), &runtimes, GPU_MIB, files)
-            .map_err(|invalid| invalid.0)
+        generate(
+            &Inventory::new(parts).unwrap(),
+            &runtimes,
+            GPU_MIB,
+            files,
+            &NO_IDENTITY,
+        )
+        .map_err(|invalid| invalid.0)
     }
 
     #[test]
@@ -2195,7 +2520,13 @@ mod tests {
     fn a_backend_without_a_runtime_is_an_error() {
         let inventory = Inventory::new(parts()).unwrap();
         assert_eq!(
-            generate(&inventory, &BTreeMap::new(), GPU_MIB, server_files()),
+            generate(
+                &inventory,
+                &BTreeMap::new(),
+                GPU_MIB,
+                server_files(),
+                &NO_IDENTITY
+            ),
             Err(InvalidConfig(vec![ConfigError::Unresolved(
                 "llama-native".into()
             )]))
@@ -2215,7 +2546,7 @@ mod tests {
             ("jinja".into(), FlagValue::Bool(true)),
         ]);
         let mut second = model("fast-1.0");
-        second.vram_mib = 21094;
+        second.vram_mib = Some(21094);
         second.ttl = None;
         second.flags.clear();
         second.files = BTreeMap::from([("model".into(), "My Model #1.gguf".into())]);
@@ -2358,7 +2689,7 @@ hooks:
         // nothing, and starts it beside any other.
         let (mut parts, runtimes) = audio_and_image();
         for (model, vram_mib) in parts.models.iter_mut().zip([2213, 18591, 4759, 7953]) {
-            model.vram_mib = vram_mib;
+            model.vram_mib = Some(vram_mib);
         }
         parts.models.push(model("qwen"));
         let yaml = generated_with((parts, runtimes)).unwrap().to_yaml();
@@ -2523,7 +2854,8 @@ routing:
         // The models whose guard is told, then the others.
         let told = |parts: InventoryParts, runtimes: &BTreeMap<String, Runtime>| {
             let inventory = Inventory::new(parts).unwrap();
-            let config = generate(&inventory, runtimes, GPU_MIB, server_files()).unwrap();
+            let config =
+                generate(&inventory, runtimes, GPU_MIB, server_files(), &NO_IDENTITY).unwrap();
             let (told, untold): (Vec<ModelEntry>, Vec<ModelEntry>) = config
                 .models
                 .into_iter()
@@ -2565,6 +2897,7 @@ routing:
             &runtimes,
             GPU_MIB,
             server_files(),
+            &NO_IDENTITY,
         )
         .unwrap();
         assert!(starts_program(&config.to_yaml(), Path::new(spaced)));
@@ -2621,7 +2954,8 @@ routing:
                 &Inventory::new(parts()).unwrap(),
                 &runtimes,
                 GPU_MIB,
-                server_files()
+                server_files(),
+                &NO_IDENTITY
             ),
             Err(InvalidConfig(vec![ConfigError::OwnPath {
                 variable: "XDG_DATA_HOME",

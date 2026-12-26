@@ -28,6 +28,7 @@ refused by `doctor`, `gateway config` and `up`.
 |---|---|---|---|
 | Chat | llama.cpp | GGUF | RTX 20 to RTX 50 |
 | Chat | Basalt | its own `.basalt` packs | RTX 50 alone |
+| Search: a text turned into a vector | llama.cpp, on the CPU | GGUF | RTX 20 to RTX 50, of which it takes nothing |
 | Speech to text | whisper.cpp | its ggml `.bin` files | RTX 20 to RTX 50 |
 | Speech, both ways | audio.cpp | its own GGUF conversions, and the publisher's safetensors of some families ([audio/audio-cpp.md](audio/audio-cpp.md#5-models)) | RTX 20 to RTX 50 |
 | Images and video | stable-diffusion.cpp | GGUF and safetensors | RTX 20 to RTX 50 |
@@ -205,7 +206,8 @@ fit = "off"                        # until §6: a load the card cannot hold then
 - **`ctx_size`**, for a chat model, is the tokens one conversation holds, the model's own limit at
   the most: `gguf-dump` gives it as `<architecture>.context_length`. A longer context takes more of
   the card.
-- **`vram_mib`** is required. With the card's whole memory, as `ai-ctl status` gives it, the gateway
+- **`vram_mib`** is required, but for a model that embeds, which declares an `[models.embedding]`
+  table in its place and runs on the CPU. With the card's whole memory, as `ai-ctl status` gives it, the gateway
   runs the model alone, which the measure needs.
 - **`ram_mib`** is left out until it is measured: the model then starts unchecked, which `doctor`
   warns of.
@@ -254,7 +256,8 @@ says why the model did not start.
 
 Both budgets are peaks, read while the model serves the largest request it is meant for: a chat
 model with its context full, an image model making its largest image, a speech model on its longest
-recording or text. They are read with nothing else on the card: no other model loaded, which the
+recording or text. A model that embeds has its RAM alone to read, on a text as long as its
+`ctx_size`. They are read with nothing else on the card: no other model loaded, which the
 budget of §4 ensures, and no program but the desktop.
 
 **1. Start from a gateway that holds no model**, so that the readings take the load in:

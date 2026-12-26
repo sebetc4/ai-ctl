@@ -1,7 +1,7 @@
 # ai-ctl's inventory: the backends and the models the gateway serves.
 #
 # `ai-ctl init` installed it for this machine, and it serves nothing yet. Below is one example for each
-# engine: uncomment one, its backend and its model together, by removing the `#` that opens each of its
+# engine, and one of a model for search: uncomment one, its backend and its model together, by removing the `#` that opens each of its
 # lines with no space after it, or write your own. Then `ai-ctl doctor` says what is missing, and
 # `ai-ctl down` and `ai-ctl up` apply it.
 #
@@ -59,6 +59,32 @@ ram_reserve_mib = ${RAM_RESERVE_MIB}
 # saved, is not kept, and is computed again when a client comes back to it: raise it with the RAM, and
 # ram_mib with it.
 #cache-ram = 1024
+
+
+# --- llama.cpp: a text turned into a vector, for search. On the CPU, beside any card. ---------------
+# It runs on the backend of the chat example above: uncomment that backend too.
+# ai-ctl build llama.cpp
+# hf download unsloth/embeddinggemma-2-GGUF embeddinggemma-2-Q8_0.gguf \
+#   --revision 031f0d4b35536f69ab3509d4893c923264fcf253 --local-dir <models_dir>/embedding/embeddinggemma-2
+
+#[[models]]
+#id = "embeddinggemma-2"
+#backend = "llama-native"
+#repo = "unsloth/embeddinggemma-2-GGUF"
+#dir = "embedding/embeddinggemma-2"
+# The longest text it takes, in tokens.
+#ctx_size = 8192
+#ram_mib = 1400
+# Loaded as the gateway starts, and kept: it takes nothing of the card.
+#preload = true
+#files = { model = "embeddinggemma-2-Q8_0.gguf" }
+#
+# What a client reads of it: its vectors' size, and what to put before the text of a document and of a
+# search, as the model's card gives them.
+#[models.embedding]
+#dimension = 768
+#document = "title: none | text: "
+#query = "task: search result | query: "
 
 
 # --- whisper.cpp: speech to text. RTX 20 to RTX 50, this model from 6 GB on. ------------------------

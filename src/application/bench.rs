@@ -352,6 +352,10 @@ impl Bench<'_> {
             "{model} runs on {}; the bench measures llama-server and Basalt models only",
             backend.kind
         );
+        ensure!(
+            entry.embedding.is_none(),
+            "{model} embeds, and answers no chat, which is what the bench measures"
+        );
         let source = match &backend.source {
             BackendSource::Build(project) => Source::Build(
                 prepared
@@ -908,8 +912,8 @@ mod tests {
     use super::*;
     use crate::application::fakes::{
         FakeApi, FakeBuilds, FakeChat, FakeContainers, FakeGateway, FakeInventory, FakeModelServer,
-        FakeMonitor, FakePower, FakeRuns, ScriptedGpu, b11538, gpu, inventory, inventory_parts,
-        model, on_basalt, record,
+        FakeMonitor, FakePower, FakeRuns, ScriptedGpu, b11538, embedding_model, gpu, inventory,
+        inventory_parts, model, on_basalt, record,
     };
     use crate::application::ports::{Liveness, RunningModel};
     use crate::domain::inventory::{Backend, Inventory};
@@ -2115,7 +2119,7 @@ mod tests {
         whisper.dir = "stt/whisper-large-v3".into();
         whisper.files = BTreeMap::from([("model".into(), "ggml-large-v3.bin".into())]);
         whisper.ctx_size = None;
-        whisper.vram_mib = 1000;
+        whisper.vram_mib = Some(1000);
         whisper.preload = false;
         parts.models.push(whisper);
         let mut world = World::new();
@@ -2145,6 +2149,28 @@ mod tests {
         assert_eq!(
             error.to_string(),
             "whisper-large-v3 runs on whisper-server; the bench measures llama-server and Basalt models only"
+        );
+        assert!(world.server.calls.borrow().is_empty());
+        assert!(world.chat.requests.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_model_that_embeds_is_refused_before_any_request() {
+        let mut parts = inventory_parts("/models");
+        parts.models.push(embedding_model());
+        let mut world = World::new();
+        world.inventory = FakeInventory(Ok(Some(Inventory::new(parts).unwrap())));
+        let config = world.configurator().generate().unwrap().to_yaml();
+        world.gateway.config.replace(Some(config));
+        let options = Options {
+            model: "embeddinggemma-2".into(),
+            repeat: 1,
+            scenarios: Scenario::ALL.to_vec(),
+        };
+        let error = world.bench().run(&options, &mut |_| {}).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "embeddinggemma-2 embeds, and answers no chat, which is what the bench measures"
         );
         assert!(world.server.calls.borrow().is_empty());
         assert!(world.chat.requests.borrow().is_empty());

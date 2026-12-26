@@ -71,9 +71,15 @@ fn server_files() -> ServerFiles<'static> {
 }
 
 fn yaml(inventory: &Inventory) -> String {
-    gateway_config::generate(inventory, &runtimes(inventory), GPU_MIB, server_files())
-        .unwrap()
-        .to_yaml()
+    gateway_config::generate(
+        inventory,
+        &runtimes(inventory),
+        GPU_MIB,
+        server_files(),
+        &BTreeMap::new(),
+    )
+    .unwrap()
+    .to_yaml()
 }
 
 /// Compares `actual` with the snapshot `name`, or rewrites the snapshot when
@@ -145,10 +151,15 @@ fn a_line_separator_in_a_flag_cannot_add_a_model() {
         ),
     );
     let inventory = inventory(&text);
-    let message =
-        gateway_config::generate(&inventory, &runtimes(&inventory), GPU_MIB, server_files())
-            .unwrap_err()
-            .to_string();
+    let message = gateway_config::generate(
+        &inventory,
+        &runtimes(&inventory),
+        GPU_MIB,
+        server_files(),
+        &BTreeMap::new(),
+    )
+    .unwrap_err()
+    .to_string();
     assert!(
         message.ends_with("contains a control character, a line separator, U+FFFE or U+FFFF"),
         "{message}"

@@ -56,6 +56,11 @@ What follows from it:
   model and an image model each take most of the memory, a sentence read aloud or an image asked
   from a chat evicts the chat model, which loads again for the next message
   ([openwebui.md](../openwebui.md)): the smaller the budgets beside the card, the fewer the swaps.
+- **A model that embeds is outside the pool.** It runs on the CPU and declares no `vram_mib`, so
+  ai-ctl gives it no `capacities`: the router neither evicts it nor evicts another for it, and a
+  search is answered whatever the card holds. With `preload = true` and no `ttl` it is warm for as
+  long as the gateway runs, at the cost of its RAM, which the guard counts
+  ([ram.md](ram.md)).
 
 ---
 
@@ -92,6 +97,7 @@ what each model can do, and never chooses one for a client.
 |---|---|---|---|---|
 | `llama-server`, no `mmproj` file | text | text | true | the window of one request |
 | `llama-server`, an `mmproj` file | text, image | text | true | the window of one request |
+| `llama-server`, an `[models.embedding]` table | text; text, image with an `mmproj` file | nothing: `embeddings: true` in its place | — | `ctx_size` |
 | `whisper-server` | audio | text | — | — |
 | `audiocpp_server`, `task = "asr"` | audio | text | — | — |
 | `audiocpp_server`, `task = "tts"` | text | audio | — | — |
@@ -128,8 +134,14 @@ what each model can do, and never chooses one for a client.
   starts on a warning, and a conversation may then run out of room before the context's end
   ([llm/basalt.md](../llm/basalt.md#1-the-engine)).
 - **`tools` for every llama-server and Basalt model.** A chat model of the inventory is taken to
-  call tools, which a coding client needs ([stack.md §4.2](../stack.md#42-opencode)). The inventory
-  has no field for a model that cannot, such as an embedding model.
+  call tools, which a coding client needs ([stack.md §4.2](../stack.md#42-opencode)), unless it
+  embeds. The inventory has no field for a chat model that cannot.
+- **A model that embeds** shows `capabilities.embeddings`, which no other model does, and neither
+  `output_modalities` nor `function_calling`. What a client needs to build an index on its vectors
+  comes beside, under `meta.llamaswap.embedding`, from the `metadata` map ai-ctl writes and
+  llama-swap hands on whole: their `dimension`; `normalized`, always true, llama-server's default,
+  which the inventory cannot turn off; and `document` and `query`, what to put before a document's
+  text and before a search's ([stack.md §4.1](../stack.md#41-a-program-of-your-own)).
 - **The declared values are the only ones.** After a model starts, llama-swap asks its backend's
   `/v1/models` what it supports, without the key; every backend ai-ctl runs asks for the key there,
   so on ai-ctl's gateway that discovery never completes.
@@ -183,6 +195,12 @@ what each model can do, and never chooses one for a client.
   `ai-ctl logs <model>` reads. A model's `cmd` runs it, and `cmdStop` stops a container: the model counts
   as stopped once its process has ended and `cmdStop` has returned, so that the next model starts
   on a card `podman stop` has freed.
+- **`concurrencyLimit`**, a model's `concurrency_limit` in the inventory: the requests llama-swap
+  passes on to it at once, 10 when absent. The next one is refused at once, in 429 with
+  `Retry-After: 1` and a body whose `src` is `llama-swap` and whose `error.code` is
+  `concurrency_limit`; under the limit, a request the server has no slot for waits there. It counts
+  every request to the model, whoever sends it and whatever its route, `/upstream/<model>/tokenize`
+  included.
 - **Readiness**: llama-swap forwards to a model only once `GET <checkEndpoint>` answers 200 on its
   port, asked without the key, and gives up after `healthCheckTimeout`, 120 s by default, counted
   again each time a backend that reports its load's progress, as Basalt does in its 503, reports

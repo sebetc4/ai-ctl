@@ -1,6 +1,7 @@
 # The inventory `tests/gateway_config.rs` generates a configuration from, and `tests/cli.rs` runs
-# `status` on: one model of each kind, and a second of sd-server's, which makes videos, each with the
-# fields its kind takes. Written for the tests, not captured: its files are on no disk.
+# `status` on: one model of each kind, a second of llama-server's, which embeds, and a second of
+# sd-server's, which makes videos, each with the fields its kind takes. Written for the tests, not
+# captured: its files are on no disk.
 
 version = 2
 models_dir = "/models"
@@ -76,6 +77,20 @@ ram_mib = 18784
 ttl = 1800
 files = { model = "chat-Q4_K_M.gguf", mmproj = "mmproj-F16.gguf", model-draft = "MTP/mtp-chat.gguf" }
 flags = { spec-type = "draft-mtp", spec-draft-n-max = 2, cache-type-k = "q8_0", temp = 1.0 }
+
+# Embeds on the CPU, a line break before each search.
+[[models]]
+id = "embedding"
+backend = "llama-native"
+repo = "example/Embedding-GGUF"
+dir = "embedding/text"
+ctx_size = 8192
+ram_mib = 1680
+preload = true
+concurrency_limit = 1
+files = { model = "embedding-Q8_0.gguf" }
+flags = { threads = 16 }
+embedding = { dimension = 1024, document = "", query = "Instruct: find the passage\nQuery:" }
 
 [[models]]
 id = "speech-to-text"

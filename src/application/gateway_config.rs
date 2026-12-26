@@ -221,9 +221,14 @@ impl Configurator<'_> {
                 anyhow!(InvalidConfig(past)).context("cannot configure the gateway")
             }
         })?;
-        let config =
-            gateway_config::generate(&inventory, &runtimes, gpu.usable_mib(), self.server_files)
-                .context("cannot configure the gateway")?;
+        let config = gateway_config::generate(
+            &inventory,
+            &runtimes,
+            gpu.usable_mib(),
+            self.server_files,
+            &BTreeMap::new(),
+        )
+        .context("cannot configure the gateway")?;
         let images: BTreeSet<&String> = runtimes
             .values()
             .filter_map(|runtime| match runtime {

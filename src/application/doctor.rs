@@ -1283,8 +1283,8 @@ mod tests {
         FakeApi, FakeBuilds, FakeCdi, FakeContainers, FakeGateway, FakeGpu,
         FakeInventory as FakeStore, FakeMemory, FakePorts, FakePower, FakeProcesses, FakePrograms,
         FakeProtection, FakeReleases, FakeToolchain, LoadFailure, OTHER_DIGEST, ScriptedGpu,
-        advance, b11538, card, gpu, gxx, inventory, inventory_parts, made_for, model, now,
-        on_basalt, printed, record, toolkit, v1_0_0,
+        advance, b11538, card, embedding_model, gpu, gxx, inventory, inventory_parts, made_for,
+        model, now, on_basalt, printed, record, toolkit, v1_0_0,
     };
     use crate::application::lifecycle::Lifecycle;
     use crate::application::ports::{Liveness, RunningModel};
@@ -2295,6 +2295,35 @@ mod tests {
     }
 
     #[test]
+    fn a_model_that_embeds_passes_every_check_with_its_ram_and_no_vram() {
+        let mut parts = inventory_parts("/models");
+        parts.gateway.ram_reserve_mib = Some(8192);
+        parts.models = vec![embedding_model()];
+        let mut host = healthy_host();
+        host.toolchain
+            .files
+            .insert("/models/embedding/embeddinggemma-2/embeddinggemma-2-Q8_0.gguf".into());
+        let report = diagnose(Probed::Found(gpu()), &host, stored(parts));
+        for (name, detail) in [
+            (
+                "Model embeddinggemma-2",
+                "1 file in /models/embedding/embeddinggemma-2",
+            ),
+            ("Gateway configuration", "1 models, on 127.0.0.1:8080"),
+            (
+                "RAM guard",
+                "8192 MiB kept for the rest of the machine, and every model declares its RAM",
+            ),
+        ] {
+            assert_eq!(
+                outcome(check(&report, name)),
+                (Status::Ok, detail, None),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
     fn the_guard_needs_a_reserve_and_each_models_ram() {
         const NAME: &str = "RAM guard";
         let host = healthy_host();
@@ -3271,11 +3300,13 @@ mod tests {
                 .collect(),
             flags: BTreeMap::new(),
             ctx_size: None,
-            vram_mib: 6025,
+            vram_mib: Some(6025),
             ram_mib: None,
             ttl: None,
             preload: false,
             sd: Default::default(),
+            concurrency_limit: None,
+            embedding: None,
             audiocpp: AudiocppFields {
                 family: Some("qwen3_tts".into()),
                 voices: Some("voices".into()),
@@ -3473,12 +3504,14 @@ mod tests {
             ]),
             flags: BTreeMap::new(),
             ctx_size: None,
-            vram_mib: 19440,
+            vram_mib: Some(19440),
             ram_mib: None,
             ttl: None,
             preload: false,
             audiocpp: AudiocppFields::default(),
             sd: Default::default(),
+            concurrency_limit: None,
+            embedding: None,
         });
         parts
     }
@@ -4233,7 +4266,7 @@ mod tests {
     #[test]
     fn a_model_past_the_cards_memory_is_named_before_its_build_is_made() {
         let mut parts = inventory_parts("/models");
-        parts.models[0].vram_mib = 90000;
+        parts.models[0].vram_mib = Some(90000);
         for builds in [FakeBuilds::default(), FakeBuilds::current_b11538()] {
             let report = diagnose_builds(
                 Probed::Found(gpu()),

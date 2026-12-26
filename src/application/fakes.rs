@@ -21,7 +21,7 @@ use crate::domain::build::{Build, BuildId, CUDA_ARCHITECTURES, CommitId};
 use crate::domain::gateway::{PINNED, Release, Sha256};
 use crate::domain::gateway_config::{CONTAINER_PREFIX, ConfigFile, ServerFiles};
 use crate::domain::inventory::{
-    Backend, BackendKind, BackendSource, Gateway, Inventory, InventoryParts, Model,
+    Backend, BackendKind, BackendSource, Embedding, Gateway, Inventory, InventoryParts, Model,
     UnsupportedVersion,
 };
 use crate::domain::machine::{
@@ -579,12 +579,34 @@ pub fn model() -> Model {
         ]),
         flags: BTreeMap::new(),
         ctx_size: Some(98304),
-        vram_mib: 22733,
+        vram_mib: Some(22733),
         ram_mib: None,
         ttl: Some(1800),
         preload: true,
         audiocpp: Default::default(),
         sd: Default::default(),
+        concurrency_limit: None,
+        embedding: None,
+    }
+}
+
+/// A model that embeds, served by the native build too.
+pub fn embedding_model() -> Model {
+    Model {
+        id: "embeddinggemma-2".into(),
+        repo: Some("unsloth/embeddinggemma-2-GGUF".into()),
+        dir: "embedding/embeddinggemma-2".into(),
+        files: BTreeMap::from([("model".into(), "embeddinggemma-2-Q8_0.gguf".into())]),
+        ctx_size: Some(8192),
+        vram_mib: None,
+        ram_mib: Some(1400),
+        ttl: None,
+        embedding: Some(Embedding {
+            dimension: 768,
+            document: "title: none | text: ".into(),
+            query: "task: search result | query: ".into(),
+        }),
+        ..model()
     }
 }
 

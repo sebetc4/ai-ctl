@@ -84,6 +84,28 @@ llama-server --host 127.0.0.1 --port ${PORT} --alias <model id> --metrics <model
 the bench reads. The key reaches it as `LLAMA_API_KEY` in its environment, which a `podman run`
 passes into its container ([stack.md §3.3](../stack.md#33-server-and-gateway-arguments)).
 
+**A model that embeds**, one whose entry holds an `[models.embedding]` table, runs on the CPU, for a
+text of up to its `ctx_size` tokens. ai-ctl writes after its files, in place of
+`[defaults.llama-server]`, whose flags are a chat model's:
+
+```
+--ctx-size <ctx_size> --embeddings --device none --n-gpu-layers 0 --batch-size <ctx_size> --ubatch-size <ctx_size> --parallel 1
+```
+
+- **`--device none`** keeps the card untouched: under `--n-gpu-layers 0` alone, a model of 310 MB
+  still holds 1.2 GiB of it.
+- **The ubatch holds the whole window**: a model whose attention is not causal, such as
+  EmbeddingGemma 2, refuses a text longer than its ubatch, 512 tokens by default. A causal one, such
+  as Qwen3-Embedding, is bounded by its context alone.
+- **`threads`** stays the inventory's. On an RTX 5090 Laptop's processor, 16 threads in place of
+  llama-server's default take EmbeddingGemma 2 from 9.1 s to 6.6 s on a document of 4,000 tokens; a
+  sentence stays at about 40 ms.
+
+Its flags may not undo what its clients read: `embeddings` and `rerank`, which decide what the server
+answers; `device`, `mmproj-device` and `n-gpu-layers`, which reach the card; `batch-size`,
+`ubatch-size` and `parallel`, which cut its window; and `embd-normalize`, are refused, by any of
+their names.
+
 The inventory refuses the flags ai-ctl sets, `host`, `port`, `alias`, `metrics`, `ctx-size`,
 `model`, `api-key` and `api-key-file`, and those that in llama-server v1.2.0 replace the model,
 move the server, unload it or give a request more than the model (`common/arg.cpp`,
@@ -151,8 +173,8 @@ from a commit, keep the setting, ai-ctl not knowing whether they hold the fix.
 
 ## 4. Settings Not to Miss
 
-Each is a flag of the model's `[models.flags]`, or of `[defaults.llama-server]` for every model.
-The inventory `init` installs sets one, `cache-ram`, in its example: the others are llama-server's
+Each is a flag of a chat model's `[models.flags]`, or of `[defaults.llama-server]` for all of them.
+The inventory `init` installs sets one, `cache-ram`, in its chat example: the others are llama-server's
 own defaults until a model needs otherwise.
 
 - **`cache-ram`**, the RAM its past conversations may take, in MiB: 8192 by default, more than a

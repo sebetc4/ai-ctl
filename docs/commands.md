@@ -22,7 +22,7 @@ Every command of ai-ctl, with its arguments, options, defaults, output and exit 
 | [`status`](#status) | Show whether the gateway runs, its models and the GPU memory in use |
 | [`logs`](#logs) | Print the gateway's log, or stream one model's output |
 | [`guard`](#guard) | Start a model's server once the machine's RAM holds it; the gateway's configuration runs it |
-| [`bench run`](#bench-run) | Measure a llama-server or Basalt model the running gateway serves |
+| [`bench run`](#bench-run) | Measure a chat model, of llama-server or Basalt, the running gateway serves |
 | [`bench list`](#bench-list) | List the saved runs |
 | [`bench compare`](#bench-compare) | Set saved runs side by side |
 | [`completions`](#completions) | Print a shell completion script |
@@ -224,7 +224,7 @@ defaults and its flags. ai-ctl adds to each kind's command:
 
 | Kind | Added |
 |---|---|
-| `llama-server` | `--alias <model>`, `--metrics`, and the model's `--ctx-size` |
+| `llama-server` | `--alias <model>`, `--metrics`, and the model's `--ctx-size`; for a model that embeds, what keeps it on the CPU and gives one text its whole window, its kind's defaults left out ([llm/llama-cpp.md §3](llm/llama-cpp.md#3-arguments-behind-the-gateway)) |
 | `whisper-server` | `--inference-path /v1/audio/transcriptions`, the route llama-swap forwards; `--language auto`, unless a table sets `language` |
 | `sd-server` | `--eager-load`, so that it reads every weight before it listens, its readiness check then holding the load; `--api-key-file <file>`, the file `up` keeps the key in |
 | `audiocpp_server` | `--config <file>` and `--no-ui`: the file is the JSON `up` writes, `~/.local/state/ai-ctl/gateway/audiocpp/<model>.json`, with the model's `family`, `task`, `mode`, path, `session_options` and voices, loaded at start; the entry carries its content as a comment |
@@ -239,10 +239,12 @@ configuration also sets llama-swap's `upstream.ignorePaths`, so that the poll of
 ([stable-diffusion-cpp.md §2](image/stable-diffusion-cpp.md#2-serving)). Each entry takes its model's `vram_mib` from the
 `capacity` router's one pool, the GPU's usable memory less the inventory's `vram_margin_mib`, and
 llama-swap runs models of any kind together while their budgets fit in it; a model whose budget
-exceeds the pool, but not the GPU's usable memory, takes all of it, and runs alone
+exceeds the pool, but not the GPU's usable memory, takes all of it, and runs alone, and one that
+embeds, on the CPU, takes nothing of it
 ([stack.md §3.3](stack.md#33-server-and-gateway-arguments)). Each entry declares what its model
-can do, its `capabilities` — what it reads and writes, whether it calls tools, the context of one
-request —, from its kind and its entry, which llama-swap shows clients in `/v1/models` before any
+can do, its `capabilities` — what it reads and writes, whether it calls tools or embeds, the context
+of one request —, and for a model that embeds what its vectors are, its `metadata`, from its kind and
+its entry, which llama-swap shows clients in `/v1/models` before any
 model is loaded ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). The configuration
 sets llama-swap's `store.path` to `activity.sqlite` in the gateway's directory, where llama-swap
 keeps a line a request from one `up` to the next
@@ -511,7 +513,7 @@ ai-ctl bench <run|list|compare>
 ai-ctl bench run [--repeat <N>] [--scenario <SCENARIO>]… <MODEL>
 ```
 
-Measures a llama-server or Basalt model the running gateway serves, through the gateway, with the protocol
+Measures a chat model, of llama-server or Basalt, the running gateway serves, through the gateway, with the protocol
 of [docs/bench.md](bench.md), and saves the run. Each request measured is printed on stderr as it
 is measured, but the overhead's, printed every ten requests each way; the unmeasured request
 that comes before each fresh request, and before the overhead's, is not
@@ -535,7 +537,8 @@ id and path.
 | `overhead` | The same short request through the gateway and straight to the model's server, 50 times each way |
 
 A run refuses to start unless the gateway runs the configuration this ai-ctl gives from the
-inventory and the current builds, which needs the GPU read, since the models are sized to its memory. A model whose
+inventory and the current builds, which needs the GPU read, since the models are sized to its memory. A model that
+embeds is refused, answering no chat. A model whose
 context cannot hold a session's last turn, about 23K tokens, is
 refused the `session` scenario: a run that includes it, as one of every scenario does, ends once the
 model is loaded, before any measure, and `--scenario` runs the others. The first request loads the model:

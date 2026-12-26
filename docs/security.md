@@ -438,7 +438,8 @@ shell-like split, inside a YAML literal block, and refuses a value that contains
 - U+FFFE or U+FFFF, which llama-swap's YAML parser refuses anywhere in a file.
 
 With these refused, a value cannot leave its word. The same holds for every text an
-`audiocpp_server` model's configuration carries, which the YAML holds too. What the inventory
+`audiocpp_server` model's configuration carries, which the YAML holds too, and for the two texts of a
+model that embeds, `document` and `query`, whose line breaks alone are taken, written escaped. What the inventory
 decides by design stays: the flags each server gets, among them flags that name files it reads,
 such as `chat-template-file`, and the images the models run. Read an inventory someone else wrote as a
 script before running it. `ai-ctl init` never overwrites the installed one.

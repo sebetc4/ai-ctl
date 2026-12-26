@@ -1273,11 +1273,13 @@ mod tests {
             files: BTreeMap::new(),
             flags: BTreeMap::new(),
             ctx_size: None,
-            vram_mib: 6200,
+            vram_mib: Some(6200),
             ram_mib: None,
             ttl: None,
             preload: false,
             sd: Default::default(),
+            concurrency_limit: None,
+            embedding: None,
             audiocpp: AudiocppFields {
                 family: Some("qwen3_tts".into()),
                 ..AudiocppFields::default()

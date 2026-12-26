@@ -312,8 +312,9 @@ pub struct Model {
     pub flags: Flags,
     /// Context size in tokens; required by `llama-server`.
     pub ctx_size: Option<u32>,
-    /// VRAM the model needs once loaded, in MiB.
-    pub vram_mib: u32,
+    /// VRAM the model needs once loaded, in MiB; none for a model that
+    /// embeds, which runs on the CPU.
+    pub vram_mib: Option<u32>,
     /// RAM the model holds at its peak, in MiB: the anonymous and shared
     /// memory of its group, the page cache left out. Its start is checked
     /// against the RAM available only when it is declared.
@@ -326,6 +327,22 @@ pub struct Model {
     pub audiocpp: AudiocppFields,
     /// What an sd-server model takes and makes.
     pub sd: SdFields,
+    /// The requests the model takes at once, the gateway refusing the next;
+    /// llama-swap's own limit, past which a request waits, when absent.
+    pub concurrency_limit: Option<u32>,
+    /// Told of a model that embeds, and of no other.
+    pub embedding: Option<Embedding>,
+}
+
+/// What a client reads of a model that embeds, which its files do not tell
+/// ai-ctl.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Embedding {
+    pub dimension: u32,
+    /// What a client puts before the text of a document.
+    pub document: String,
+    /// What a client puts before the text of a search.
+    pub query: String,
 }
 
 /// The fields of an audiocpp_server model beside its files, which its
@@ -396,6 +413,8 @@ pub struct Capabilities {
     pub output: &'static [Modality],
     /// It calls the tools a request describes.
     pub tools: bool,
+    /// It answers with vectors.
+    pub embeddings: bool,
     /// The tokens one request may hold, prompt and answer together.
     pub context: Option<u32>,
 }
@@ -441,6 +460,17 @@ pub struct InventoryParts {
     pub models: Vec<Model>,
 }
 
+impl InventoryParts {
+    /// The defaults `model`, of `kind`, runs with: none for a model that
+    /// embeds, llama-server's being a chat model's, whose ubatch would refuse
+    /// a document longer than it.
+    fn defaults_of(&self, kind: BackendKind, model: &Model) -> Option<&Flags> {
+        self.defaults
+            .get(&kind)
+            .filter(|_| model.embedding.is_none())
+    }
+}
+
 /// A validated inventory.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Inventory {
@@ -466,6 +496,25 @@ pub enum InventoryError {
     UnknownBackend { model: String, backend: String },
     #[error("model `{0}` needs a VRAM budget above zero (vram_mib)")]
     ZeroVram(String),
+    #[error("model `{0}` embeds on the CPU and takes no VRAM: remove its budget (vram_mib)")]
+    EmbeddingVram(String),
+    #[error("model `{0}` needs the dimension of its vectors, above zero (embedding.dimension)")]
+    ZeroDimension(String),
+    #[error(
+        "model `{model}` embeds, which needs a native build: backend `{backend}` runs an image, \
+         which names no build for the identity its clients read"
+    )]
+    EmbeddingImage { model: String, backend: String },
+    #[error("model `{model}`: flag `{flag}` cannot be set on a model that embeds: {reason}")]
+    EmbeddingFlag {
+        model: String,
+        flag: String,
+        reason: &'static str,
+    },
+    #[error(
+        "model `{0}`: a concurrency_limit of zero is not allowed; leave it out for llama-swap's own"
+    )]
+    ZeroConcurrencyLimit(String),
     #[error("model `{0}` needs a RAM figure above zero (ram_mib), or none to start unchecked")]
     ZeroRam(String),
     #[error("model `{0}` needs a context size above zero (ctx_size)")]
@@ -611,7 +660,8 @@ impl Inventory {
     /// The flags `model`, served by a backend of `kind`, runs with: the
     /// kind's defaults, overlaid with the model's own.
     pub fn flags(&self, kind: BackendKind, model: &Model) -> Flags {
-        let mut flags = self.defaults(kind).cloned().unwrap_or_default();
+        let defaults = self.parts.defaults_of(kind, model);
+        let mut flags = defaults.cloned().unwrap_or_default();
         flags.extend(model.flags.clone());
         flags
     }
@@ -685,8 +735,8 @@ impl Inventory {
     }
 
     /// What `model`, served by a backend of `kind`, can do: every
-    /// llama-server model calls tools, and reads images when it has an
-    /// `mmproj` file; every Basalt model calls tools, and reads images when
+    /// llama-server model calls tools, unless it embeds, and reads images
+    /// when it has an `mmproj` file; every Basalt model calls tools, and reads images when
     /// its `vision` is on; sd-server takes images as well as a prompt and
     /// makes an image, unless the model says otherwise.
     /// `None` for an audiocpp_server model whose task is neither `asr` nor
@@ -697,6 +747,7 @@ impl Inventory {
             input,
             output,
             tools: false,
+            embeddings: false,
             context: None,
         };
         let capabilities = match kind {
@@ -706,8 +757,13 @@ impl Inventory {
                 } else {
                     &[Text]
                 },
-                output: &[Text],
-                tools: true,
+                output: if model.embedding.is_some() {
+                    &[]
+                } else {
+                    &[Text]
+                },
+                tools: model.embedding.is_none(),
+                embeddings: model.embedding.is_some(),
                 context: model.ctx_size.map(|ctx| self.request_window(model, ctx)),
             },
             BackendKind::WhisperServer => declared(&[Audio], &[Text]),
@@ -734,6 +790,7 @@ impl Inventory {
                 },
                 output: &[Text],
                 tools: true,
+                embeddings: false,
                 // Each request may reach the whole context: its slots share
                 // one pool, which holds one conversation of the whole
                 // context whatever the others hold.
@@ -883,14 +940,19 @@ pub fn check_id(what: &'static str, id: &str) -> Result<(), InventoryError> {
 
 fn check_model(parts: &InventoryParts, model: &Model, errors: &mut Vec<InventoryError>) {
     let id = &model.id;
-    if model.vram_mib == 0 {
-        errors.push(InventoryError::ZeroVram(id.clone()));
+    match (&model.embedding, model.vram_mib) {
+        (Some(_), Some(_)) => errors.push(InventoryError::EmbeddingVram(id.clone())),
+        (None, None | Some(0)) => errors.push(InventoryError::ZeroVram(id.clone())),
+        (Some(_), None) | (None, Some(_)) => {}
     }
     if model.ram_mib == Some(0) {
         errors.push(InventoryError::ZeroRam(id.clone()));
     }
     if model.ttl == Some(0) {
         errors.push(InventoryError::ZeroTtl(id.clone()));
+    }
+    if model.concurrency_limit == Some(0) {
+        errors.push(InventoryError::ZeroConcurrencyLimit(id.clone()));
     }
     let voices = model.audiocpp.voices.iter();
     for path in std::iter::once(&model.dir)
@@ -916,6 +978,7 @@ fn check_model(parts: &InventoryParts, model: &Model, errors: &mut Vec<Inventory
     let kind = backend.kind;
     check_audiocpp(model, kind, errors);
     check_sd(model, kind, errors);
+    check_embedding(model, backend, errors);
     let chat = matches!(kind, BackendKind::LlamaServer | BackendKind::Basalt);
     match (chat, model.ctx_size) {
         (true, None | Some(0)) => {
@@ -963,7 +1026,7 @@ fn check_model(parts: &InventoryParts, model: &Model, errors: &mut Vec<Inventory
         }
     }
     // A default ai-ctl sets is refused with the defaults already.
-    if let Some(defaults) = parts.defaults.get(&kind) {
+    if let Some(defaults) = parts.defaults_of(kind, model) {
         let set_by_a_file = |flag: &&String| {
             model.files.contains_key(*flag) && !kind.reserved_flags().contains(&flag.as_str())
         };
@@ -1025,6 +1088,55 @@ fn check_sd(model: &Model, kind: BackendKind, errors: &mut Vec<InventoryError>) 
         ("image_input", model.sd.image_input.is_some()),
     ];
     refuse_fields(&model.id, kind, &set, errors);
+}
+
+/// A model embeds on a native llama-server, with no flag that undoes what
+/// its clients read of it.
+fn check_embedding(model: &Model, backend: &Backend, errors: &mut Vec<InventoryError>) {
+    let Some(embedding) = &model.embedding else {
+        return;
+    };
+    let id = &model.id;
+    if backend.kind != BackendKind::LlamaServer {
+        refuse_fields(id, backend.kind, &[("embedding", true)], errors);
+        return;
+    }
+    if matches!(backend.source, BackendSource::Image(_)) {
+        errors.push(InventoryError::EmbeddingImage {
+            model: id.clone(),
+            backend: backend.id.clone(),
+        });
+    }
+    if embedding.dimension == 0 {
+        errors.push(InventoryError::ZeroDimension(id.clone()));
+    }
+    for flag in model.flags.keys() {
+        if let Some(reason) = refused_when_embedding(flag) {
+            errors.push(InventoryError::EmbeddingFlag {
+                model: id.clone(),
+                flag: flag.clone(),
+                reason,
+            });
+        }
+    }
+}
+
+/// Why a model that embeds cannot set llama-server's `flag`, by any of its
+/// names; `None` when it can.
+fn refused_when_embedding(flag: &str) -> Option<&'static str> {
+    match flag {
+        "embedding" | "embeddings" | "rerank" | "reranking" => {
+            Some("ai-ctl starts its server for embeddings alone")
+        }
+        "device" | "mmproj-device" | "gpu-layers" | "n-gpu-layers" => {
+            Some("it runs on the CPU, outside the VRAM pool")
+        }
+        "batch-size" | "ubatch-size" | "parallel" => Some(
+            "its one slot and its batches hold the whole ctx_size, the window its clients read",
+        ),
+        "embd-normalize" => Some("its clients read that its vectors are normalized"),
+        _ => None,
+    }
 }
 
 /// Each field of another kind set on a model of `kind` is an error, in the
@@ -1178,12 +1290,14 @@ mod tests {
             ]),
             flags: Flags::from([("cache-type-k".into(), FlagValue::Text("q8_0".into()))]),
             ctx_size: Some(98304),
-            vram_mib: 22733,
+            vram_mib: Some(22733),
             ram_mib: None,
             ttl: Some(1800),
             preload: true,
             audiocpp: Default::default(),
             sd: Default::default(),
+            concurrency_limit: None,
+            embedding: None,
         }
     }
 
@@ -1198,6 +1312,23 @@ mod tests {
             backends: vec![native()],
             models: vec![model("qwen3.8-27b")],
         }
+    }
+
+    /// [`parts`], with `embed`, a model that embeds.
+    fn with_an_embedding_model() -> InventoryParts {
+        let mut parts = parts();
+        parts.models.push(Model {
+            files: BTreeMap::from([("model".into(), "embed-Q8_0.gguf".into())]),
+            ctx_size: Some(8192),
+            embedding: Some(Embedding {
+                dimension: 768,
+                document: "title: none | text: ".into(),
+                query: "task: search result | query: ".into(),
+            }),
+            vram_mib: None,
+            ..bare("embed", "llama-native", "embedding/embed", 0)
+        });
+        parts
     }
 
     fn errors(parts: InventoryParts) -> Vec<InventoryError> {
@@ -1348,7 +1479,7 @@ mod tests {
     #[test]
     fn budgets_and_context_sizes_must_be_positive() {
         let mut parts = parts();
-        parts.models[0].vram_mib = 0;
+        parts.models[0].vram_mib = Some(0);
         parts.models[0].ctx_size = Some(0);
         parts.models[0].ttl = Some(0);
         let mut second = model("qwen3.6-35b-a3b");
@@ -1363,6 +1494,133 @@ mod tests {
                 InventoryError::MissingContextSize("qwen3.6-35b-a3b".into()),
             ]
         );
+    }
+
+    #[test]
+    fn a_model_needs_a_vram_budget_unless_it_embeds() {
+        let mut parts = with_an_embedding_model();
+        parts.models[0].vram_mib = None;
+        assert_eq!(
+            errors(parts),
+            [InventoryError::ZeroVram("qwen3.8-27b".into())]
+        );
+        let mut parts = with_an_embedding_model();
+        parts.models[1].vram_mib = Some(1200);
+        assert_eq!(
+            errors(parts),
+            [InventoryError::EmbeddingVram("embed".into())]
+        );
+    }
+
+    #[test]
+    fn a_model_that_embeds_tells_the_dimension_of_its_vectors() {
+        let mut parts = with_an_embedding_model();
+        parts.models[1].embedding.as_mut().unwrap().dimension = 0;
+        assert_eq!(
+            errors(parts),
+            [InventoryError::ZeroDimension("embed".into())]
+        );
+    }
+
+    #[test]
+    fn a_model_embeds_on_a_native_llama_server_alone() {
+        let mut parts = with_an_embedding_model();
+        parts.backends.push(Backend {
+            id: "llama-image".into(),
+            kind: BackendKind::LlamaServer,
+            source: BackendSource::Image("ghcr.io/ggml-org/llama.cpp:server-cuda".into()),
+        });
+        parts.models[1].backend = "llama-image".into();
+        assert_eq!(
+            errors(parts),
+            [InventoryError::EmbeddingImage {
+                model: "embed".into(),
+                backend: "llama-image".into()
+            }]
+        );
+        let mut parts = with_an_embedding_model();
+        parts
+            .backends
+            .push(backend("basalt-native", BackendKind::Basalt));
+        parts.models[1].backend = "basalt-native".into();
+        assert_eq!(
+            errors(parts),
+            [InventoryError::NotForKind {
+                model: "embed".into(),
+                field: "embedding",
+                kind: BackendKind::Basalt
+            }]
+        );
+    }
+
+    #[test]
+    fn a_model_that_embeds_refuses_the_flags_that_undo_what_its_clients_read() {
+        for (flags, reason) in [
+            (
+                &["embedding", "embeddings", "rerank", "reranking"][..],
+                "ai-ctl starts its server for embeddings alone",
+            ),
+            (
+                &["device", "mmproj-device", "gpu-layers", "n-gpu-layers"],
+                "it runs on the CPU, outside the VRAM pool",
+            ),
+            (
+                &["batch-size", "ubatch-size", "parallel"],
+                "its one slot and its batches hold the whole ctx_size, the window its clients read",
+            ),
+            (
+                &["embd-normalize"],
+                "its clients read that its vectors are normalized",
+            ),
+        ] {
+            for &flag in flags {
+                let mut parts = with_an_embedding_model();
+                parts.models[1].flags.insert(flag.into(), FlagValue::Int(1));
+                assert_eq!(
+                    errors(parts),
+                    [InventoryError::EmbeddingFlag {
+                        model: "embed".into(),
+                        flag: flag.into(),
+                        reason
+                    }]
+                );
+            }
+        }
+        let mut parts = with_an_embedding_model();
+        parts.models[0]
+            .flags
+            .insert("parallel".into(), FlagValue::Int(1));
+        parts.models[1]
+            .flags
+            .insert("threads".into(), FlagValue::Int(16));
+        assert!(Inventory::new(parts).is_ok());
+    }
+
+    #[test]
+    fn a_model_that_embeds_runs_without_its_kinds_defaults() {
+        let mut parts = with_an_embedding_model();
+        let threads = Flags::from([("threads".into(), FlagValue::Int(16))]);
+        parts.models[1].flags = threads.clone();
+        parts.models[1]
+            .files
+            .insert("flash-attn".into(), "a-default-of-its-kind".into());
+        let inventory = Inventory::new(parts).expect("no default reaches the model's file");
+        assert_eq!(
+            inventory.flags(BackendKind::LlamaServer, &inventory.models()[1]),
+            threads
+        );
+    }
+
+    #[test]
+    fn a_concurrency_limit_must_be_positive() {
+        let mut parts = parts();
+        parts.models[0].concurrency_limit = Some(0);
+        assert_eq!(
+            errors(parts.clone()),
+            [InventoryError::ZeroConcurrencyLimit("qwen3.8-27b".into())]
+        );
+        parts.models[0].concurrency_limit = Some(1);
+        assert!(Inventory::new(parts).is_ok());
     }
 
     #[test]
@@ -1419,12 +1677,14 @@ mod tests {
             files: BTreeMap::new(),
             flags: Flags::new(),
             ctx_size: None,
-            vram_mib,
+            vram_mib: Some(vram_mib),
             ram_mib: None,
             ttl: None,
             preload: false,
             audiocpp: Default::default(),
             sd: Default::default(),
+            concurrency_limit: None,
+            embedding: None,
         }
     }
 
@@ -1502,6 +1762,7 @@ mod tests {
             input,
             output,
             tools: false,
+            embeddings: false,
             context: None,
         })
     }
@@ -1520,6 +1781,7 @@ mod tests {
                 input: &[Modality::Text, Modality::Image],
                 output: &[Modality::Text],
                 tools: true,
+                embeddings: false,
                 context: Some(98304),
             })
         );
@@ -1529,8 +1791,40 @@ mod tests {
                 input: &[Modality::Text],
                 output: &[Modality::Text],
                 tools: true,
+                embeddings: false,
                 context: Some(131072),
             })
+        );
+    }
+
+    #[test]
+    fn a_model_that_embeds_answers_with_vectors_alone() {
+        let mut parts = with_an_embedding_model();
+        parts.defaults.insert(
+            BackendKind::LlamaServer,
+            Flags::from([("parallel".into(), FlagValue::Int(4))]),
+        );
+        let embeds = |input| {
+            Some(Capabilities {
+                input,
+                output: &[],
+                tools: false,
+                embeddings: true,
+                context: Some(8192),
+            })
+        };
+        let inventory = Inventory::new(parts.clone()).unwrap();
+        assert_eq!(
+            capabilities_of(&inventory, "embed"),
+            embeds(&[Modality::Text])
+        );
+        parts.models[1]
+            .files
+            .insert("mmproj".into(), "mmproj-Q8_0.gguf".into());
+        let inventory = Inventory::new(parts).unwrap();
+        assert_eq!(
+            capabilities_of(&inventory, "embed"),
+            embeds(&[Modality::Text, Modality::Image])
         );
     }
 
@@ -2402,7 +2696,7 @@ mod tests {
     fn every_error_is_reported_at_once() {
         let mut parts = parts();
         parts.models_dir = "models".into();
-        parts.models[0].vram_mib = 0;
+        parts.models[0].vram_mib = Some(0);
         parts.models.push(model("qwen3.8-27b"));
         let message = Inventory::new(parts).unwrap_err().to_string();
         assert!(message.contains("models_dir `models`"), "{message}");
@@ -2531,6 +2825,7 @@ mod tests {
             input: &[Modality::Text],
             output: &[Modality::Text],
             tools: true,
+            embeddings: false,
             context: Some(524288),
         };
         let images = Capabilities {

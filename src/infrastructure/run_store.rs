@@ -150,7 +150,7 @@ struct ModelJson {
     files: BTreeMap<String, PathBuf>,
     flags: BTreeMap<String, Value>,
     ctx_size: Option<u32>,
-    vram_mib: u32,
+    vram_mib: Option<u32>,
     ttl: Option<u32>,
     preload: bool,
 }
@@ -517,9 +517,13 @@ fn setup(json: SetupJson) -> Result<Setup> {
             ram_mib: None,
             ttl: model.ttl,
             preload: model.preload,
-            // The bench runs llama-server and Basalt models, which have none.
+            // The bench runs llama-server and Basalt models, which have none,
+            // and none that embeds.
             audiocpp: Default::default(),
             sd: Default::default(),
+            // One request at a time is sent, which no limit refuses.
+            concurrency_limit: None,
+            embedding: None,
         },
         source: match json.source {
             SourceJson::Build { build } => Source::Build(self::build(*build)?),
