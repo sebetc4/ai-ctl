@@ -149,7 +149,7 @@ impl Builder<'_> {
         refused.extend(inspection.checks);
         refused.retain(|check| check.status == Status::Fail);
         let (toolchain, gpu) = match (inspection.toolchain, gpu.found()) {
-            (Some(toolchain), Some(gpu)) if refused.is_empty() => (toolchain, gpu),
+            (Some(toolchain), Some(gpu)) => (toolchain, gpu),
             _ => bail!(refusal(&refused)),
         };
 

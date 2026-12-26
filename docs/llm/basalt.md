@@ -124,6 +124,14 @@ a `[defaults.basalt]` table, says otherwise. The inventory's example sets one, `
   own `idle-unload` and `idle-sleep` are refused in the inventory: the first ends the engine and
   keeps the server, which loads the model again at the next request, whatever else holds the card
   by then; the second keeps the process and its RAM.
+- **Three warnings of its log name no fault of the stack** (`ai-ctl logs <model>`). `this CPU has
+  no AVX-512: the expert kernels run on AVX-2`, at the start of a model whose experts run on the
+  processor: its engine takes the kernels the processor has. `/v1/responses ignores hosted tools
+  web_search`: a client offered a tool its provider hosts, which Basalt does not run, and the
+  request is answered without it. `max tokens reached while thinking, no answer`: a request's
+  `max_tokens` ended the reply inside its reasoning; `reasoning-budget-tokens`, 0 by default,
+  closes the thinking at that many tokens and starts the answer, so it is set below the requests'
+  `max_tokens`, and a request's own `reasoning_budget_tokens` holds over it.
 
 ---
 

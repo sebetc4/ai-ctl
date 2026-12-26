@@ -368,8 +368,7 @@ impl SpecCounters {
     }
 
     /// Tokens each step produced: the one it decoded and the drafts it
-    /// accepted, counted by position as the steps are: Basalt's total of
-    /// accepted drafts leaves out part of a run's (v0.10.0).
+    /// accepted, counted by position as the steps are.
     pub fn tokens_per_step(&self) -> Option<f64> {
         let accepted: u64 = self.accepted_at.iter().sum();
         (self.steps > 0).then(|| 1.0 + accepted as f64 / self.steps as f64)

@@ -45,14 +45,9 @@ the user, which can read everything ai-ctl reads.
   UI a llama-server embeds, which ai-ctl's build leaves out (§7), and an `OPTIONS`, answered before
   the key. ai-ctl passes `--host 127.0.0.1` and reserves the flags `host` and `port`, so no
   inventory moves a backend off loopback, `expose` or not, and those that in llama-server v1.2.0
-  ([llm/llama-cpp.md §3](llm/llama-cpp.md#3-arguments-behind-the-gateway)) move its routes or its
-  listener, `api-prefix`, `ssl-key-file`, `ssl-cert-file`, `reuse-port` and `connect`; give it
-  another model, `hf-repo`, `docker-repo`, `model-url`, `mmproj-url`, `embd-gemma-default`,
-  `fim-qwen-1.5b-default`, `fim-qwen-3b-default`, `fim-qwen-7b-default`, `fim-qwen-7b-spec`,
-  `fim-qwen-14b-spec`, `fim-qwen-30b-default`, `gpt-oss-20b-default`, `gpt-oss-120b-default`,
-  `vision-gemma-4b-default` and `vision-gemma-12b-default`; unload it, `sleep-idle-seconds`; or
-  give a key holder more than the model, a shell among it, `tools`, `agent`, `mcp-servers-config`,
-  `mcp-servers-json`, `ui-mcp-proxy`, `webui-mcp-proxy` and `media-allow-private-urls`.
+  move its routes or its listener, give it another model, unload it or give a key holder more
+  than the model, a shell among it, each named with what it does in
+  [llm/llama-cpp.md §3](llm/llama-cpp.md#3-arguments-behind-the-gateway).
   An image backend runs with `--network host` and binds the same address
   ([llm/llama-cpp.md §2](llm/llama-cpp.md#2-native-build-or-official-image)).
 - **The audio and image backends**, `whisper-server`, `sd-server` and `audiocpp_server`, on the
