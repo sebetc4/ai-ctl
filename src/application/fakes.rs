@@ -1154,7 +1154,9 @@ pub struct FakeProcesses {
     pub guarded: RefCell<VecDeque<Vec<u32>>>,
     pub stat_fails: bool,
     pub in_container_fails: bool,
-    pub program_fails: bool,
+    /// The calls of `program` that succeed before the others fail.
+    pub program_fails: Option<usize>,
+    pub program_calls: Cell<usize>,
     /// The calls of `guarded` that succeed before the others fail.
     pub guarded_fails: Option<usize>,
     pub guarded_calls: Cell<usize>,
@@ -1194,8 +1196,9 @@ impl ProcessTable for FakeProcesses {
         Ok(self.contained.contains(&pid))
     }
     fn program(&self, pid: u32) -> Result<Option<PathBuf>> {
+        let call = self.program_calls.replace(self.program_calls.get() + 1);
         ensure!(
-            !self.program_fails,
+            self.program_fails.is_none_or(|succeed| call < succeed),
             "cannot read /proc/{pid}/exe: Too many open files (os error 24)"
         );
         Ok(self.programs.get(&pid).cloned())

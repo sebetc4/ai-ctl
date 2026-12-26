@@ -344,7 +344,8 @@ llama-swap check words it, with the commands that replace it, `ai-ctl gateway in
 that embeds a file of which cannot be hashed, whose vectors then have no identity, as `doctor`'s
 configuration check words it, and for each image named by its tag only
 ([security.md §7](security.md#container-images)). A file that cannot be hashed is warned of on a
-running gateway too, whose configuration it makes another.
+running gateway too, whose configuration becomes another once a file can no longer be hashed, or can
+be since the start, as a model downloaded meanwhile.
 
 On a running gateway, `up` does nothing when the configuration, address and release are unchanged,
 its binary not replaced since it started, and its `/health` answers, and refuses otherwise: `down`,
@@ -376,9 +377,9 @@ GPU, the servers the guard started, on the CPU too, and those a request started 
 stopped. It prints the PID stopped and the GPU memory released, or `No gateway running`, which is
 not an error; the processes an earlier gateway left are then named in a warning. A process still
 there after 30 s is an error that names it, with the `kill` command that ends it: ai-ctl never stops
-a backend itself. A server run by hand is neither waited for nor named. `down` stops only the
-recorded gateway: one an interrupted `up` left without its record is ended by hand, as the `up`
-section says.
+a backend itself. While the GPU cannot be read, a container left on it is not seen, which `down`
+warns of. A server run by hand is neither waited for nor named. `down` stops only the recorded
+gateway: one an interrupted `up` left without its record is ended by hand, as the `up` section says.
 
 ## status
 

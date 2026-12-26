@@ -604,17 +604,15 @@ fn guarded_in(proc: &Path) -> Result<Vec<u32>> {
 
 /// Whether a `/proc/<pid>/cgroup` file names the scope the guard starts the
 /// process `pid` in, and not one a parent of it was started in. The user's
-/// systemd puts a scope in a slice; under the scope or the service of a
-/// container, whoever runs there names it.
+/// systemd, `user@<uid>.service`, puts a scope in a slice; under the scope or
+/// the service of a container, whoever runs there names it.
 fn names_the_scope_of(cgroup: &str, pid: u32) -> bool {
     let Some(group) = group(cgroup) else {
         return false;
     };
     let mut parts = group.iter().rev().map(OsStr::to_string_lossy);
     parts.next().is_some_and(|scope| is_scope_of(&scope, pid))
-        && parts
-            .take_while(|part| !part.starts_with("user@"))
-            .all(|part| part.ends_with(".slice"))
+        && parts.all(|part| part.ends_with(".slice") || part.starts_with("user@"))
 }
 
 /// Whether a `/proc/<pid>/cgroup` file names the scope of a podman
@@ -852,6 +850,8 @@ mod tests {
              container/ai-ctl-m-4242.scope\n",
             "0::/user.slice/user-1000.slice/user@1000.service/app.slice/web.service/\
              ai-ctl-m-4242.scope\n",
+            "0::/user.slice/user-1000.slice/user@1000.service/user.slice/libpod-3f1c.scope/\
+             container/user@1/ai-ctl-m-4242.scope\n",
         ] {
             assert!(
                 !names_the_scope_of(of_a_container, 4242),
