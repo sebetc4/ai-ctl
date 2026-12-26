@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 
-use crate::domain::gateway::{OLDEST, PINNED, Release, Sha256};
+use crate::domain::gateway::{OLDEST, PINNED, Release, Sha256, SwapStanding, swap_standing};
 use crate::domain::gateway_config::{CONTAINER_PREFIX, ModelEntry, llama_cpp_config_fault};
 use crate::domain::inventory::{Inventory, check_id, is_pinned};
 use crate::domain::machine::{Gpu, GpuProcess, Probed};
@@ -1021,19 +1021,18 @@ pub const SWAP_REMEDY: &str = "ai-ctl gateway install";
 /// an ai-ctl checked, and what `up` warns of before it starts it.
 pub fn off_the_pin(release: Release) -> (String, String) {
     let pinned = PINNED.release;
-    if release < pinned {
-        (
-            format!("{release} is current, behind {pinned}, the release this ai-ctl pins"),
-            SWAP_REMEDY.to_owned(),
-        )
-    } else {
-        (
+    match swap_standing(release) {
+        SwapStanding::Ahead => (
             format!(
                 "{release} is current, ahead of {pinned}, the release this ai-ctl pins and was \
                  tested with"
             ),
             format!("{SWAP_REMEDY}   # back to {pinned}; or run an ai-ctl that pins {release}"),
-        )
+        ),
+        _ => (
+            format!("{release} is current, behind {pinned}, the release this ai-ctl pins"),
+            SWAP_REMEDY.to_owned(),
+        ),
     }
 }
 
