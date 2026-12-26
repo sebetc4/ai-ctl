@@ -147,7 +147,8 @@ what each model can do, and never chooses one for a client.
   sha256:6f1b…`, the build and its date, the device, then the SHA-256 of each file of the model. A
   model's id stays the same through all of these. A flag that changes the vectors, such as
   `pooling`, is not in it. ai-ctl leaves it out when it cannot read a file of the model, one not
-  downloaded yet for instance, and starts the gateway all the same.
+  downloaded yet for instance: `up` warns of it and starts the gateway all the same, and `doctor`
+  warns of it too.
 - **The declared values are the only ones.** After a model starts, llama-swap asks its backend's
   `/v1/models` what it supports, without the key; every backend ai-ctl runs asks for the key there,
   so on ai-ctl's gateway that discovery never completes.

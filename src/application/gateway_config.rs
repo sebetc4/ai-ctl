@@ -39,6 +39,9 @@ pub struct Prepared {
     pub builds: BTreeMap<String, Build>,
     /// The GPU the models were sized to.
     pub gpu: Gpu,
+    /// Why a model that embeds gives its vectors no identity, one message a
+    /// model.
+    pub unidentified: Vec<String>,
 }
 
 /// What the models run on.
@@ -207,30 +210,39 @@ impl Configurator<'_> {
         )
     }
 
-    /// The identity of the vectors of each model that embeds, by model. One
-    /// with a file that cannot be read has none: `doctor` names that file, and
-    /// a model not downloaded yet must not keep the gateway from starting.
+    /// The identity of the vectors of each model that embeds, by model, and
+    /// why each other one has none: a model not downloaded yet must not keep
+    /// the gateway from starting.
     fn identities(
         &self,
         inventory: &Inventory,
         builds: &BTreeMap<String, Build>,
-    ) -> BTreeMap<String, String> {
-        inventory
-            .models()
-            .iter()
-            .filter(|model| model.embedding.is_some())
-            .filter_map(|model| {
-                let build = builds.get(LLAMA_CPP.project)?;
-                let dir = inventory.model_dir(model);
-                let files: Vec<Sha256> = model
-                    .files
-                    .values()
-                    .map(|file| self.digests.sha256(&dir.join(file)))
-                    .collect::<Result<_>>()
-                    .ok()?;
-                Some((model.id.clone(), vectors_identity(build, &files)))
-            })
-            .collect()
+    ) -> (BTreeMap<String, String>, Vec<String>) {
+        let mut identities = BTreeMap::new();
+        let mut unidentified = Vec::new();
+        let Some(build) = builds.get(LLAMA_CPP.project) else {
+            return (identities, unidentified);
+        };
+        let models = inventory.models().iter();
+        for model in models.filter(|model| model.embedding.is_some()) {
+            let id = &model.id;
+            let dir = inventory.model_dir(model);
+            let files: Result<Vec<Sha256>> = model
+                .files
+                .values()
+                .map(|file| self.digests.sha256(&dir.join(file)))
+                .collect();
+            match files {
+                Ok(files) => {
+                    identities.insert(id.clone(), vectors_identity(build, &files));
+                }
+                Err(err) => unidentified.push(format!(
+                    "model `{id}` gives its vectors no identity, without which a client builds no \
+                     index on them: {err:#}"
+                )),
+            }
+        }
+        (identities, unidentified)
     }
 
     /// The configuration of `inventory`, sized to `gpu`, whose card runs each
@@ -249,12 +261,13 @@ impl Configurator<'_> {
                 anyhow!(InvalidConfig(past)).context("cannot configure the gateway")
             }
         })?;
+        let (identities, unidentified) = self.identities(&inventory, &builds);
         let config = gateway_config::generate(
             &inventory,
             &runtimes,
             gpu.usable_mib(),
             self.server_files,
-            &self.identities(&inventory, &builds),
+            &identities,
         )
         .context("cannot configure the gateway")?;
         let images: BTreeSet<&String> = runtimes
@@ -271,6 +284,7 @@ impl Configurator<'_> {
             inventory,
             builds,
             gpu: gpu.clone(),
+            unidentified,
         })
     }
 }
@@ -288,8 +302,8 @@ pub(super) fn other_backend_remedy(location: &Path) -> String {
 mod tests {
     use super::*;
     use crate::application::fakes::{
-        FakeBuilds, FakeDigests, FakeGpu, FakeInventory, LoadFailure, ScriptedGpu, b11538, card,
-        embedding_model, gpu, inventory, inventory_parts, made_for, v1_0_0,
+        FakeBuilds, FakeDigests, FakeGpu, FakeInventory, LoadFailure, ScriptedGpu, UnreadableFiles,
+        b11538, card, embedding_model, gpu, inventory, inventory_parts, made_for, v1_0_0,
     };
     use crate::domain::build::BuildId;
     use crate::domain::inventory::BackendKind;
@@ -385,7 +399,11 @@ mod tests {
     /// model that embeds beside a chat model, its files hashed by `digests`.
     fn identity_line(digests: &dyn FileDigests) -> Option<String> {
         let mut parts = inventory_parts("/models");
-        parts.models.push(embedding_model());
+        let mut model = embedding_model();
+        model
+            .files
+            .insert("mmproj".into(), "mmproj-Q8_0.gguf".into());
+        parts.models.push(model);
         let config = Configurator {
             inventory: &FakeInventory(Ok(Some(Inventory::new(parts).unwrap()))),
             builds: &FakeBuilds::current_b11538(),
@@ -402,29 +420,21 @@ mod tests {
     }
 
     #[test]
-    fn vectors_are_identified_by_the_current_build_and_the_models_file() {
-        const PATH: &str = "/models/embedding/embeddinggemma-2/embeddinggemma-2-Q8_0.gguf";
+    fn vectors_are_identified_by_the_current_build_and_each_file_of_the_model() {
+        let [projector, weights] = ["mmproj-Q8_0.gguf", "embeddinggemma-2-Q8_0.gguf"]
+            .map(|file| format!("/models/embedding/embeddinggemma-2/{file}").len());
         assert_eq!(
             identity_line(&FakeDigests),
             Some(format!(
-                "identity: \"llama.cpp b11538 2026-10-09T20:48:47Z cpu sha256:{:064x}\"",
-                PATH.len()
+                "identity: \"llama.cpp b11538 2026-10-09T20:48:47Z cpu sha256:{projector:064x} \
+                 sha256:{weights:064x}\""
             ))
         );
     }
 
     #[test]
     fn a_model_whose_file_cannot_be_read_leaves_its_vectors_unidentified_and_the_gateway_starts() {
-        struct Unreadable;
-        impl FileDigests for Unreadable {
-            fn sha256(&self, file: &Path) -> Result<Sha256> {
-                bail!(
-                    "sha256sum failed: sha256sum: {}: No such file or directory",
-                    file.display()
-                )
-            }
-        }
-        assert_eq!(identity_line(&Unreadable), None);
+        assert_eq!(identity_line(&UnreadableFiles), None);
     }
 
     #[test]

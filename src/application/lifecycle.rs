@@ -318,8 +318,9 @@ impl Lifecycle<'_> {
         if let Some((fault, remedy)) = refused_llama_cpp_config(self.gateway, &prepared.inventory) {
             bail!("{fault}; {remedy}, then run `ai-ctl up` again");
         }
-        for warning in prepared.inventory.unread_flags() {
-            events(Event::Warning(warning));
+        let unread_flags = prepared.inventory.unread_flags();
+        for warning in unread_flags.iter().chain(&prepared.unidentified) {
+            events(Event::Warning(warning.clone()));
         }
         if target.release != PINNED.release {
             let (standing, remedy) = off_the_pin(target.release);
@@ -1123,8 +1124,8 @@ mod tests {
     use crate::application::fakes::{
         ClosedPipe, FakeApi, FakeBuilds, FakeContainers, FakeDigests, FakeGateway, FakeInventory,
         FakePorts, FakeProcesses, FakeProtection, FakeReleases, Logged, OTHER_DIGEST, SWAP_BINARY,
-        ScriptedGpu, advance, broken_pipe, gpu, gpu_running, inventory, inventory_parts, listen,
-        now, on_basalt, record,
+        ScriptedGpu, UNIDENTIFIED, UnreadableFiles, advance, broken_pipe, embedding_model, gpu,
+        gpu_running, inventory, inventory_parts, listen, now, on_basalt, record,
     };
     use crate::domain::build::{Build, BuildId};
     use crate::domain::inventory::{
@@ -1785,6 +1786,26 @@ mod tests {
                     .into()
             )
         );
+    }
+
+    #[test]
+    fn up_warns_of_a_model_that_gives_its_vectors_no_identity_and_starts() {
+        let mut parts = inventory_parts("/models");
+        parts.models.push(embedding_model());
+        let mut world = World::new();
+        world.inventory = FakeInventory(Ok(Some(Inventory::new(parts).unwrap())));
+        assert!(!world.up().1.contains(&Event::Warning(UNIDENTIFIED.into())));
+
+        let mut events = Vec::new();
+        let world = World {
+            inventory: world.inventory,
+            ..World::new()
+        };
+        let mut lifecycle = world.lifecycle();
+        lifecycle.configurator.digests = &UnreadableFiles;
+        let up = lifecycle.up(&mut |event| events.push(event)).unwrap();
+        assert!(matches!(up, Up::Started { .. }));
+        assert_eq!(events[0], Event::Warning(UNIDENTIFIED.into()));
     }
 
     #[test]

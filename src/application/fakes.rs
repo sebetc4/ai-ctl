@@ -590,6 +590,11 @@ pub fn model() -> Model {
     }
 }
 
+/// Why [`embedding_model`] has no identity among [`UnreadableFiles`].
+pub const UNIDENTIFIED: &str = "model `embeddinggemma-2` gives its vectors no identity, without \
+    which a client builds no index on them: sha256sum failed: sha256sum: \
+    /models/embedding/embeddinggemma-2/embeddinggemma-2-Q8_0.gguf: Permission denied";
+
 /// A model that embeds, served by the native build too.
 pub fn embedding_model() -> Model {
     Model {
@@ -607,6 +612,18 @@ pub fn embedding_model() -> Model {
             query: "task: search result | query: ".into(),
         }),
         ..model()
+    }
+}
+
+/// No file can be hashed.
+pub struct UnreadableFiles;
+
+impl FileDigests for UnreadableFiles {
+    fn sha256(&self, file: &Path) -> Result<Sha256> {
+        bail!(
+            "sha256sum failed: sha256sum: {}: Permission denied",
+            file.display()
+        )
     }
 }
 

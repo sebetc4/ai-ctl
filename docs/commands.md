@@ -337,8 +337,10 @@ Before it starts llama-swap, `up` prints a warning, and starts all the same, for
 inventory that is none of those ai-ctl read in its server, as [`doctor`](#doctor)'s Flags check
 words it, for a current llama-swap behind the pinned release or ahead of it, as `doctor`'s
 llama-swap check words it, with the commands that replace it, `ai-ctl gateway install`, then
-`ai-ctl down` and `ai-ctl up` ([security.md §7](security.md#llama-swap-releases)), and for each
-image named by its tag only ([security.md §7](security.md#container-images)).
+`ai-ctl down` and `ai-ctl up` ([security.md §7](security.md#llama-swap-releases)), for each model
+that embeds a file of which cannot be hashed, whose vectors then have no identity, as `doctor`'s
+configuration check words it, and for each image named by its tag only
+([security.md §7](security.md#container-images)).
 
 On a running gateway, `up` does nothing when the configuration, address and release are unchanged,
 its binary not replaced since it started, and its `/health` answers, and refuses otherwise: `down`,

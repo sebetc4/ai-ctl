@@ -265,6 +265,9 @@ impl Doctor<'_> {
             return Check::skip(NAME, UNSUPPORTED_CARD);
         }
         match self.configurator().prepare_on(gpu) {
+            Ok(prepared) if !prepared.unidentified.is_empty() => {
+                Check::warn(NAME, prepared.unidentified.join("; "), None)
+            }
             Ok(prepared) => Check::ok(
                 NAME,
                 format!(
@@ -1285,8 +1288,8 @@ mod tests {
         FakeApi, FakeBuilds, FakeCdi, FakeContainers, FakeDigests, FakeGateway, FakeGpu,
         FakeInventory as FakeStore, FakeMemory, FakePorts, FakePower, FakeProcesses, FakePrograms,
         FakeProtection, FakeReleases, FakeToolchain, LoadFailure, OTHER_DIGEST, ScriptedGpu,
-        advance, b11538, card, embedding_model, gpu, gxx, inventory, inventory_parts, made_for,
-        model, now, on_basalt, printed, record, toolkit, v1_0_0,
+        UNIDENTIFIED, UnreadableFiles, advance, b11538, card, embedding_model, gpu, gxx, inventory,
+        inventory_parts, made_for, model, now, on_basalt, printed, record, toolkit, v1_0_0,
     };
     use crate::application::lifecycle::Lifecycle;
     use crate::application::ports::{Liveness, RunningModel};
@@ -1370,6 +1373,7 @@ mod tests {
     struct GatewaySide {
         gpu: Probed<Gpu>,
         inventory: FakeStore,
+        digests: &'static dyn FileDigests,
         builds: FakeBuilds,
         releases: FakeReleases,
         gateway: FakeGateway,
@@ -1384,6 +1388,7 @@ mod tests {
             Self {
                 gpu: Probed::Found(gpu()),
                 inventory: installed(),
+                digests: &FakeDigests,
                 builds: FakeBuilds::current_b11538(),
                 releases: FakeReleases::current("v286"),
                 gateway: FakeGateway::default(),
@@ -1431,7 +1436,7 @@ mod tests {
                 protection: &host.protection,
                 inventory: &self.inventory,
                 builds: &self.builds,
-                digests: &FakeDigests,
+                digests: self.digests,
                 programs: &FakePrograms::default(),
                 releases: &self.releases,
                 gateway: &self.gateway,
@@ -2326,6 +2331,19 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn a_model_that_gives_its_vectors_no_identity_is_warned_of() {
+        let mut parts = inventory_parts("/models");
+        parts.models.push(embedding_model());
+        let mut side = GatewaySide::new();
+        side.inventory = stored(parts);
+        side.digests = &UnreadableFiles;
+        assert_eq!(
+            outcome(&side.check("Gateway configuration")),
+            (Status::Warn, UNIDENTIFIED, None)
+        );
     }
 
     #[test]
