@@ -171,8 +171,9 @@ reserved: a second key would open a backend to it, and `--api-key` shows on the 
 every user.
 
 **No variable of the environment `up` runs in gives a backend its address, its port, its key, its
-routes, its model or an option of its command.** llama-swap passes its own environment on to each backend, so `up` starts it without
-the variables a backend would read for one:
+routes or its model, nor an option of its command but `HF_TOKEN`, llama-server's `--hf-token`.**
+llama-swap passes its own environment on to each backend, so `up` starts it without the variables a
+backend would read for one:
 
 | Variable | Read by | As |
 |---|---|---|
@@ -187,7 +188,8 @@ the variables a backend would read for one:
 `sd-server` master-1307-0a45f1e and Basalt v0.11.0 read none of these from a variable, and
 `audiocpp_server` v0.9.9 the key alone. Every other variable passes to a native server, which
 inherits llama-swap's environment whole: a cache folder, a proxy, `HF_TOKEN`, which llama-server
-v1.2.0 sends with a repository's download alone, each flag that names one being refused (§2),
+v1.2.0 sends only with the download of the repository `hf-repo` or a preset names, both refused
+(§2), a draft's alone, `spec-draft-hf` or `hf-repo-draft`, downloading nothing,
 `CUDA_VISIBLE_DEVICES`, a setting of a log or of ggml's CUDA code. A container gets less of it:
 `LLAMA_API_KEY`, which `podman run --env` names and llama-swap sets for it, and the proxy
 variables podman passes on by default, `http_proxy`, `https_proxy`, `ftp_proxy`, `no_proxy` and
@@ -290,8 +292,11 @@ log stream and use the GPU.
   gateway's activity store keeps across `ai-ctl down` and `ai-ctl up`. It can read the running
   configuration through `/api/mcp`, each model's command and paths, with the variables named like a
   key redacted. On a llama-server model it reaches the folders the inventory names by `path`,
-  `media-path` or `slot-save-path`, and has the host's `ffprobe` and `ffmpeg` probe what it sends a
-  model with a projector ([llm/llama-cpp.md §3](llm/llama-cpp.md#3-arguments-behind-the-gateway)).
+  `media-path` or `slot-save-path`; on one in an official image, with a projector, also the videos
+  of `models_dir` and any `http` address the machine reaches, which it has the image's `ffmpeg`
+  read ([llm/llama-cpp.md §3](llm/llama-cpp.md#3-arguments-behind-the-gateway)). On a
+  `whisper-server` model whose flags set `convert`, it has the host's `ffmpeg` read a sound of the
+  user's by its path (§7).
   It can empty an `audiocpp_server` of its model through
   `/upstream/<model>/v1/tasks/unload_all_models`, the next request loading it again. It can have
   the speech servers read files of the host by their path, as the user: `audiocpp_server` reads
@@ -581,12 +586,15 @@ decoders run in the server's processes, as the user.
   connections, the key with them, without a word. With the patch, a port another process listens
   on stops the server with 1, by its own code, and a port in TIME-WAIT does not.
 
-Two servers run programs of the host themselves. llama-server runs `ffprobe` and `ffmpeg` on a
-request's media ([llm/llama-cpp.md §3](llm/llama-cpp.md#3-arguments-behind-the-gateway)).
-`sd-server` runs `ffmpeg`, the one `SD_FFMPEG_PATH` names or
-else the first on the gateway's `PATH`, as the user and with llama-swap's environment,
-`AI_CTL_API_KEY` in it. It encodes a clip asked as `mp4` or `webm` and the `.flac`, `.mp3` and
-`.m4a` sounds a DGL script saves, and reads the sounds and videos a script loads by their path
+Two servers run `ffmpeg`, a program of the host, to serve a request, as the user and with
+llama-swap's environment, `AI_CTL_API_KEY` in it. llama-server is none of them: ai-ctl builds it
+without the video input that would ([llm/llama-cpp.md §3](llm/llama-cpp.md#3-arguments-behind-the-gateway)).
+`whisper-server`, under its flag `convert`, off by default, writes each upload to a file and runs
+the first `ffmpeg` on the gateway's `PATH` on it, with no input format named and no whitelist, so
+that an upload may name another file ([whisper-cpp.md §2](audio/whisper-cpp.md#2-serving)).
+`sd-server` runs the one `SD_FFMPEG_PATH` names or else the first on the gateway's `PATH`. It
+encodes a clip asked as `mp4` or `webm` and the `.flac`, `.mp3` and `.m4a` sounds a DGL script
+saves, and reads the sounds and videos a script loads by their path
 that the server's own readers, of WAV and AVI, do not take, any such file the user can read given
 to its demuxers. A run that reads is held to ffmpeg's format and protocol whitelists, a file or a
 pipe; one that encodes takes the server's own samples or frames from a pipe, under no whitelist

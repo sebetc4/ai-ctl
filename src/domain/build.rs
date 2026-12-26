@@ -471,6 +471,7 @@ mod tests {
             ("LLAMA_BUILD_TESTS", "OFF"),
             ("LLAMA_BUILD_TOOLS", "ON"),
             ("LLAMA_USE_PREBUILT_UI", "OFF"),
+            ("MTMD_VIDEO", "OFF"),
         ];
         let flags: Vec<(&str, &str)> = flags
             .iter()

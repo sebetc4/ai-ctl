@@ -124,14 +124,17 @@ under it, which the server reads as the request's media. `slot-save-path`: `POST
 /slots/<n>?action=save` writes there a file the request names, and `action=restore` reads one
 back.
 
-A model with a projector also has programs of the host read what a request sends. llama-server
-v1.2.0, whose video input llama.cpp builds by default (`MTMD_VIDEO`), gives each media part that
-is neither a sound nor an image its own decoder reads, a WebP included, to `ffprobe`, then
-`ffmpeg`: the first of each on the gateway's `PATH`, or those of the folder `video-ffmpeg-dir`
-names, started as the user with the gateway's environment, the key in it, the bytes on their
-standard input, with no format named and no whitelist of formats or protocols. Every demuxer of
-the host's ffmpeg is tried on what a key holder sends as an `image_url`; ffmpeg 8.1.4, as an
-example, refuses there a playlist and a concat script, which would name other files.
+**ai-ctl builds llama-server without its video input**, which llama.cpp turns on by default
+(`MTMD_VIDEO`). A request's media is then a sound, or an image the server's own decoder reads, PNG,
+JPEG, GIF, BMP, TGA or Netpbm; a video and a WebP are refused. With that input, llama-server v1.2.0
+gives what its decoders do not read to `ffprobe`, then `ffmpeg`, with no format named and no
+whitelist: a DASH manifest sent as an `image_url` has `ffmpeg` read a video by the path it names,
+and fetch an `http` address, the machine's loopback and local network included (ffmpeg 8.1.4).
+
+A model in an official image keeps that input: the image's own `ffprobe` and `ffmpeg` read what a
+request sends a model with a projector, in its container, the key in their environment. Such a
+manifest reaches there the videos of the image and of `models_dir`, and, the container being on the
+host's network, the same addresses.
 
 A flag, or a file's flag, that is none of the long options
 `llama-server --help` lists at v1.2.0 is not refused: `doctor` and `up` warn of it

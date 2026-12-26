@@ -2631,7 +2631,7 @@ mod tests {
             Some(
                 "b11538 was built without LLAMA_BUILD_TOOLS=ON, LLAMA_BUILD_SERVER=ON, \
                  LLAMA_BUILD_TESTS=OFF, LLAMA_BUILD_EXAMPLES=OFF, LLAMA_BUILD_APP=OFF, \
-                 LLAMA_USE_PREBUILT_UI=OFF, which its recipe sets"
+                 LLAMA_USE_PREBUILT_UI=OFF, MTMD_VIDEO=OFF, which its recipe sets"
             )
         );
     }

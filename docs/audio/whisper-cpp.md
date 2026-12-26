@@ -33,7 +33,11 @@ and answers, what guards it, and which models it reads. What it says of whisper.
   (`en`), `-t/--threads` (4, or the machine's threads when fewer), flash attention (on). `--public`
   serves a folder of static files at `/` (`examples/server/public`, relative to the working
   directory). `--convert` transcodes each upload to WAV by running `ffmpeg` through `system()` on a
-  file in `--tmp-dir` (`.` by default).
+  file in `--tmp-dir` (`.` by default, the gateway's directory). `ffmpeg` takes the upload with no
+  format named and no whitelist: one written as an `ffconcat` list has it read a sound it names
+  under that folder, and a DASH manifest one it names by its path, anywhere the user can read
+  (ffmpeg 8.1.4); an upload it cannot convert stays in the folder. A client that converts its
+  recording first ([§5](#5-openwebui)) needs none of it.
 - **Routes** (`examples/server/server.cpp`):
   - `GET /` serves a page.
   - `POST <inference-path>` takes a multipart `file` and OpenAI's fields. It ignores the request's

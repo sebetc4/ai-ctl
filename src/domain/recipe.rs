@@ -267,6 +267,11 @@ pub const LLAMA_CPP: Recipe = Recipe {
         // bucket, falling back to its mutable `latest`, outside the commit,
         // and compile its file names into the server's code.
         ("LLAMA_USE_PREBUILT_UI", "OFF"),
+        // No video input: it gives a request's bytes to the host's ffprobe
+        // and ffmpeg with no format named and no whitelist, and a DASH
+        // manifest in them has ffmpeg read the user's files and fetch an
+        // address of the host's network.
+        ("MTMD_VIDEO", "OFF"),
     ],
     // `--version` prints the release's version, `1.0.0`, where a development
     // build prints `1.0.0-dev`: llama.cpp asks the option off "when making a
@@ -493,6 +498,9 @@ mod tests {
                 .cmake_flags
                 .contains(&("LLAMA_USE_PREBUILT_UI", "OFF"))
         );
+        // Its video input would hand a request's bytes to the host's ffmpeg,
+        // which reads the files and the addresses a manifest in them names.
+        assert!(recipe.cmake_flags.contains(&("MTMD_VIDEO", "OFF")));
     }
 
     #[test]
