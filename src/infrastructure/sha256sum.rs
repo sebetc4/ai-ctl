@@ -15,7 +15,9 @@ pub struct Sha256sum;
 impl FileDigests for Sha256sum {
     fn sha256(&self, file: &Path) -> Result<Sha256> {
         let mut command = Command::new("sha256sum");
-        command.arg("--").arg(file);
+        // It escapes a name holding a backslash or a line break otherwise, and
+        // opens the line of its digest with a backslash.
+        command.args(["--zero", "--"]).arg(file);
         let output = run_on_file(command)?;
         let digest = output.split_whitespace().next().unwrap_or_default();
         Sha256::parse(digest)
@@ -28,6 +30,22 @@ mod tests {
     use std::fs;
 
     use super::*;
+
+    #[test]
+    fn a_name_sha256sum_escapes_keeps_its_digest() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["back\\slash", "line\nbreak", "a space"] {
+            let file = dir.path().join(name);
+            fs::write(&file, "abc").unwrap();
+            let digest = Sha256sum.sha256(&file).map(|digest| digest.to_string());
+            assert!(
+                digest
+                    .as_ref()
+                    .is_ok_and(|digest| digest.starts_with("ba7816bf")),
+                "{name:?}: {digest:?}"
+            );
+        }
+    }
 
     #[test]
     fn the_digest_is_the_one_sha256sum_computes() {
