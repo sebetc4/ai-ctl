@@ -33,12 +33,12 @@ use crate::domain::recipe::{BASALT, LLAMA_CPP, Recipe};
 use crate::domain::timestamp::Timestamp;
 
 use super::ports::{
-    BuildStore, CdiProbe, ChatClient, ChatRequest, Compiled, Containers, Contents, GatewayApi,
-    GatewayProcess, GatewayRecord, GatewayStore, GpuMonitor, GpuProbe, Installed, InventoryStore,
-    Launcher, Liveness, MachineMemory, ModelServer, Monitoring, PortCheck, PowerProbe, ProcessStat,
-    ProcessTable, ProgramOutput, Programs, PythonEnvironment, RamProtection, Readings, Reply,
-    RunStore, RunningModel, Signal, Staged, StagedRelease, Start, StartRecords, StartedGateway,
-    ToolchainProbe, Unreadable,
+    BuildStore, CdiProbe, ChatClient, ChatRequest, Compiled, Containers, Contents, FileDigests,
+    GatewayApi, GatewayProcess, GatewayRecord, GatewayStore, GpuMonitor, GpuProbe, Installed,
+    InventoryStore, Launcher, Liveness, MachineMemory, ModelServer, Monitoring, PortCheck,
+    PowerProbe, ProcessStat, ProcessTable, ProgramOutput, Programs, PythonEnvironment,
+    RamProtection, Readings, Reply, RunStore, RunningModel, Signal, Staged, StagedRelease, Start,
+    StartRecords, StartedGateway, ToolchainProbe, Unreadable,
 };
 
 thread_local! {
@@ -610,6 +610,15 @@ pub fn embedding_model() -> Model {
     }
 }
 
+/// A file hashes to the length of its path.
+pub struct FakeDigests;
+
+impl FileDigests for FakeDigests {
+    fn sha256(&self, file: &Path) -> Result<Sha256> {
+        Ok(Sha256::parse(&format!("{:064x}", file.as_os_str().len()))?)
+    }
+}
+
 /// An inventory of [`model`] alone, on the native build of llama.cpp.
 pub fn inventory_parts(models_dir: &str) -> InventoryParts {
     InventoryParts {
@@ -721,9 +730,6 @@ impl GatewayStore for FakeReleases {
         PathBuf::from(format!("/data/llama-swap/{release}/llama-swap"))
     }
     fn stage(&self, _: Release) -> Result<StagedRelease> {
-        unreachable!("read-only")
-    }
-    fn sha256(&self, _: &Path) -> Result<Sha256> {
         unreachable!("read-only")
     }
     fn unpack(&self, _: &StagedRelease) -> Result<PathBuf> {

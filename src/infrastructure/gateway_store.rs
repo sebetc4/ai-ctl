@@ -16,9 +16,8 @@
 use std::any::Any;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
-use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
 
@@ -26,7 +25,7 @@ use crate::application::ports::{GatewayStore, StagedRelease};
 use crate::domain::build::CURRENT;
 use crate::domain::gateway::{BINARY, Release, Sha256};
 
-use super::command::{checked, execute};
+use super::command::run_on_file;
 use super::files::{
     lock, read_link_if_present, remove_dir_if_present, remove_hidden, replace_link,
 };
@@ -34,9 +33,6 @@ use super::files::{
 /// The file of a release's directory that records the digest its archive
 /// was checked against.
 const RECORD: &str = "archive.sha256";
-
-/// `sha256sum` and `tar` work on a local archive of a few dozen MB.
-const TOOL_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The releases under `root`.
 pub struct FsGatewayStore {
@@ -57,15 +53,6 @@ impl FsGatewayStore {
         self.root
             .join(format!(".{kind}-{release}-{}", std::process::id()))
     }
-}
-
-/// Runs a tool on a local file and returns what it printed.
-fn tool(command: Command) -> Result<String> {
-    let program = command.get_program().to_string_lossy().into_owned();
-    let missing = format!("{program} is not installed");
-    let output = checked(execute(command, Some(TOOL_TIMEOUT)), &missing)?;
-    ensure!(output.success, "{program} failed: {}", output.failure());
-    Ok(output.stdout)
 }
 
 impl GatewayStore for FsGatewayStore {
@@ -121,15 +108,6 @@ impl GatewayStore for FsGatewayStore {
         })
     }
 
-    fn sha256(&self, file: &Path) -> Result<Sha256> {
-        let mut command = Command::new("sha256sum");
-        command.arg("--").arg(file);
-        let output = tool(command)?;
-        let digest = output.split_whitespace().next().unwrap_or_default();
-        Sha256::parse(digest)
-            .with_context(|| format!("unexpected output of sha256sum for {}", file.display()))
-    }
-
     fn unpack(&self, staged: &StagedRelease) -> Result<PathBuf> {
         let mut command = Command::new("tar");
         command
@@ -138,7 +116,8 @@ impl GatewayStore for FsGatewayStore {
             .arg("--directory")
             .arg(&staged.dir)
             .args(["--", BINARY]);
-        tool(command).with_context(|| format!("cannot unpack {}", staged.archive.display()))?;
+        run_on_file(command)
+            .with_context(|| format!("cannot unpack {}", staged.archive.display()))?;
         fs::remove_file(&staged.archive)
             .with_context(|| format!("cannot remove {}", staged.archive.display()))?;
         let binary = staged.dir.join(BINARY);
@@ -192,6 +171,7 @@ impl GatewayStore for FsGatewayStore {
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt;
+    use std::path::Path;
 
     use super::*;
     use crate::infrastructure::command;
@@ -285,25 +265,6 @@ mod tests {
         assert_eq!(installed, f.store.root.join("v263/llama-swap"));
         assert_eq!(crate::infrastructure::files::mode(&installed), 0o755);
         assert_eq!(f.entries(), ["v263"]);
-    }
-
-    #[test]
-    fn the_digest_is_the_one_sha256sum_computes() {
-        let f = fixture();
-        let file = f.root.path().join("abc");
-        fs::write(&file, "abc").unwrap();
-        assert_eq!(
-            f.store.sha256(&file).unwrap().to_string(),
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
-        let message = format!(
-            "{:#}",
-            f.store.sha256(&f.root.path().join("absent")).unwrap_err()
-        );
-        assert!(
-            message.starts_with("sha256sum failed: sha256sum:"),
-            "{message}"
-        );
     }
 
     #[test]

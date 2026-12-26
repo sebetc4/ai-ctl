@@ -25,5 +25,6 @@ pub mod paths;
 pub mod podman;
 pub mod run_store;
 pub mod server_api;
+pub mod sha256sum;
 pub mod starts;
 pub mod uv;

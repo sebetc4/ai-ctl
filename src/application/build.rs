@@ -1210,9 +1210,9 @@ mod tests {
 
     use super::*;
     use crate::application::fakes::{
-        FakeBuilds, FakeGateway, FakeGpu, FakeInventory, FakePrograms, FakePython, FakeReleases,
-        FakeToolchain, b11538, card, gpu, inventory, inventory_parts, made_for, printed,
-        recipe_flags, record,
+        FakeBuilds, FakeDigests, FakeGateway, FakeGpu, FakeInventory, FakePrograms, FakePython,
+        FakeReleases, FakeToolchain, b11538, card, gpu, inventory, inventory_parts, made_for,
+        printed, recipe_flags, record,
     };
     use crate::application::gateway_config::Configurator;
     use crate::application::ports::{Compiled, Liveness, Staged};
@@ -3363,6 +3363,7 @@ mod tests {
             inventory: &FakeInventory(Ok(Some(inventory("/ai/models")))),
             builds: store,
             gpu: &FakeGpu(Probed::Found(gpu())),
+            digests: &FakeDigests,
             server_files: crate::application::fakes::server_files(),
         }
         .generate()

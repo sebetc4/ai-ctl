@@ -296,6 +296,11 @@ pub trait Downloads {
     fn download(&self, url: &str, to: &Path) -> Result<()>;
 }
 
+/// Hashes files.
+pub trait FileDigests {
+    fn sha256(&self, file: &Path) -> Result<Sha256>;
+}
+
 /// A gateway release being installed: a directory out of sight of the
 /// installed releases, where its archive is downloaded and unpacked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -321,8 +326,6 @@ pub trait GatewayStore {
     fn binary(&self, release: Release) -> PathBuf;
     /// An empty directory for the release, out of sight.
     fn stage(&self, release: Release) -> Result<StagedRelease>;
-    /// The SHA-256 of a file.
-    fn sha256(&self, file: &Path) -> Result<Sha256>;
     /// Extracts the binary from the staged archive and removes the archive;
     /// returns the binary.
     fn unpack(&self, staged: &StagedRelease) -> Result<PathBuf>;

@@ -32,9 +32,9 @@ use super::lifecycle::{
     models_list, named, off_the_pin, refused_llama_cpp_config,
 };
 use super::ports::{
-    BuildStore, CdiProbe, Containers, GatewayApi, GatewayProcess, GatewayStore, GpuProbe,
-    InventoryStore, MachineMemory, PortCheck, PowerProbe, ProcessTable, Programs, RamProtection,
-    ToolchainProbe,
+    BuildStore, CdiProbe, Containers, FileDigests, GatewayApi, GatewayProcess, GatewayStore,
+    GpuProbe, InventoryStore, MachineMemory, PortCheck, PowerProbe, ProcessTable, Programs,
+    RamProtection, ToolchainProbe,
 };
 use super::ram;
 use super::toolchain::{self, fix};
@@ -80,6 +80,7 @@ pub struct Doctor<'a> {
     pub memory: &'a dyn MachineMemory,
     pub protection: &'a dyn RamProtection,
     pub inventory: &'a dyn InventoryStore,
+    pub digests: &'a dyn FileDigests,
     pub builds: &'a dyn BuildStore,
     pub programs: &'a dyn Programs,
     pub releases: &'a dyn GatewayStore,
@@ -136,6 +137,7 @@ impl Doctor<'_> {
             inventory: self.inventory,
             builds: self.builds,
             gpu: self.gpu,
+            digests: self.digests,
             server_files: self.gateway.server_files(),
         }
     }
@@ -1280,7 +1282,7 @@ mod tests {
 
     use super::*;
     use crate::application::fakes::{
-        FakeApi, FakeBuilds, FakeCdi, FakeContainers, FakeGateway, FakeGpu,
+        FakeApi, FakeBuilds, FakeCdi, FakeContainers, FakeDigests, FakeGateway, FakeGpu,
         FakeInventory as FakeStore, FakeMemory, FakePorts, FakePower, FakeProcesses, FakePrograms,
         FakeProtection, FakeReleases, FakeToolchain, LoadFailure, OTHER_DIGEST, ScriptedGpu,
         advance, b11538, card, embedding_model, gpu, gxx, inventory, inventory_parts, made_for,
@@ -1350,6 +1352,7 @@ mod tests {
             memory: &host.memory,
             protection: &host.protection,
             inventory: &store,
+            digests: &FakeDigests,
             builds,
             programs,
             releases: &FakeReleases::current("v286"),
@@ -1402,6 +1405,7 @@ mod tests {
                 inventory: &installed(),
                 builds: &FakeBuilds::current_b11538(),
                 gpu: &FakeGpu(side.gpu.clone()),
+                digests: &FakeDigests,
                 server_files: crate::application::fakes::server_files(),
             }
             .generate()
@@ -1427,6 +1431,7 @@ mod tests {
                 protection: &host.protection,
                 inventory: &self.inventory,
                 builds: &self.builds,
+                digests: &FakeDigests,
                 programs: &FakePrograms::default(),
                 releases: &self.releases,
                 gateway: &self.gateway,
@@ -3730,6 +3735,7 @@ mod tests {
             inventory: &store,
             builds: &builds,
             gpu: &FakeGpu(side.gpu.clone()),
+            digests: &FakeDigests,
             server_files: crate::application::fakes::server_files(),
         }
         .generate()
@@ -3746,6 +3752,7 @@ mod tests {
             protection: &host.protection,
             inventory: &store,
             builds: &builds,
+            digests: &FakeDigests,
             programs: &FakePrograms::default(),
             releases: &side.releases,
             gateway: &side.gateway,
@@ -4200,6 +4207,7 @@ mod tests {
                 inventory: &side.inventory,
                 builds: &FakeBuilds::current_b11538(),
                 gpu: &FakeGpu(side.gpu.clone()),
+                digests: &FakeDigests,
                 server_files: crate::application::fakes::server_files(),
             },
             releases: &side.releases,

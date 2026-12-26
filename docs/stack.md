@@ -191,7 +191,8 @@ the local models.
 - **Embeddings** are asked at `/v1/embeddings` of a model that shows `capabilities.embeddings`, an
   `input` of one text or several. `meta.llamaswap.embedding` of its entry in `/v1/models` gives what
   to put before each text, `document` for one that is indexed and `query` for one that is searched,
-  and the vectors' `dimension`
+  the vectors' `dimension`, and their `identity`, to keep with an index: vectors of two identities
+  do not compare, and the index is built again when it changes
   ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). A text longer than
   `context_length` is refused whole, never cut, in 400 or, by a model whose attention is not
   causal, in 500 (llama-server v1.2.0): count its tokens first, `POST /upstream/<model>/tokenize`

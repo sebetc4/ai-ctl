@@ -911,9 +911,9 @@ mod tests {
 
     use super::*;
     use crate::application::fakes::{
-        FakeApi, FakeBuilds, FakeChat, FakeContainers, FakeGateway, FakeInventory, FakeModelServer,
-        FakeMonitor, FakePower, FakeRuns, ScriptedGpu, b11538, embedding_model, gpu, inventory,
-        inventory_parts, model, on_basalt, record,
+        FakeApi, FakeBuilds, FakeChat, FakeContainers, FakeDigests, FakeGateway, FakeInventory,
+        FakeModelServer, FakeMonitor, FakePower, FakeRuns, ScriptedGpu, b11538, embedding_model,
+        gpu, inventory, inventory_parts, model, on_basalt, record,
     };
     use crate::application::ports::{Liveness, RunningModel};
     use crate::domain::inventory::{Backend, Inventory};
@@ -1119,6 +1119,7 @@ mod tests {
                 inventory: &self.inventory,
                 builds: &self.builds,
                 gpu: &self.gpu,
+                digests: &FakeDigests,
                 server_files: crate::application::fakes::server_files(),
             }
         }

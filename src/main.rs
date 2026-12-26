@@ -28,6 +28,7 @@ use ai_ctl::infrastructure::paths::Paths;
 use ai_ctl::infrastructure::podman::Podman;
 use ai_ctl::infrastructure::run_store::FsRunStore;
 use ai_ctl::infrastructure::server_api::UpstreamApi;
+use ai_ctl::infrastructure::sha256sum::Sha256sum;
 use ai_ctl::infrastructure::starts::StartsFile;
 use ai_ctl::infrastructure::uv::Uv;
 use ai_ctl::presentation::{self, Services, cli::Cli};
@@ -60,6 +61,7 @@ fn services() -> Result<Services> {
         python: Box::new(Uv::new()),
         programs: Box::new(SystemPrograms),
         downloads: Box::new(Curl::new()),
+        digests: Box::new(Sha256sum),
         releases: Box::new(FsGatewayStore::new(paths.gateway_dir())),
         gateway: Box::new(LocalGateway::new(
             paths.gateway_state_dir(),

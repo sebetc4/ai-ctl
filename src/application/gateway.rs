@@ -8,7 +8,7 @@ use anyhow::{Context, Result, bail, ensure};
 use crate::domain::gateway::{BINARY, PINNED, Release, Sha256, reports};
 
 use super::build::{current_or_none, summary};
-use super::ports::{Downloads, GatewayStore, Programs, StagedRelease};
+use super::ports::{Downloads, FileDigests, GatewayStore, Programs, StagedRelease};
 
 /// A step of an installation, for the user to follow.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +51,7 @@ pub struct Installation {
 pub struct Installer<'a> {
     pub downloads: &'a dyn Downloads,
     pub store: &'a dyn GatewayStore,
+    pub digests: &'a dyn FileDigests,
     pub programs: &'a dyn Programs,
 }
 
@@ -122,7 +123,7 @@ impl Installer<'_> {
         let url = release.url(&archive);
         events(Event::Downloading { url: url.clone() });
         self.downloads.download(&url, &staged.archive)?;
-        let actual = self.store.sha256(&staged.archive)?;
+        let actual = self.digests.sha256(&staged.archive)?;
         if actual != *expected {
             bail!(
                 "{archive} has the SHA-256 {actual}, not the expected {expected}: the download \
@@ -185,8 +186,7 @@ mod tests {
     }
 
     /// Releases in memory; `locked` stands for another ai-ctl holding the
-    /// lock, `digest` is what any downloaded archive hashes to, and each
-    /// `_fails` a failure of that method.
+    /// lock, and each `_fails` a failure of that method.
     struct FakeStore {
         locked: bool,
         /// The `current` link names no release, until it is replaced: a
@@ -197,7 +197,6 @@ mod tests {
         /// older ai-ctl's `--version` left them.
         unrecorded: RefCell<Vec<Release>>,
         current: RefCell<Option<Release>>,
-        digest: Sha256,
         staged: RefCell<Vec<Release>>,
         discarded: Cell<usize>,
         publish_fails: bool,
@@ -213,7 +212,6 @@ mod tests {
                 installed: RefCell::new(vec![]),
                 unrecorded: RefCell::new(vec![]),
                 current: RefCell::new(None),
-                digest: Sha256::parse(PINNED.sha256).unwrap(),
                 staged: RefCell::new(vec![]),
                 discarded: Cell::new(0),
                 publish_fails: false,
@@ -253,9 +251,6 @@ mod tests {
                 dir: "/data/llama-swap/.staging".into(),
                 archive: format!("/data/llama-swap/.staging/{}", release.archive()).into(),
             })
-        }
-        fn sha256(&self, _: &Path) -> Result<Sha256> {
-            Ok(self.digest.clone())
         }
         fn unpack(&self, _: &StagedRelease) -> Result<PathBuf> {
             Ok("/data/llama-swap/.staging/llama-swap".into())
@@ -329,9 +324,19 @@ mod tests {
         }
     }
 
+    /// What any downloaded archive hashes to.
+    struct ArchiveDigest(&'static str);
+
+    impl FileDigests for ArchiveDigest {
+        fn sha256(&self, _: &Path) -> Result<Sha256> {
+            Ok(Sha256::parse(self.0)?)
+        }
+    }
+
     struct World {
         downloads: FakeDownloads,
         store: FakeStore,
+        digests: ArchiveDigest,
         programs: FakeLlamaSwap,
     }
 
@@ -340,6 +345,7 @@ mod tests {
             Self {
                 downloads: FakeDownloads::default(),
                 store: FakeStore::new(),
+                digests: ArchiveDigest(PINNED.sha256),
                 programs: FakeLlamaSwap::of(PINNED.release),
             }
         }
@@ -348,6 +354,7 @@ mod tests {
             let installer = Installer {
                 downloads: &self.downloads,
                 store: &self.store,
+                digests: &self.digests,
                 programs: &self.programs,
             };
             let mut events = Vec::new();
@@ -435,7 +442,7 @@ mod tests {
     #[test]
     fn a_digest_mismatch_installs_nothing() {
         let mut world = World::new();
-        world.store.digest = Sha256::parse(V262_SHA256).unwrap();
+        world.digests = ArchiveDigest(V262_SHA256);
         let (result, events) = world.install();
         let message = message(result);
         assert!(

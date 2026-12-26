@@ -1121,8 +1121,8 @@ mod tests {
 
     use super::*;
     use crate::application::fakes::{
-        ClosedPipe, FakeApi, FakeBuilds, FakeContainers, FakeGateway, FakeInventory, FakePorts,
-        FakeProcesses, FakeProtection, FakeReleases, Logged, OTHER_DIGEST, SWAP_BINARY,
+        ClosedPipe, FakeApi, FakeBuilds, FakeContainers, FakeDigests, FakeGateway, FakeInventory,
+        FakePorts, FakeProcesses, FakeProtection, FakeReleases, Logged, OTHER_DIGEST, SWAP_BINARY,
         ScriptedGpu, advance, broken_pipe, gpu, gpu_running, inventory, inventory_parts, listen,
         now, on_basalt, record,
     };
@@ -1166,6 +1166,7 @@ mod tests {
                     inventory: &self.inventory,
                     builds: &self.builds,
                     gpu: &self.gpu,
+                    digests: &FakeDigests,
                     server_files: crate::application::fakes::server_files(),
                 },
                 releases: &self.releases,
@@ -1211,6 +1212,7 @@ mod tests {
                 inventory: &self.inventory,
                 builds: &self.builds,
                 gpu: &self.gpu,
+                digests: &FakeDigests,
                 server_files: crate::application::fakes::server_files(),
             }
             .generate()

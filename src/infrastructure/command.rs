@@ -9,7 +9,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use anyhow::{Result, anyhow};
+use anyhow::{Result, anyhow, ensure};
 
 use crate::application::ports::{ProgramOutput, Programs};
 use crate::domain::machine::Tool;
@@ -20,6 +20,8 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 /// A program run by a use case, such as a new build's smoke test, gets more
 /// time: a CUDA program initialises the driver first.
 const PROGRAM_TIMEOUT: Duration = Duration::from_secs(60);
+/// A tool that reads a local file whole, an archive or a model's weights.
+const FILE_TIMEOUT: Duration = Duration::from_secs(60);
 /// How often a child that closed its output is checked for its exit: once
 /// its pipes close, it is exiting, or runs on without them.
 const EXIT_POLL: Duration = Duration::from_millis(1);
@@ -86,6 +88,15 @@ pub fn run(program: impl AsRef<OsStr>, args: &[&str]) -> Result<Output, RunError
     let mut command = Command::new(program);
     command.args(args);
     execute(command, Some(TIMEOUT))
+}
+
+/// Runs a tool that reads a local file, and returns what it printed.
+pub fn run_on_file(command: Command) -> Result<String> {
+    let program = command.get_program().to_string_lossy().into_owned();
+    let missing = format!("{program} is not installed");
+    let output = checked(execute(command, Some(FILE_TIMEOUT)), &missing)?;
+    ensure!(output.success, "{program} failed: {}", output.failure());
+    Ok(output.stdout)
 }
 
 /// Runs `command`, prepared by the caller with its arguments, directory and

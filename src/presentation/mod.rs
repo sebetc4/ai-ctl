@@ -26,10 +26,10 @@ use crate::application::gateway_config::Configurator;
 use crate::application::guard::Guard;
 use crate::application::init;
 use crate::application::ports::{
-    BuildStore, CdiProbe, ChatClient, Compiler, Containers, Downloads, GatewayApi, GatewayProcess,
-    GatewayStore, GpuMonitor, GpuProbe, InventoryStore, Launcher, MachineMemory, ModelServer,
-    PortCheck, PowerProbe, ProcessTable, Programs, PythonEnvironment, RamProtection, RunStore,
-    Sources, StartRecords, ToolchainProbe,
+    BuildStore, CdiProbe, ChatClient, Compiler, Containers, Downloads, FileDigests, GatewayApi,
+    GatewayProcess, GatewayStore, GpuMonitor, GpuProbe, InventoryStore, Launcher, MachineMemory,
+    ModelServer, PortCheck, PowerProbe, ProcessTable, Programs, PythonEnvironment, RamProtection,
+    RunStore, Sources, StartRecords, ToolchainProbe,
 };
 use crate::domain::timestamp::Timestamp;
 use cli::{Cli, Command};
@@ -47,6 +47,7 @@ pub struct Services {
     pub python: Box<dyn PythonEnvironment>,
     pub programs: Box<dyn Programs>,
     pub downloads: Box<dyn Downloads>,
+    pub digests: Box<dyn FileDigests>,
     /// The installed llama-swap releases.
     pub releases: Box<dyn GatewayStore>,
     pub gateway: Box<dyn GatewayProcess>,
@@ -76,6 +77,7 @@ impl Services {
             inventory: self.inventory.as_ref(),
             builds: self.builds.as_ref(),
             gpu: self.gpu.as_ref(),
+            digests: self.digests.as_ref(),
             server_files: self.gateway.server_files(),
         }
     }
@@ -114,6 +116,7 @@ pub fn run(cli: Cli, services: impl FnOnce() -> Result<Services>) -> Result<Exit
                 memory: services.memory.as_ref(),
                 protection: services.protection.as_ref(),
                 inventory: services.inventory.as_ref(),
+                digests: services.digests.as_ref(),
                 builds: services.builds.as_ref(),
                 programs: services.programs.as_ref(),
                 releases: services.releases.as_ref(),

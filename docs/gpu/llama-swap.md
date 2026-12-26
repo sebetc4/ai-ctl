@@ -140,8 +140,14 @@ what each model can do, and never chooses one for a client.
   `output_modalities` nor `function_calling`. What a client needs to build an index on its vectors
   comes beside, under `meta.llamaswap.embedding`, from the `metadata` map ai-ctl writes and
   llama-swap hands on whole: their `dimension`; `normalized`, always true, llama-server's default,
-  which the inventory cannot turn off; and `document` and `query`, what to put before a document's
-  text and before a search's ([stack.md §4.1](../stack.md#41-a-program-of-your-own)).
+  which the inventory cannot turn off; `document` and `query`, what to put before a document's
+  text and before a search's; and `identity`
+  ([stack.md §4.1](../stack.md#41-a-program-of-your-own)).
+- **`identity`** changes when the vectors may: `llama.cpp v1.2.0 2026-12-19T16:45:49Z cpu
+  sha256:6f1b…`, the build and its date, the device, then the SHA-256 of each file of the model. A
+  model's id stays the same through all of these. A flag that changes the vectors, such as
+  `pooling`, is not in it. ai-ctl leaves it out when it cannot read a file of the model, one not
+  downloaded yet for instance, and starts the gateway all the same.
 - **The declared values are the only ones.** After a model starts, llama-swap asks its backend's
   `/v1/models` what it supports, without the key; every backend ai-ctl runs asks for the key there,
   so on ai-ctl's gateway that discovery never completes.

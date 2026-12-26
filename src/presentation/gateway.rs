@@ -18,6 +18,7 @@ pub fn run(action: GatewayAction, services: &Services) -> Result<ExitCode> {
             let installer = Installer {
                 downloads: services.downloads.as_ref(),
                 store: services.releases.as_ref(),
+                digests: services.digests.as_ref(),
                 programs: services.programs.as_ref(),
             };
             let mut stderr = io::stderr();

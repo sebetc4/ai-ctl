@@ -243,9 +243,11 @@ exceeds the pool, but not the GPU's usable memory, takes all of it, and runs alo
 embeds, on the CPU, takes nothing of it
 ([stack.md §3.3](stack.md#33-server-and-gateway-arguments)). Each entry declares what its model
 can do, its `capabilities` — what it reads and writes, whether it calls tools or embeds, the context
-of one request —, and for a model that embeds what its vectors are, its `metadata`, from its kind and
-its entry, which llama-swap shows clients in `/v1/models` before any
-model is loaded ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). The configuration
+of one request —, and for a model that embeds what its vectors are, its `metadata`, from its kind
+and its entry, which llama-swap shows clients in `/v1/models` before any
+model is loaded ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). That `metadata`
+holds the SHA-256 of the files of a model that embeds: `sha256sum` reads them whole each time a
+command generates the configuration, `up`, `status` and `doctor` among them. The configuration
 sets llama-swap's `store.path` to `activity.sqlite` in the gateway's directory, where llama-swap
 keeps a line a request from one `up` to the next
 ([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)). Each server's options and routes are in its document:
@@ -428,7 +430,7 @@ The JSON document, with the gateway running:
 | `gateway.url` | That address as a URL |
 | `gateway.models` | Each model it runs, its `id` and its `state` as llama-swap gives it, such as `starting`, `ready` or `stopping`; `[]` when none is loaded, `null` when the gateway's API did not answer |
 | `gateway.models[].loaded` | Whether a `ready` model's server says it holds its model: `false` for Basalt once it refused to load it, its requests then answered 503 with the reason; `null` when the server tells nothing of it, as every other kind's, or for a model not `ready`; `null` too when its server could not be read within 1 s, with a warning on stderr |
-| `gateway.configuration` | Its `state`: `current`; `outdated` when the inventory, a build or llama-swap changed since the gateway started, or another ai-ctl started it, such as a release beside a development build, the configuration naming that ai-ctl as each model's guard; `unknown` when that cannot be worked out, with why in `reason`, `null` otherwise |
+| `gateway.configuration` | Its `state`: `current`; `outdated` when the inventory, a build, a file of a model that embeds or llama-swap changed since the gateway started, or another ai-ctl started it, such as a release beside a development build, the configuration naming that ai-ctl as each model's guard; `unknown` when that cannot be worked out, with why in `reason`, `null` otherwise |
 | `gateway.gpu_mib` | The GPU memory the gateway's processes hold, `0` when they hold none; `null` when the GPU or the driver does not tell |
 | `gpu` | `used_mib` and `usable_mib`; `null` when the GPU cannot be read |
 | `leftovers` | The processes an earlier gateway left on the GPU, each with its `pid`, its `name` and its `mib`, `null` when the driver does not tell |

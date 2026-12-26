@@ -38,6 +38,7 @@ use ai_ctl::infrastructure::host::SystemHost;
 use ai_ctl::infrastructure::http;
 use ai_ctl::infrastructure::inventory_file::InventoryFile;
 use ai_ctl::infrastructure::paths::Paths;
+use ai_ctl::infrastructure::sha256sum::Sha256sum;
 use anyhow::{Context, Result, bail, ensure};
 
 const NAME: &str = "up_a_proxied_request_and_down";
@@ -220,6 +221,7 @@ fn scenario() -> Result<Option<String>> {
             inventory: &inventory,
             builds: &builds,
             gpu: &gpu,
+            digests: &Sha256sum,
             server_files: gateway.server_files(),
         },
         releases: &releases,

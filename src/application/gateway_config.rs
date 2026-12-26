@@ -10,17 +10,18 @@ use std::path::Path;
 use anyhow::{Context, Result, anyhow, bail};
 
 use crate::domain::build::Build;
+use crate::domain::gateway::Sha256;
 use crate::domain::gateway_config::{
-    self, GatewayConfig, InvalidConfig, Runtime, ServerFiles, past_the_card,
+    self, GatewayConfig, InvalidConfig, Runtime, ServerFiles, past_the_card, vectors_identity,
 };
 use crate::domain::inventory::{Backend, BackendSource, Inventory, UnsupportedVersion};
 use crate::domain::machine::{Gpu, Probed};
-use crate::domain::recipe::{RECIPES, Recipe};
+use crate::domain::recipe::{LLAMA_CPP, RECIPES, Recipe};
 
 use super::build::{
     current, known_recipe, rebuild_reference, rebuild_remedy, unlike_card, unlike_recipe, use_first,
 };
-use super::ports::{BuildStore, GpuProbe, InventoryStore, found_gpu};
+use super::ports::{BuildStore, FileDigests, GpuProbe, InventoryStore, found_gpu};
 
 /// A configuration, with what starting a gateway on it takes besides, and
 /// what it was made of.
@@ -54,6 +55,7 @@ pub struct Configurator<'a> {
     pub inventory: &'a dyn InventoryStore,
     pub builds: &'a dyn BuildStore,
     pub gpu: &'a dyn GpuProbe,
+    pub digests: &'a dyn FileDigests,
     /// Where the files the models' servers read are.
     pub server_files: ServerFiles<'a>,
 }
@@ -205,6 +207,32 @@ impl Configurator<'_> {
         )
     }
 
+    /// The identity of the vectors of each model that embeds, by model. One
+    /// with a file that cannot be read has none: `doctor` names that file, and
+    /// a model not downloaded yet must not keep the gateway from starting.
+    fn identities(
+        &self,
+        inventory: &Inventory,
+        builds: &BTreeMap<String, Build>,
+    ) -> BTreeMap<String, String> {
+        inventory
+            .models()
+            .iter()
+            .filter(|model| model.embedding.is_some())
+            .filter_map(|model| {
+                let build = builds.get(LLAMA_CPP.project)?;
+                let dir = inventory.model_dir(model);
+                let files: Vec<Sha256> = model
+                    .files
+                    .values()
+                    .map(|file| self.digests.sha256(&dir.join(file)))
+                    .collect::<Result<_>>()
+                    .ok()?;
+                Some((model.id.clone(), vectors_identity(build, &files)))
+            })
+            .collect()
+    }
+
     /// The configuration of `inventory`, sized to `gpu`, whose card runs each
     /// of its builds.
     fn size(&self, inventory: Inventory, gpu: &Probed<Gpu>) -> Result<Prepared> {
@@ -226,7 +254,7 @@ impl Configurator<'_> {
             &runtimes,
             gpu.usable_mib(),
             self.server_files,
-            &BTreeMap::new(),
+            &self.identities(&inventory, &builds),
         )
         .context("cannot configure the gateway")?;
         let images: BTreeSet<&String> = runtimes
@@ -260,8 +288,8 @@ pub(super) fn other_backend_remedy(location: &Path) -> String {
 mod tests {
     use super::*;
     use crate::application::fakes::{
-        FakeBuilds, FakeGpu, FakeInventory, LoadFailure, ScriptedGpu, b11538, card, gpu, inventory,
-        inventory_parts, made_for, v1_0_0,
+        FakeBuilds, FakeDigests, FakeGpu, FakeInventory, LoadFailure, ScriptedGpu, b11538, card,
+        embedding_model, gpu, inventory, inventory_parts, made_for, v1_0_0,
     };
     use crate::domain::build::BuildId;
     use crate::domain::inventory::BackendKind;
@@ -279,6 +307,7 @@ mod tests {
             inventory: &inventory,
             builds,
             gpu: &FakeGpu(gpu),
+            digests: &FakeDigests,
             server_files: crate::application::fakes::server_files(),
         }
         .generate()
@@ -352,6 +381,71 @@ mod tests {
         );
     }
 
+    /// The line of the configuration that identifies the vectors of the one
+    /// model that embeds beside a chat model, its files hashed by `digests`.
+    fn identity_line(digests: &dyn FileDigests) -> Option<String> {
+        let mut parts = inventory_parts("/models");
+        parts.models.push(embedding_model());
+        let config = Configurator {
+            inventory: &FakeInventory(Ok(Some(Inventory::new(parts).unwrap()))),
+            builds: &FakeBuilds::current_b11538(),
+            gpu: &FakeGpu(Probed::Found(gpu())),
+            digests,
+            server_files: crate::application::fakes::server_files(),
+        }
+        .generate()
+        .unwrap();
+        assert_eq!(config.models.len(), 2);
+        let yaml = config.to_yaml();
+        let line = yaml.lines().find(|line| line.contains("identity"));
+        line.map(|line| line.trim().to_owned())
+    }
+
+    #[test]
+    fn vectors_are_identified_by_the_current_build_and_the_models_file() {
+        const PATH: &str = "/models/embedding/embeddinggemma-2/embeddinggemma-2-Q8_0.gguf";
+        assert_eq!(
+            identity_line(&FakeDigests),
+            Some(format!(
+                "identity: \"llama.cpp b11538 2026-10-09T20:48:47Z cpu sha256:{:064x}\"",
+                PATH.len()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_model_whose_file_cannot_be_read_leaves_its_vectors_unidentified_and_the_gateway_starts() {
+        struct Unreadable;
+        impl FileDigests for Unreadable {
+            fn sha256(&self, file: &Path) -> Result<Sha256> {
+                bail!(
+                    "sha256sum failed: sha256sum: {}: No such file or directory",
+                    file.display()
+                )
+            }
+        }
+        assert_eq!(identity_line(&Unreadable), None);
+    }
+
+    #[test]
+    fn a_chat_models_files_are_never_hashed() {
+        struct Unasked;
+        impl FileDigests for Unasked {
+            fn sha256(&self, file: &Path) -> Result<Sha256> {
+                panic!("{} is hashed", file.display())
+            }
+        }
+        let prepared = Configurator {
+            inventory: &FakeInventory(Ok(Some(inventory("/models")))),
+            builds: &FakeBuilds::current_b11538(),
+            gpu: &FakeGpu(Probed::Found(gpu())),
+            digests: &Unasked,
+            server_files: crate::application::fakes::server_files(),
+        }
+        .prepare();
+        assert!(prepared.is_ok());
+    }
+
     #[test]
     fn the_gpu_is_read_once_the_inventory_is() {
         let reads = |inventory: FakeInventory, builds: &FakeBuilds| {
@@ -360,6 +454,7 @@ mod tests {
                 inventory: &inventory,
                 builds,
                 gpu: &gpu,
+                digests: &FakeDigests,
                 server_files: crate::application::fakes::server_files(),
             };
             let _ = configurator.prepare();
@@ -496,6 +591,7 @@ mod tests {
             inventory: &FakeInventory(Ok(Some(Inventory::new(parts).unwrap()))),
             builds: &FakeBuilds::current_b11538(),
             gpu: &FakeGpu(Probed::Found(gpu())),
+            digests: &FakeDigests,
             server_files: crate::application::fakes::server_files(),
         }
         .prepare()
@@ -513,6 +609,7 @@ mod tests {
             inventory: &FakeInventory(Ok(Some(inventory("/models")))),
             builds: &FakeBuilds::current_b11538(),
             gpu: &FakeGpu(Probed::Found(gpu())),
+            digests: &FakeDigests,
             server_files: crate::application::fakes::server_files(),
         }
         .prepare()
