@@ -206,7 +206,8 @@ what each model can do, and never chooses one for a client.
   `Retry-After: 1` and a body whose `src` is `llama-swap` and whose `error.code` is
   `concurrency_limit`; under the limit, a request the server has no slot for waits there. It counts
   every request to the model, whoever sends it and whatever its route, `/upstream/<model>/tokenize`
-  included.
+  included, and the one a preload sends: under a limit of 1, a request that comes while the model
+  preloads, in the first seconds after `up`, is refused too.
 - **Readiness**: llama-swap forwards to a model only once `GET <checkEndpoint>` answers 200 on its
   port, asked without the key, and gives up after `healthCheckTimeout`, 120 s by default, counted
   again each time a backend that reports its load's progress, as Basalt does in its 503, reports
