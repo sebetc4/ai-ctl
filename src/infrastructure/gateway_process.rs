@@ -406,20 +406,7 @@ impl ProcessTable for Procfs {
     }
 
     fn guarded(&self) -> Result<Vec<u32>> {
-        const PROCESSES: &str = "cannot list the processes of /proc";
-        let mut guarded = Vec::new();
-        for entry in fs::read_dir("/proc").context(PROCESSES)? {
-            let name = entry.context(PROCESSES)?.file_name();
-            let Some(pid) = name.to_str().and_then(|name| name.parse().ok()) else {
-                continue;
-            };
-            let cgroup = files::read_unless_gone(&PathBuf::from(format!("/proc/{pid}/cgroup")))?;
-            if cgroup.is_some_and(|cgroup| names_the_scope_of(&cgroup, pid)) {
-                guarded.push(pid);
-            }
-        }
-        guarded.sort_unstable();
-        Ok(guarded)
+        guarded_in(Path::new("/proc"))
     }
 }
 
@@ -583,13 +570,51 @@ fn process_stat(stat: &str) -> Option<ProcessStat> {
     })
 }
 
+/// [`ProcessTable::guarded`], the processes read under `proc`.
+fn guarded_in(proc: &Path) -> Result<Vec<u32>> {
+    let listing = || format!("cannot list the processes of {}", proc.display());
+    let mut guarded = Vec::new();
+    for entry in fs::read_dir(proc).with_context(listing)? {
+        let entry = entry.with_context(listing)?;
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.parse().ok())
+        else {
+            continue;
+        };
+        // Any account and any container names its own groups, and `/proc` may
+        // keep another account's to itself: none of them hides the others.
+        let path = entry.path().join("cgroup");
+        match fs::read(&path) {
+            Ok(cgroup) if names_the_scope_of(&String::from_utf8_lossy(&cgroup), pid) => {
+                guarded.push(pid);
+            }
+            Ok(_) => {}
+            Err(err) if files::says_gone(&err) || err.kind() == io::ErrorKind::PermissionDenied => {
+            }
+            Err(err) => {
+                return Err(err).with_context(|| format!("cannot read {}", path.display()));
+            }
+        }
+    }
+    guarded.sort_unstable();
+    Ok(guarded)
+}
+
 /// Whether a `/proc/<pid>/cgroup` file names the scope the guard starts the
-/// process `pid` in, and not one a parent of it was started in.
+/// process `pid` in, and not one a parent of it was started in. The user's
+/// systemd puts a scope in a slice; under the scope or the service of a
+/// container, whoever runs there names it.
 fn names_the_scope_of(cgroup: &str, pid: u32) -> bool {
-    group(cgroup)
-        .and_then(Path::file_name)
-        .and_then(OsStr::to_str)
-        .is_some_and(|scope| is_scope_of(scope, pid))
+    let Some(group) = group(cgroup) else {
+        return false;
+    };
+    let mut parts = group.iter().rev().map(OsStr::to_string_lossy);
+    parts.next().is_some_and(|scope| is_scope_of(&scope, pid))
+        && parts
+            .take_while(|part| !part.starts_with("user@"))
+            .all(|part| part.ends_with(".slice"))
 }
 
 /// Whether a `/proc/<pid>/cgroup` file names the scope of a podman
@@ -821,8 +846,55 @@ mod tests {
         assert!(names_the_scope_of(cgroup, 4242));
         // A child of the server, in the same scope.
         assert!(!names_the_scope_of(cgroup, 4243));
+        // A group a container makes in its own subtree.
+        for of_a_container in [
+            "0::/user.slice/user-1000.slice/user@1000.service/user.slice/libpod-3f1c.scope/\
+             container/ai-ctl-m-4242.scope\n",
+            "0::/user.slice/user-1000.slice/user@1000.service/app.slice/web.service/\
+             ai-ctl-m-4242.scope\n",
+        ] {
+            assert!(
+                !names_the_scope_of(of_a_container, 4242),
+                "{of_a_container}"
+            );
+        }
         assert!(!names_the_scope_of("0::/init.scope\n", 1));
         assert!(!names_the_scope_of("0::/\n", 2));
+    }
+
+    #[test]
+    fn a_process_whose_group_cannot_be_read_hides_no_server() {
+        let proc = tempfile::tempdir().unwrap();
+        let process = |pid: u32, cgroup: &[u8]| {
+            let dir = proc.path().join(pid.to_string());
+            fs::create_dir(&dir).unwrap();
+            fs::write(dir.join("cgroup"), cgroup).unwrap();
+            dir.join("cgroup")
+        };
+        process(7, b"0::/user.slice/\xff\n");
+        let kept_from_us = process(8, b"0::/system.slice\n");
+        fs::set_permissions(kept_from_us, fs::Permissions::from_mode(0o000)).unwrap();
+        fs::create_dir(proc.path().join("9")).unwrap();
+        fs::create_dir(proc.path().join("sys")).unwrap();
+        process(
+            4242,
+            b"0::/user.slice/user-1000.slice/user@1000.service/app.slice/ai-ctl-embed-4242.scope\n",
+        );
+        assert_eq!(guarded_in(proc.path()).unwrap(), [4242]);
+
+        let unreadable = proc.path().join("9/cgroup");
+        fs::create_dir(&unreadable).unwrap();
+        assert_eq!(
+            guarded_in(proc.path()).unwrap_err().to_string(),
+            format!("cannot read {}", unreadable.display())
+        );
+        let absent = guarded_in(&proc.path().join("absent")).unwrap_err();
+        assert!(
+            absent
+                .to_string()
+                .starts_with("cannot list the processes of "),
+            "{absent}"
+        );
     }
 
     #[test]

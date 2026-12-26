@@ -41,7 +41,7 @@ pub enum Command {
     },
     /// Start the gateway on the inventory's address, and return once it answers
     Up,
-    /// Stop the gateway and its models, and return once their GPU memory is released
+    /// Stop the gateway and its models, and return once their processes have ended
     Down,
     /// Show whether the gateway runs, its models and the GPU memory in use; exit 3 when it does not run
     Status {

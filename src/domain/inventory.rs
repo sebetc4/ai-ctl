@@ -1110,8 +1110,8 @@ fn check_embedding(model: &Model, backend: &Backend, errors: &mut Vec<InventoryE
     if embedding.dimension == 0 {
         errors.push(InventoryError::ZeroDimension(id.clone()));
     }
-    for flag in model.flags.keys() {
-        if let Some(reason) = refused_when_embedding(flag) {
+    for (flag, value) in &model.flags {
+        if let Some(reason) = refused_when_embedding(flag, value) {
             errors.push(InventoryError::EmbeddingFlag {
                 model: id.clone(),
                 flag: flag.clone(),
@@ -1122,9 +1122,14 @@ fn check_embedding(model: &Model, backend: &Backend, errors: &mut Vec<InventoryE
 }
 
 /// Why a model that embeds cannot set llama-server's `flag`, by any of its
-/// names; `None` when it can.
-fn refused_when_embedding(flag: &str) -> Option<&'static str> {
+/// names, to `value`; `None` when it can.
+fn refused_when_embedding(flag: &str, value: &FlagValue) -> Option<&'static str> {
     match flag {
+        "pooling" => matches!(value, FlagValue::Text(mode) if mode == "none" || mode == "rank")
+            .then_some(
+                "`none` and `rank` have /v1/embeddings refuse every text; `mean`, `cls` and `last` \
+                 can be set",
+            ),
         "embedding" | "embeddings" | "rerank" | "reranking" => {
             Some("ai-ctl starts its server for embeddings alone")
         }
@@ -1585,6 +1590,28 @@ mod tests {
                     }]
                 );
             }
+        }
+        let pooled = |mode: &str| {
+            let mut parts = with_an_embedding_model();
+            parts.models[1]
+                .flags
+                .insert("pooling".into(), FlagValue::Text(mode.into()));
+            Inventory::new(parts).map_err(|invalid| invalid.0)
+        };
+        for mode in ["none", "rank"] {
+            assert_eq!(
+                pooled(mode),
+                Err(vec![InventoryError::EmbeddingFlag {
+                    model: "embed".into(),
+                    flag: "pooling".into(),
+                    reason: "`none` and `rank` have /v1/embeddings refuse every text; `mean`, \
+                             `cls` and `last` can be set",
+                }]),
+                "{mode}"
+            );
+        }
+        for mode in ["mean", "cls", "last"] {
+            assert!(pooled(mode).is_ok(), "{mode}");
         }
         let mut parts = with_an_embedding_model();
         parts.models[0]

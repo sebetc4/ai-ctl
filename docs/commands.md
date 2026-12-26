@@ -18,7 +18,7 @@ Every command of ai-ctl, with its arguments, options, defaults, output and exit 
 | [`gateway install`](#gateway-install) | Download the llama-swap release ai-ctl pins, verify it and make it current |
 | [`gateway config`](#gateway-config) | Print the configuration `up` gives llama-swap |
 | [`up`](#up) | Start the gateway, and return once it answers |
-| [`down`](#down) | Stop the gateway and its models, and return once their GPU memory is released |
+| [`down`](#down) | Stop the gateway and its models, and return once their processes have ended |
 | [`status`](#status) | Show whether the gateway runs, its models and the GPU memory in use |
 | [`logs`](#logs) | Print the gateway's log, or stream one model's output |
 | [`guard`](#guard) | Start a model's server once the machine's RAM holds it; the gateway's configuration runs it |
@@ -116,8 +116,9 @@ ai-ctl init --models-dir <DIR>
 Writes the inventory to `~/.config/ai-ctl/inventory.toml`, with `models_dir` set to the absolute path
 of `DIR` and `ram_reserve_mib` to an eighth of the machine's RAM, rounded up to the GiB
 ([gpu/ram.md](gpu/ram.md#the-reserve)), then prints its path and the next step. It serves no model:
-its comments give one example for each engine, a backend and a model, with the cards it runs on, its
-download and its budgets, to uncomment or to follow. `up` starts on it as it is.
+its comments give one example for each engine, a backend and a model, and one of a model for search,
+on the backend of llama.cpp's example, each with the cards it runs on, its download and its budgets, to
+uncomment or to follow. `up` starts on it as it is.
 
 | Option | Value | Default | Meaning |
 |---|---|---|---|
@@ -154,7 +155,8 @@ on one older than the RTX 20 series, which ai-ctl does not support, and Toolchai
 Gateway configuration are then skipped; CUDA toolkit fails on a toolkit that does not compile for
 the card; Builds reports a build made for another card and the models on an engine that does not run
 on it; Gateway configuration fails on a model whose `vram_mib` exceeds its usable memory, its build
-installed or not. Gateway also fails while a model on a native build of llama.cpp would apply a
+installed or not, and warns of each model that embeds a file of which cannot be hashed, whose vectors
+then have no identity ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). Gateway also fails while a model on a native build of llama.cpp would apply a
 configuration file of llama.cpp's own, `/etc/llama.cpp/config.ini` or the user's, on which `up`
 refuses to start ([security.md §3](security.md#3-the-api-key)).
 Power warns when `nvidia-powerd`, the daemon of NVIDIA's Dynamic Boost on a laptop, is enabled and
@@ -341,7 +343,8 @@ llama-swap check words it, with the commands that replace it, `ai-ctl gateway in
 `ai-ctl down` and `ai-ctl up` ([security.md §7](security.md#llama-swap-releases)), for each model
 that embeds a file of which cannot be hashed, whose vectors then have no identity, as `doctor`'s
 configuration check words it, and for each image named by its tag only
-([security.md §7](security.md#container-images)).
+([security.md §7](security.md#container-images)). A file that cannot be hashed is warned of on a
+running gateway too, whose configuration it makes another.
 
 On a running gateway, `up` does nothing when the configuration, address and release are unchanged,
 its binary not replaced since it started, and its `/health` answers, and refuses otherwise: `down`,
@@ -349,7 +352,8 @@ then `up`, applies a changed inventory, build or release, or the configuration o
 which names its own path as each model's guard, runs the binary `gateway install` checked
 again, and restarts a recorded gateway that does not answer; that error quotes the
 log's last lines. A gateway that never answers is stopped and its record removed; one that
-outlives the stop stays recorded. An answer on the address counts only from the socket of the
+outlives the stop stays recorded. A gateway that exits or is stopped so may leave a server it had
+started: the error names it, with the `kill` command that ends it. An answer on the address counts only from the socket of the
 llama-swap `up` started: another program that took the address meanwhile is not taken for the
 gateway.
 
@@ -367,11 +371,14 @@ ai-ctl down
 ```
 
 Asks llama-swap to unload every model, which cuts short a generation in flight, stops it with
-SIGTERM, then SIGKILL after 40 s, and returns once the gateway's processes have ended.
-It prints the PID stopped and the GPU memory released, or `No gateway running`, which is not an
-error. A process still there after 30 s is an error that names it: ai-ctl never stops a
-backend itself. `down` stops only the recorded gateway: one an interrupted `up` left without its
-record is ended by hand, as the `up` section says.
+SIGTERM, then SIGKILL after 40 s, and returns once the gateway's processes have ended: those on the
+GPU, the servers the guard started, on the CPU too, and those a request started while llama-swap
+stopped. It prints the PID stopped and the GPU memory released, or `No gateway running`, which is
+not an error; the processes an earlier gateway left are then named in a warning. A process still
+there after 30 s is an error that names it, with the `kill` command that ends it: ai-ctl never stops
+a backend itself. A server run by hand is neither waited for nor named. `down` stops only the
+recorded gateway: one an interrupted `up` left without its record is ended by hand, as the `up`
+section says.
 
 ## status
 
@@ -384,10 +391,10 @@ memory in use, with the share the gateway's models hold. A model llama-swap take
 server holds none is said to hold no model, with the `ai-ctl logs` command that shows why, as a
 model on Basalt whose server refused to load it again after its start
 ([llm/basalt.md §1](llm/basalt.md#1-the-engine)). `status` asks each ready model's own server, on
-its port and without the key. It also says when the inventory, a build
-or llama-swap changed since the gateway started, or another ai-ctl started it, and lists the processes an earlier gateway left
-running, with the `kill` command that ends them. Its last lines tell the machine's RAM
-([gpu/ram.md](gpu/ram.md)): what is available, what the guard keeps for the rest of the machine, what
+its port and without the key. It also says when the inventory, a build, a file of a model that embeds
+or llama-swap changed since the gateway started, or another ai-ctl started it, and lists the
+processes an earlier gateway left running, with the `kill` command that ends them. Its last lines
+tell the machine's RAM ([gpu/ram.md](gpu/ram.md)): what is available, what the guard keeps for the rest of the machine, what
 each model the guard checked and started in a scope holds of the RAM it declares, and what
 protection is missing, the inventory's reserve or `earlyoom`. A model is checked only when it
 declares its `ram_mib` and the inventory its `ram_reserve_mib`; one in a container is checked but

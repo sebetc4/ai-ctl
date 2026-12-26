@@ -4400,7 +4400,7 @@ mod tests {
     #[test]
     fn a_gateway_that_cannot_be_read_is_taken_for_one_with_a_warning() {
         let mut world = World::updating();
-        world.gateway.record_fails = true;
+        world.gateway.record_fails = Some(0);
         let (updated, events) = world.update(&[], None);
         assert!(updated.gateway_runs);
         assert_eq!(

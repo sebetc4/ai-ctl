@@ -92,11 +92,11 @@ text of up to its `ctx_size` tokens. ai-ctl writes after its files, in place of
 --ctx-size <ctx_size> --embeddings --device none --n-gpu-layers 0 --batch-size <ctx_size> --ubatch-size <ctx_size> --parallel 1
 ```
 
-- **`--device none`** keeps the card untouched: under `--n-gpu-layers 0` alone, a model of 310 MB
-  still holds 1.2 GiB of it.
-- **The ubatch holds the whole window**: a model whose attention is not causal, such as
-  EmbeddingGemma 2, refuses a text longer than its ubatch, 512 tokens by default. A causal one, such
-  as Qwen3-Embedding, is bounded by its context alone.
+- **`--device none`** keeps the card untouched: under `--n-gpu-layers 0` alone, llama-server still
+  computes on it. On an RTX 5090 Laptop, EmbeddingGemma 2, a file of 310 MB, then holds 1.2 GiB of it.
+- **The ubatch holds the whole window**: a model that does not pool its last token, such as
+  EmbeddingGemma 2, refuses a text longer than its ubatch, 512 tokens by default. One that does, such
+  as Qwen3-Embedding, is bounded by its context alone, and refuses a text that fills it.
 - **`threads`** stays the inventory's. On an RTX 5090 Laptop's processor, 16 threads in place of
   llama-server's default take EmbeddingGemma 2 from 9.1 s to 6.6 s on a document of 4,000 tokens; a
   sentence stays at about 40 ms.
@@ -104,7 +104,9 @@ text of up to its `ctx_size` tokens. ai-ctl writes after its files, in place of
 Its flags may not undo what its clients read: `embeddings` and `rerank`, which decide what the server
 answers; `device`, `mmproj-device` and `n-gpu-layers`, which choose where it runs; `batch-size`,
 `ubatch-size` and `parallel`, which cut its window; and `embd-normalize`, are refused, by any of
-their names.
+their names. So is `pooling` at `none` or `rank`, under which `/v1/embeddings` answers 400 to every
+request; `mean`, `cls` and `last` can be set. Without the flag, llama-server takes the pooling the
+model's file names, and `none` when it names none.
 
 The inventory refuses the flags ai-ctl sets, `host`, `port`, `alias`, `metrics`, `ctx-size`,
 `model`, `api-key` and `api-key-file`, and those that in llama-server v1.2.0 replace the model,

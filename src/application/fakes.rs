@@ -819,7 +819,9 @@ pub struct FakeGateway {
     pub forget_fails: bool,
     pub config_fails: bool,
     pub log_tail_fails: bool,
-    pub record_fails: bool,
+    /// The readings of `record` that succeed before the others fail.
+    pub record_fails: Option<usize>,
+    pub record_reads: Cell<usize>,
     pub signal_fails: bool,
     /// The gateway's directory, [`GATEWAY_DIR`] when unset.
     pub dir: Option<&'static str>,
@@ -882,8 +884,9 @@ impl GatewayProcess for FakeGateway {
         Ok(Box::new(()))
     }
     fn record(&self) -> Result<Option<GatewayRecord>> {
+        let read = self.record_reads.replace(self.record_reads.get() + 1);
         ensure!(
-            !self.record_fails,
+            self.record_fails.is_none_or(|succeed| read < succeed),
             "cannot read /state/gateway/gateway.json: Permission denied (os error 13)"
         );
         Ok(self.record.borrow().clone())

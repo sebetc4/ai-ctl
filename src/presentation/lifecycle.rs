@@ -213,8 +213,9 @@ pub fn render_status(status: &Status) -> String {
     match &gateway.configuration {
         Configuration::Current => {}
         Configuration::Outdated => out.push_str(
-            "The inventory, a build or llama-swap changed since the gateway started, \
-             or another ai-ctl started it; run `ai-ctl down`, then `ai-ctl up`, to apply it\n",
+            "The inventory, a file of a model that embeds, a build or llama-swap changed since \
+             the gateway started, or another ai-ctl started it; run `ai-ctl down`, then \
+             `ai-ctl up`, to apply it\n",
         ),
         Configuration::Unknown(reason) => {
             let _ = writeln!(
@@ -552,8 +553,9 @@ mod tests {
         assert_eq!(
             render_status(&status),
             "Gateway     running on http://127.0.0.1:8080 (PID 4242)\n\
-             The inventory, a build or llama-swap changed since the gateway started, \
-             or another ai-ctl started it; run `ai-ctl down`, then `ai-ctl up`, to apply it\n"
+             The inventory, a file of a model that embeds, a build or llama-swap changed since \
+             the gateway started, or another ai-ctl started it; run `ai-ctl down`, then \
+             `ai-ctl up`, to apply it\n"
         );
         let mut gateway = serving(Some(vec![]), vec![]);
         gateway.configuration = Configuration::Unknown(

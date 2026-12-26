@@ -60,27 +60,27 @@ pub fn copy_tree(from: &Path, to: &Path) -> Result<()> {
 
 /// The content of `path`; `None` when there is no file.
 pub fn read_if_present(path: &Path) -> Result<Option<String>> {
-    read_unless(path, |err| err.kind() == io::ErrorKind::NotFound)
-}
-
-/// [`read_if_present`] for a file the kernel makes for a process or a
-/// control group, which can go between its opening and its reading.
-pub fn read_unless_gone(path: &Path) -> Result<Option<String>> {
-    read_unless(path, says_gone)
-}
-
-/// The content of `path`; `None` when its reading fails with an error
-/// `absent` takes for no file.
-fn read_unless(path: &Path, absent: fn(&io::Error) -> bool) -> Result<Option<String>> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
-        Err(err) if absent(&err) => Ok(None),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err).with_context(|| format!("cannot read {}", path.display())),
+    }
+}
+
+/// The content of a file the kernel makes for a process or a control group,
+/// `None` once that is gone, which can be between its opening and its
+/// reading. The kernel cuts a program's name at 15 bytes, inside a character
+/// too.
+pub fn read_unless_gone(path: &Path) -> Result<Option<String>> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+        Err(err) if says_gone(&err) => Ok(None),
         Err(err) => Err(err).with_context(|| format!("cannot read {}", path.display())),
     }
 }
 
 /// Whether `err` says that what a kernel's file described is gone.
-fn says_gone(err: &io::Error) -> bool {
+pub fn says_gone(err: &io::Error) -> bool {
     const ESRCH: i32 = 3;
     const ENODEV: i32 = 19;
     err.kind() == io::ErrorKind::NotFound || matches!(err.raw_os_error(), Some(ESRCH | ENODEV))
@@ -386,6 +386,11 @@ mod tests {
         assert_eq!(read_unless_gone(&file).unwrap(), None);
         fs::write(&file, "1 (a)").unwrap();
         assert_eq!(read_unless_gone(&file).unwrap().as_deref(), Some("1 (a)"));
+        fs::write(&file, b"1 (\xc3)").unwrap();
+        assert_eq!(
+            read_unless_gone(&file).unwrap_or_default().as_deref(),
+            Some("1 (\u{fffd})")
+        );
         let error = format!("{:#}", read_unless_gone(root.path()).unwrap_err());
         assert!(error.starts_with("cannot read "), "{error}");
     }

@@ -337,8 +337,9 @@ impl Bench<'_> {
             })?;
         ensure!(
             self.gateway.config()?.as_deref() == Some(prepared.config.to_yaml().as_str()),
-            "the gateway runs another configuration than this ai-ctl gives from the inventory and the builds; \
-             restart it with `ai-ctl down` and `ai-ctl up` so that the run records what it measures"
+            "the gateway runs another configuration than this ai-ctl gives from the inventory, the \
+             files of the models that embed and the builds; restart it with `ai-ctl down` and \
+             `ai-ctl up` so that the run records what it measures"
         );
         let backend = prepared
             .inventory
@@ -2098,9 +2099,9 @@ mod tests {
         let error = world.run(&Scenario::ALL).0.unwrap_err().to_string();
         assert_eq!(
             error,
-            "the gateway runs another configuration than this ai-ctl gives from the inventory and the builds; \
-             restart it with `ai-ctl down` and `ai-ctl up` so that the run records what it \
-             measures"
+            "the gateway runs another configuration than this ai-ctl gives from the inventory, the \
+             files of the models that embed and the builds; restart it with `ai-ctl down` and \
+             `ai-ctl up` so that the run records what it measures"
         );
         assert!(world.server.calls.borrow().is_empty());
         assert!(world.chat.requests.borrow().is_empty());

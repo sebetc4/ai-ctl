@@ -983,7 +983,8 @@ fn gateway_check(inspection: &Inspection) -> Check {
                 NAME,
                 format!(
                     "{at}, on another configuration, address or release than this ai-ctl \
-                     gives from the inventory, the builds and llama-swap"
+                     gives from the inventory, the files of the models that embed, the builds and \
+                     llama-swap"
                 ),
                 fix("ai-ctl down && ai-ctl up"),
             );
@@ -4140,7 +4141,10 @@ mod tests {
         *side.gateway.config.borrow_mut() = Some("models: {}\n".into());
         let gateway = side.check("Gateway");
         assert_eq!(gateway.status, Status::Warn);
-        assert!(gateway.detail.ends_with("on another configuration, address or release than this ai-ctl gives from the inventory, the builds and llama-swap"));
+        assert!(gateway.detail.ends_with(
+            "on another configuration, address or release than this ai-ctl gives from the \
+             inventory, the files of the models that embed, the builds and llama-swap"
+        ));
         assert_eq!(gateway.remedy.as_deref(), Some("ai-ctl down && ai-ctl up"));
 
         let mut side = GatewaySide::serving();
@@ -4538,7 +4542,7 @@ mod tests {
     #[test]
     fn a_gateway_record_that_cannot_be_read_fails_the_gateway_check() {
         let mut side = GatewaySide::new();
-        side.gateway.record_fails = true;
+        side.gateway.record_fails = Some(0);
         let report = side.report();
         assert_eq!(
             outcome(check(&report, "Gateway")),
