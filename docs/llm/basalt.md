@@ -129,9 +129,13 @@ a `[defaults.basalt]` table, says otherwise. The inventory's example sets one, `
   processor: its engine takes the kernels the processor has. `/v1/responses ignores hosted tools
   web_search`: a client offered a tool its provider hosts, which Basalt does not run, and the
   request is answered without it. `max tokens reached while thinking, no answer`: a request's
-  `max_tokens` ended the reply inside its reasoning; `reasoning-budget-tokens`, 0 by default,
-  closes the thinking at that many tokens and starts the answer, so it is set below the requests'
-  `max_tokens`, and a request's own `reasoning_budget_tokens` holds over it.
+  `max_tokens` ended the reply inside its reasoning. By default, `answer-room = "auto"`, Basalt
+  closes the thinking in time to keep a part of `max_tokens` for the answer: a quarter, 512 tokens
+  at least and half at most. The warning then comes mostly of a request of fewer than 32 tokens,
+  such as a warm-up's, which is not split, of one whose own `reasoning_budget_tokens` is 0 or
+  less, which takes no limit, or of `answer-room = 0`. `reasoning-budget-tokens`, 0 by default,
+  which sets no budget, closes the thinking earlier, at the number given, and a request's own
+  `reasoning_budget_tokens` holds over it.
 
 ---
 
