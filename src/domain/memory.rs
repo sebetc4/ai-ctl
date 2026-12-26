@@ -62,6 +62,15 @@ pub fn scope_name(model: &str, pid: u32) -> String {
     format!("ai-ctl-{model}-{pid}.scope")
 }
 
+/// Whether `scope` is one [`scope_name`] gives the process `pid`, whatever
+/// its model.
+pub fn is_scope_of(scope: &str, pid: u32) -> bool {
+    scope
+        .strip_prefix("ai-ctl-")
+        .and_then(|rest| rest.strip_suffix(&format!("-{pid}.scope")))
+        .is_some_and(|model| !model.is_empty())
+}
+
 /// A start refused: the machine has too little RAM left for the model. Its
 /// message lists the models still loading, so `Display` is written by hand.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -222,6 +231,20 @@ mod tests {
             scope_name("qwen3.8-27b", 4242),
             "ai-ctl-qwen3.8-27b-4242.scope"
         );
+    }
+
+    #[test]
+    fn a_scope_is_told_by_the_process_it_is_named_after() {
+        assert!(is_scope_of(&scope_name("qwen3.8-27b", 4242), 4242));
+        for (scope, pid) in [
+            ("ai-ctl-qwen3.8-27b-4242.scope", 242),
+            ("ai-ctl-4242.scope", 4242),
+            ("ai-ctl--4242.scope", 4242),
+            ("app-code-4242.scope", 4242),
+            ("ai-ctl-qwen-4242.service", 4242),
+        ] {
+            assert!(!is_scope_of(scope, pid), "{scope} {pid}");
+        }
     }
 
     #[test]

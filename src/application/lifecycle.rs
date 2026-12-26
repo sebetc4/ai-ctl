@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
@@ -175,7 +175,7 @@ pub struct Status {
     pub gateway: Option<Serving>,
     /// `None` when the GPU cannot be read.
     pub gpu: Option<GpuMemory>,
-    /// The processes earlier gateways left on the GPU.
+    /// The processes earlier gateways left, on the GPU or not.
     pub leftovers: Vec<GpuProcess>,
 }
 
@@ -293,13 +293,14 @@ impl Lifecycle<'_> {
         );
         // Found: `target` sized the configuration to it.
         let gpu = found_gpu(&reading)?;
-        let owners = self.inspector().owners(gpu, None, events);
-        let left = self.inspector().leftovers(gpu, &owners, events);
+        let servers = self.inspector().servers(gpu, events);
+        let owners = self.inspector().owners(&servers, None, events);
+        let left = self.inspector().leftovers(&servers, &owners, events);
         if !left.is_empty() {
             bail!(
-                "processes an earlier gateway left on the GPU hold {} MiB of its memory: {}; \
-                 a model started now would not find the memory the inventory gives it, \
-                 and ai-ctl never stops a backend itself: end them with `{}`, \
+                "processes an earlier gateway left still run, and hold {} MiB of the GPU's \
+                 memory: {}; a model started now would not find the memory the inventory gives \
+                 it, or its port, and ai-ctl never stops a backend itself: end them with `{}`, \
                  then run `ai-ctl up` again",
                 mib(&left),
                 named(&left),
@@ -387,9 +388,14 @@ impl Lifecycle<'_> {
         };
         let reading = self.configurator.gpu.gpu();
         warn_unread(&reading, "not waiting for the GPU's memory", events);
-        let held = reading
-            .found()
-            .map(|gpu| held(gpu, &self.inspector().owners(gpu, Some(record.pid), events)));
+        let held = reading.found().map(|gpu| {
+            held(
+                gpu,
+                &self
+                    .inspector()
+                    .owners(&gpu.processes, Some(record.pid), events),
+            )
+        });
 
         events(Event::Unloading);
         if let Err(err) = self.api.unload_all(record.listen) {
@@ -769,8 +775,12 @@ impl Inspector<'_> {
         let (held, leftovers) = match gpu {
             Some(gpu) => {
                 let gateway = record.as_ref().map(|record| record.pid);
-                let owners = self.owners(gpu, gateway, events);
-                (held(gpu, &owners), self.leftovers(gpu, &owners, events))
+                let servers = self.servers(gpu, events);
+                let owners = self.owners(&servers, gateway, events);
+                (
+                    held(gpu, &owners),
+                    self.leftovers(&servers, &owners, events),
+                )
             }
             None => (Vec::new(), Vec::new()),
         };
@@ -890,15 +900,64 @@ impl Inspector<'_> {
             && self.gateway.config()?.as_deref() == Some(target.config.as_str()))
     }
 
-    /// Which of the GPU's processes the gateway `gateway` holds — its
+    /// The processes on the GPU, then the servers of a build that the guard
+    /// started and that are not on it.
+    fn servers(&self, gpu: &Gpu, events: &mut dyn FnMut(Event)) -> Vec<GpuProcess> {
+        let mut servers = gpu.processes.clone();
+        let guarded = self.processes.guarded().unwrap_or_else(|err| {
+            events(Event::Warning(format!(
+                "cannot list the servers the guard started ({err:#}); one left on the CPU is not \
+                 seen"
+            )));
+            Vec::new()
+        });
+        for pid in guarded {
+            if servers.iter().any(|server| server.pid == pid) {
+                continue;
+            }
+            if let Some(name) = self
+                .program_of_a_build(pid, events)
+                .as_deref()
+                .and_then(Path::file_name)
+            {
+                servers.push(GpuProcess {
+                    pid,
+                    name: name.to_string_lossy().into_owned(),
+                    memory: None,
+                });
+            }
+        }
+        servers
+    }
+
+    /// The program of the process `pid` when it lies in the build store;
+    /// none, with a warning, when it cannot be read.
+    fn program_of_a_build(&self, pid: u32, events: &mut dyn FnMut(Event)) -> Option<PathBuf> {
+        self.processes
+            .program(pid)
+            .unwrap_or_else(|err| {
+                events(Event::Warning(format!(
+                    "cannot read the program of PID {pid} ({err:#}); leaving it out"
+                )));
+                None
+            })
+            .filter(|program| self.configurator.builds.contains(program))
+    }
+
+    /// Which of `processes` the gateway `gateway` holds — its
     /// descendants, and the processes of ai-ctl's containers, which run
     /// under conmon — and which run in ai-ctl's containers. Each process is
     /// placed by walking up its parents; podman is asked only when one may
     /// run in a container. What cannot be read is left out, with a warning.
-    fn owners(&self, gpu: &Gpu, gateway: Option<u32>, events: &mut dyn FnMut(Event)) -> Owners {
+    fn owners(
+        &self,
+        processes: &[GpuProcess],
+        gateway: Option<u32>,
+        events: &mut dyn FnMut(Event),
+    ) -> Owners {
         let mut owners = Owners::default();
         let mut roots: Option<Vec<u32>> = None;
-        for process in &gpu.processes {
+        for process in processes {
             let chain = self.ancestry(process.pid, events);
             let reaches = |pids: &[u32]| chain.iter().any(|(pid, _)| pids.contains(pid));
             if gateway.is_some_and(|gateway| reaches(&[gateway])) {
@@ -974,31 +1033,21 @@ impl Inspector<'_> {
         })
     }
 
-    /// The processes on the GPU that a gateway left behind: the programs of
-    /// the build store the running gateway does not own, and, while no
-    /// gateway runs, the processes of ai-ctl's containers.
+    /// Those of `processes` that a gateway left behind: the programs of the
+    /// build store the running gateway does not own, and, while no gateway
+    /// runs, the processes of ai-ctl's containers.
     fn leftovers(
         &self,
-        gpu: &Gpu,
+        processes: &[GpuProcess],
         owners: &Owners,
         events: &mut dyn FnMut(Event),
     ) -> Vec<GpuProcess> {
-        let mut from_a_build = |pid: u32| match self.processes.program(pid) {
-            Ok(program) => {
-                program.is_some_and(|program| self.configurator.builds.contains(&program))
-            }
-            Err(err) => {
-                events(Event::Warning(format!(
-                    "cannot read the program of PID {pid} ({err:#}); leaving it out"
-                )));
-                false
-            }
-        };
-        gpu.processes
+        processes
             .iter()
             .filter(|process| {
                 !owners.gateway.contains(&process.pid)
-                    && (owners.containers.contains(&process.pid) || from_a_build(process.pid))
+                    && (owners.containers.contains(&process.pid)
+                        || self.program_of_a_build(process.pid, events).is_some())
             })
             .cloned()
             .collect()
@@ -1118,7 +1167,6 @@ pub fn kill_command(processes: &[GpuProcess]) -> String {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::path::Path;
 
     use super::*;
     use crate::application::fakes::{
@@ -2956,16 +3004,91 @@ mod tests {
         );
     }
 
+    /// A model on the CPU that a killed gateway left, PID 8000, which the
+    /// GPU lists nowhere, the desktop on the GPU.
+    fn left_on_the_cpu() -> World {
+        let mut world = World::new();
+        world.processes.guarded = vec![8000];
+        world.processes.programs =
+            BTreeMap::from([(777, "/usr/bin/Xorg".into()), (8000, BUILD.into())]);
+        world
+            .processes
+            .spawned(&[(777, "Xorg", 1), (8000, "llama-server", USER_SYSTEMD)]);
+        world.gpu = ScriptedGpu::new(vec![gpu_running(&[(777, "Xorg", 50)])]);
+        world
+    }
+
+    #[test]
+    fn a_server_a_killed_gateway_left_on_the_cpu_is_seen_and_keeps_up_from_starting() {
+        let world = left_on_the_cpu();
+        assert_eq!(
+            world.status().0.unwrap().leftovers,
+            [GpuProcess {
+                memory: None,
+                ..llama_server(8000)
+            }]
+        );
+        let refused = message(world.up().0);
+        assert!(
+            refused.contains("PID 8000 (llama-server)") && refused.contains("`kill 8000`"),
+            "{refused}"
+        );
+        assert_eq!(world.gateway.started.get(), 0);
+    }
+
+    #[test]
+    fn a_server_the_guard_started_is_left_over_only_outside_the_gateway_and_from_a_build() {
+        let mut world = left_on_the_cpu();
+        *world.gateway.record.borrow_mut() = Some(record(1234));
+        world.processes.spawned(&[
+            (1234, "llama-swap", 1),
+            (8000, "llama-server", 1234),
+            (8100, "sh", USER_SYSTEMD),
+        ]);
+        world.processes.guarded = vec![8000, 8100];
+        world.processes.programs.insert(8100, "/usr/bin/sh".into());
+        let status = world.status().0.unwrap();
+        assert!(status.leftovers.is_empty());
+        assert!(status.gateway.unwrap().held.is_empty());
+    }
+
+    #[test]
+    fn a_server_on_the_gpu_that_the_guard_started_is_listed_once() {
+        let mut world = left_behind();
+        world.processes.guarded = vec![5000];
+        let status = world.status().0.unwrap();
+        assert_eq!(status.leftovers, [llama_server(5000), llama_server(6000)]);
+    }
+
+    #[test]
+    fn servers_that_cannot_be_listed_are_left_out_with_a_warning() {
+        let mut world = left_behind();
+        world.processes.guarded_fails = true;
+        let (result, events) = world.status();
+        assert_eq!(
+            result.unwrap().leftovers,
+            [llama_server(5000), llama_server(6000)]
+        );
+        assert_eq!(
+            events[0],
+            Event::Warning(
+                "cannot list the servers the guard started (cannot list the processes of /proc: \
+                 Too many open files (os error 24)); one left on the CPU is not seen"
+                    .into()
+            )
+        );
+    }
+
     #[test]
     fn up_refuses_to_start_beside_processes_a_killed_gateway_left() {
         let world = left_behind();
         assert_eq!(
             message(world.up().0),
-            "processes an earlier gateway left on the GPU hold 42188 MiB of its memory: \
+            "processes an earlier gateway left still run, and hold 42188 MiB of the GPU's memory: \
              PID 5000 (llama-server, 21094 MiB), PID 6000 (llama-server, 21094 MiB); a model \
-             started now would not \
-             find the memory the inventory gives it, and ai-ctl never stops a backend itself: \
-             end them with `kill 5000 6000`, then run `ai-ctl up` again"
+             started now would not find the memory the inventory gives it, or its port, and \
+             ai-ctl never stops a backend itself: end them with `kill 5000 6000`, then run \
+             `ai-ctl up` again"
         );
         assert_eq!(world.gateway.started.get(), 0);
     }

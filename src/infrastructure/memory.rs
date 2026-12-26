@@ -77,7 +77,7 @@ fn field_mib(meminfo: &str, field: &str) -> Option<u64> {
 
 /// The group in a `/proc/<pid>/cgroup` file, under the mount: the unified
 /// hierarchy's, the only one Fedora has.
-fn group(cgroup: &str) -> Option<&Path> {
+pub(super) fn group(cgroup: &str) -> Option<&Path> {
     cgroup
         .lines()
         .find_map(|line| line.strip_prefix("0::/"))

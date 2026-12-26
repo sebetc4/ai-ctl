@@ -457,6 +457,9 @@ pub trait ProcessTable {
     /// The program the process `pid` runs, as `/proc/<pid>/exe` names it;
     /// `None` when the process is gone or belongs to another user.
     fn program(&self, pid: u32) -> Result<Option<PathBuf>>;
+    /// The servers the guard started, each in the scope that holds its PID:
+    /// a server on the CPU is on no list of the GPU's.
+    fn guarded(&self) -> Result<Vec<u32>>;
 }
 
 /// A model's start the guard let through, as it records it.

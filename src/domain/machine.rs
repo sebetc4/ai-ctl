@@ -110,12 +110,12 @@ impl Gpu {
     }
 }
 
-/// A process holding GPU memory.
+/// A process of the GPU's, or a model's server on the CPU.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GpuProcess {
     pub pid: u32,
     pub name: String,
-    /// Bytes, when the driver reports them.
+    /// Bytes of the GPU's memory, when the driver reports them.
     pub memory: Option<u64>,
 }
 

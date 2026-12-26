@@ -1147,9 +1147,12 @@ pub struct FakeProcesses {
     /// The processes whose cgroup names a podman container.
     pub contained: Vec<u32>,
     pub programs: BTreeMap<u32, PathBuf>,
+    /// The servers the guard started.
+    pub guarded: Vec<u32>,
     pub stat_fails: bool,
     pub in_container_fails: bool,
     pub program_fails: bool,
+    pub guarded_fails: bool,
 }
 
 impl FakeProcesses {
@@ -1191,6 +1194,13 @@ impl ProcessTable for FakeProcesses {
             "cannot read /proc/{pid}/exe: Too many open files (os error 24)"
         );
         Ok(self.programs.get(&pid).cloned())
+    }
+    fn guarded(&self) -> Result<Vec<u32>> {
+        ensure!(
+            !self.guarded_fails,
+            "cannot list the processes of /proc: Too many open files (os error 24)"
+        );
+        Ok(self.guarded.clone())
     }
 }
 

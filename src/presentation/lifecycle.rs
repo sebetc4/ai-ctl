@@ -349,14 +349,14 @@ pub fn ram_json(ram: Option<&Ram>) -> Value {
     })
 }
 
-/// The processes an earlier gateway left on the GPU, with how to end them.
+/// The processes an earlier gateway left, with how to end them.
 fn render_leftovers(out: &mut String, leftovers: &[GpuProcess]) {
     if leftovers.is_empty() {
         return;
     }
     let _ = writeln!(
         out,
-        "Left on the GPU by an earlier gateway: {}; `ai-ctl up` refuses to start until they \
+        "Left by an earlier gateway: {}; `ai-ctl up` refuses to start until they \
          are gone, and ai-ctl never stops a backend itself: end them with `{}`",
         named(leftovers),
         kill_command(leftovers)
@@ -582,7 +582,7 @@ mod tests {
             render_status(&status),
             "Gateway     stopped\n\
              GPU memory  19891 of 24075 MiB in use\n\
-             Left on the GPU by an earlier gateway: PID 5000 (llama-server, 19876 MiB), \
+             Left by an earlier gateway: PID 5000 (llama-server, 19876 MiB), \
              PID 6000 (llama-server); `ai-ctl up` refuses to start until they are gone, \
              and ai-ctl never stops a backend itself: end them with `kill 5000 6000`\n"
         );

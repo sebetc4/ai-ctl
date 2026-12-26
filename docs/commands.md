@@ -322,8 +322,9 @@ Before starting, `up` pulls the images the models run on, and refuses when:
   ([security.md §3](security.md#3-the-api-key));
 - the key file holds no key its servers read alike, such as one after a blank first line; the
   error says what to write in it ([security.md §3](security.md#3-the-api-key));
-- processes an earlier gateway left hold GPU memory; `status` names them, with the `kill` command
-  that ends them;
+- processes an earlier gateway left still run, on the GPU or, for a model that embeds, on the CPU: a
+  model started now would not find its memory, or its port; `status` names them, with the `kill`
+  command that ends them;
 - a model runs natively and the user's systemd does not answer, as from cron or a session without
   `$XDG_RUNTIME_DIR`: each native server runs in a scope the guard makes through it
   ([gpu/ram.md](gpu/ram.md)), and the error says to run `up` from a login session;
@@ -385,7 +386,7 @@ model on Basalt whose server refused to load it again after its start
 ([llm/basalt.md §1](llm/basalt.md#1-the-engine)). `status` asks each ready model's own server, on
 its port and without the key. It also says when the inventory, a build
 or llama-swap changed since the gateway started, or another ai-ctl started it, and lists the processes an earlier gateway left
-on the GPU with the `kill` command that ends them. Its last lines tell the machine's RAM
+running, with the `kill` command that ends them. Its last lines tell the machine's RAM
 ([gpu/ram.md](gpu/ram.md)): what is available, what the guard keeps for the rest of the machine, what
 each model the guard checked and started in a scope holds of the RAM it declares, and what
 protection is missing, the inventory's reserve or `earlyoom`. A model is checked only when it
@@ -435,7 +436,7 @@ The JSON document, with the gateway running:
 | `gateway.configuration` | Its `state`: `current`; `outdated` when the inventory, a build, a file of a model that embeds or llama-swap changed since the gateway started, or another ai-ctl started it, such as a release beside a development build, the configuration naming that ai-ctl as each model's guard; `unknown` when that cannot be worked out, with why in `reason`, `null` otherwise |
 | `gateway.gpu_mib` | The GPU memory the gateway's processes hold, `0` when they hold none; `null` when the GPU or the driver does not tell |
 | `gpu` | `used_mib` and `usable_mib`; `null` when the GPU cannot be read |
-| `leftovers` | The processes an earlier gateway left on the GPU, each with its `pid`, its `name` and its `mib`, `null` when the driver does not tell |
+| `leftovers` | The processes an earlier gateway left running, each with its `pid`, its `name` and its `mib` of GPU memory, `null` when the driver does not tell and for a server on the CPU |
 | `ram` | The machine's RAM; `null` when it cannot be read, with a warning on stderr |
 | `ram.available_mib` | What programs can still take without swapping |
 | `ram.reserve_mib` | The inventory's `ram_reserve_mib`; `null` when it sets none, no start then being checked, or when it cannot be read |

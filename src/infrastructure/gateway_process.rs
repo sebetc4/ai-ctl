@@ -9,7 +9,7 @@
 //! kernel gave to another program since is not the gateway.
 
 use std::any::Any;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::net::{IpAddr, Ipv6Addr, SocketAddr, TcpListener};
@@ -25,10 +25,12 @@ use crate::application::ports::{
     StartedGateway,
 };
 use crate::domain::gateway_config::{API_KEY_VARIABLE, ConfigFile, ServerFiles};
+use crate::domain::memory::is_scope_of;
 
 use super::api_key::KeyFile;
 use super::command;
 use super::files::{self, create_private_dir, lock, replace_file};
+use super::memory::group;
 
 const RECORD: &str = "gateway.json";
 const CONFIG: &str = "llama-swap.yaml";
@@ -402,6 +404,23 @@ impl ProcessTable for Procfs {
             Err(err) => Err(err).with_context(|| format!("cannot read {}", link.display())),
         }
     }
+
+    fn guarded(&self) -> Result<Vec<u32>> {
+        const PROCESSES: &str = "cannot list the processes of /proc";
+        let mut guarded = Vec::new();
+        for entry in fs::read_dir("/proc").context(PROCESSES)? {
+            let name = entry.context(PROCESSES)?.file_name();
+            let Some(pid) = name.to_str().and_then(|name| name.parse().ok()) else {
+                continue;
+            };
+            let cgroup = files::read_unless_gone(&PathBuf::from(format!("/proc/{pid}/cgroup")))?;
+            if cgroup.is_some_and(|cgroup| names_the_scope_of(&cgroup, pid)) {
+                guarded.push(pid);
+            }
+        }
+        guarded.sort_unstable();
+        Ok(guarded)
+    }
 }
 
 /// Whether a port is free, tried by binding it.
@@ -562,6 +581,15 @@ fn process_stat(stat: &str) -> Option<ProcessStat> {
         parent,
         started,
     })
+}
+
+/// Whether a `/proc/<pid>/cgroup` file names the scope the guard starts the
+/// process `pid` in, and not one a parent of it was started in.
+fn names_the_scope_of(cgroup: &str, pid: u32) -> bool {
+    group(cgroup)
+        .and_then(Path::file_name)
+        .and_then(OsStr::to_str)
+        .is_some_and(|scope| is_scope_of(scope, pid))
 }
 
 /// Whether a `/proc/<pid>/cgroup` file names the scope of a podman
@@ -784,6 +812,17 @@ mod tests {
         );
         assert_eq!(process_stat("77 (truncated"), None);
         assert_eq!(process_stat("77 (short) S 1 77 77"), None);
+    }
+
+    #[test]
+    fn a_server_is_told_by_the_scope_that_holds_its_pid() {
+        let cgroup = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/\
+                      ai-ctl-embeddinggemma-2-4242.scope\n";
+        assert!(names_the_scope_of(cgroup, 4242));
+        // A child of the server, in the same scope.
+        assert!(!names_the_scope_of(cgroup, 4243));
+        assert!(!names_the_scope_of("0::/init.scope\n", 1));
+        assert!(!names_the_scope_of("0::/\n", 2));
     }
 
     #[test]

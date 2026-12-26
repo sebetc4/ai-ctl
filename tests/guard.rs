@@ -9,7 +9,8 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 
-use ai_ctl::application::ports::MachineMemory;
+use ai_ctl::application::ports::{MachineMemory, ProcessTable};
+use ai_ctl::infrastructure::gateway_process::Procfs;
 use ai_ctl::infrastructure::memory::SystemMemory;
 use ai_ctl::presentation::cli::Cli;
 use clap::{CommandFactory, Parser};
@@ -398,10 +399,12 @@ fn status_tells_what_a_model_the_guard_started_holds() {
     .spawn()
     .unwrap();
     let ready = first_line(&mut child);
+    let guarded = Procfs.guarded().unwrap();
     let output = ai_ctl(&["status", "--json"]).output().unwrap();
     drop(child.stdin.take());
     child.wait().unwrap();
     assert_eq!(ready, "ready\n");
+    assert!(guarded.contains(&child.id()), "{guarded:?}");
     let document: Value = serde_json::from_slice(&output.stdout).unwrap();
     let model = &document["ram"]["models"][0];
     assert_eq!(

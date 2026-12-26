@@ -155,7 +155,7 @@ impl Doctor<'_> {
     }
 
     /// llama-swap, the configuration `up` would write, the gateway's
-    /// process, its address, what earlier gateways left on the GPU, and what
+    /// process, its address, what earlier gateways left, and what
     /// of it all could not be read.
     fn gateway_checks(
         &self,
@@ -1018,10 +1018,10 @@ fn gateway_check(inspection: &Inspection) -> Check {
     }
 }
 
-/// The processes earlier gateways left on the GPU, which `up` refuses to
+/// The processes earlier gateways left, which `up` refuses to
 /// start beside.
 fn leftovers_check(inspection: &Inspection) -> Check {
-    const NAME: &str = "GPU leftovers";
+    const NAME: &str = "Leftovers";
     let status = &inspection.status;
     if status.gpu.is_none() {
         return Check::skip(NAME, "the GPU could not be read");
@@ -3933,7 +3933,7 @@ mod tests {
                 ),
                 ("Gateway", Status::Ok, "stopped; `ai-ctl up` starts it"),
                 ("Gateway address", Status::Ok, "127.0.0.1:8080 free"),
-                ("GPU leftovers", Status::Ok, "none"),
+                ("Leftovers", Status::Ok, "none"),
             ]
         );
     }
@@ -4490,7 +4490,7 @@ mod tests {
             .insert(5000, "/data/builds/llama.cpp/b11538/llama-server".into());
         side.gpu = with(&[(5000, "llama-server", 21094)]);
         let report = side.report();
-        let leftovers = check(&report, "GPU leftovers");
+        let leftovers = check(&report, "Leftovers");
         assert_eq!(
             (
                 leftovers.status,
@@ -4511,7 +4511,7 @@ mod tests {
     fn without_a_gpu_or_an_inventory_the_gateway_checks_that_need_them_are_skipped() {
         let mut side = GatewaySide::new();
         side.gpu = Probed::Missing;
-        assert_eq!(side.check("GPU leftovers").status, Status::Skip);
+        assert_eq!(side.check("Leftovers").status, Status::Skip);
         // The GPU and the inventory fail checks of their own.
         assert_eq!(
             outcome(&side.check("Gateway configuration")),
