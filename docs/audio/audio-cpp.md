@@ -41,14 +41,16 @@ at `v0.9.9`, with ai-ctl's patch applied.
 
 - **Configuration.** The models come from a JSON file, `--config <server.json>`, whose entry
   `--model`, `--family`, `--task`, `--mode` and `--session-option` would write over on the command
-  line, `--model-id` naming the entry. ai-ctl writes
+  line, `--model-id` naming the entry, as would the seven `--moe-*` flags, each of which is one
+  session option, `--moe-policy` being `moe_policy` (`app/cli/args.cpp`). ai-ctl writes
   `lazy_load: false`, `ui: false`, `voice_dir` when the model has voices, and one model with its
   `id`, `family`, `path` (a GGUF, or a directory of safetensors), and its `task`, `mode` and
   `session_options` when the inventory gives them; the server takes `task` for `tts` and `mode`
   for `offline` otherwise. `--host` and `--port` override the file.
 - **Options of note.**
   - `--max-loaded-models` keeps at most that many models resident, and `--idle-unload-ms` unloads
-    them after a quiet spell; ai-ctl gives each server one model, which llama-swap stops.
+    them after a quiet spell, the next request loading them again; ai-ctl gives each server one
+    model, which llama-swap stops, and the inventory refuses `idle-unload-ms`.
   - `--min-free-memory-mb` refuses a load that would leave less free memory.
   - `--busy-timeout-ms`, 300000 by default: a request that finds the model busy for that long gets
     a 503; the one running is not cut.
@@ -97,7 +99,10 @@ at `v0.9.9`, with ai-ctl's patch applied.
   `audiocpp_server --config <file> --no-ui --host 127.0.0.1 --port ${PORT}`, with
   `checkEndpoint: /health`; the file is the one `up` writes for the model. The inventory refuses
   the flags `config`, `model`, `model-id`, `family`, `task`, `mode`, `session-option`,
-  `voice-dir`, `host`, `port`, `no-ui`, `ui` and `ui-management`. A flag that is none of the long
+  `moe-policy`, `moe-cpu-share`, `moe-disk-experts`, `moe-pin-experts`, `moe-expert-cache-size`,
+  `moe-disk-expert-read-threads`, `moe-cpu-expert-layers`, `voice-dir`, `host`, `port`, `no-ui`,
+  `ui`, `ui-management` and `idle-unload-ms`: a session option is the entry's own, in
+  `[models.session_options]`. A flag that is none of the long
   options the server reads of its command line at `v0.9.9` is not refused: `doctor` and `up` warn
   of it ([commands.md](../commands.md#doctor)). The gateway routes
   `/v1/audio/speech`, `/v1/audio/transcriptions` and `/v1/audio/voices?model=<id>` by their model,

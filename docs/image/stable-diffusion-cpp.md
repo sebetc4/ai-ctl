@@ -54,8 +54,10 @@ ai-ctl's three patches applied, and what it says of llama-swap at v285, the rele
     and `--llm_vision` (its projector), `--clip_l`, `--clip_g` and `--t5xxl`.
   - The defaults of a generation: `--steps` (20), `--cfg-scale` (7.0), `--sampling-method`, and
     `--sigmas`, a list of values or a model's preset.
-  - Memory: `--offload-to-cpu`, `--max-vram`, `--eager-load`, and `--max-ram`, a budget in GiB for
-    the weights held in RAM.
+  - Memory: `--offload-to-cpu`, `--max-vram`, `--eager-load`, `--max-ram`, a budget in GiB for
+    the weights held in RAM, and `--weight-residency-ttl`, off by default, the seconds after its
+    last job at which an idle server unloads its weights from the RAM and the card
+    (`examples/server/async_jobs.cpp`).
   - The key and the origins: `--api-key`, `--api-key-file` and `--cors-origins` (§3).
   - The jobs' files: `--model-dir`, `--dgl-dir`, `--output-dir`, and `--autodl`, off by default
     (Jobs, below).
@@ -147,10 +149,13 @@ ai-ctl's three patches applied, and what it says of llama-swap at v285, the rele
 - **Behind llama-swap.** Each model runs as
   `sd-server --listen-ip 127.0.0.1 --listen-port ${PORT} --eager-load --api-key-file <key file>
   <files> <flags>`, with a `checkEndpoint` on `/`. The inventory refuses the flags `listen-ip`,
-  `listen-port`, `eager-load`, `model`, `diffusion-model`, `model-dir`, `api-key` and
-  `api-key-file`, the files being the entry's `files`. A flag, or a file's flag, that is none of
-  the long options of the server's option tables at `master-1307-0a45f1e` is not refused: `doctor`
-  and `up` warn of it ([commands.md](../commands.md#doctor)).
+  `listen-port`, `eager-load`, `model`, `diffusion-model`, `model-dir`, `api-key`,
+  `api-key-file` and `weight-residency-ttl`, the files being the entry's `files`. An idle model
+  is unloaded by llama-swap's `ttl`, which stops its server; the server's own unloading would
+  have the next generation read the weights again, as without `--eager-load`. A flag, or a
+  file's flag, that is none of the long options of the server's option tables at
+  `master-1307-0a45f1e` is not refused: `doctor` and `up` warn of it
+  ([commands.md](../commands.md#doctor)).
   - `POST /v1/images/generations`, `/v1/images/edits`, `/sdapi/v1/txt2img` and
     `/sdapi/v1/img2img` are routed by the `model` of their body: llama-swap stops the model in the
     way, starts the one named and forwards the request.
@@ -222,6 +227,6 @@ Read in OpenWebUI 0.13.0, in its images router (Sources). How to set OpenWebUI i
 
 ## Sources
 
-- [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) at `master-1307-0a45f1e`: [the server's API, `examples/server/api.md`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/api.md), [its key and origins, `examples/server/server_access.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/server_access.cpp), [its options, `examples/common/common.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/common/common.cpp), [`examples/server/runtime.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/runtime.cpp) and [`examples/common/dgl_model_sources.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/common/dgl_model_sources.cpp), [its backends and memory, `docs/guides/backend.md`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/docs/guides/backend.md), [DGL, `docs/dgl.md`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/docs/dgl.md), and a page a model family under [`docs/models/`](https://github.com/leejet/stable-diffusion.cpp/tree/master-1307-0a45f1e/docs/models)
+- [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) at `master-1307-0a45f1e`: [the server's API, `examples/server/api.md`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/api.md), [its key and origins, `examples/server/server_access.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/server_access.cpp), [its options, `examples/common/common.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/common/common.cpp), [`examples/server/runtime.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/runtime.cpp), [its jobs and the idle unloading, `examples/server/async_jobs.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/async_jobs.cpp) and [`examples/common/dgl_model_sources.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/common/dgl_model_sources.cpp), [its backends and memory, `docs/guides/backend.md`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/docs/guides/backend.md), [DGL, `docs/dgl.md`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/docs/dgl.md), and a page a model family under [`docs/models/`](https://github.com/leejet/stable-diffusion.cpp/tree/master-1307-0a45f1e/docs/models)
 - [llama-swap](https://github.com/mostlygeek/llama-swap) at v285: [its routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go), [`/upstream/<model>/…` and `upstream.ignorePaths`, `internal/server/api.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/api.go), [a model's proxy, its requests in flight and its `ttl`, `internal/process/process_command.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/process/process_command.go), [when a request stops another model, `internal/router/scheduler/fifo.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/router/scheduler/fifo.go), [the CORS headers it removes, `internal/swaputil/cors.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/swaputil/cors.go)
 - [OpenWebUI](https://github.com/open-webui/open-webui) at `v0.13.0`: [`backend/open_webui/routers/images.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/routers/images.py), its images router; [`backend/open_webui/config.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/config.py), its settings' defaults; [`backend/open_webui/tools/builtin.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/tools/builtin.py), the chat model's image tools

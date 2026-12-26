@@ -40,12 +40,18 @@ the user, which can read everything ai-ctl reads.
   answers 204 to the gateway's own origin and 403 otherwise, and whose sign-in, `POST`, answers 403
   before the key is asked when the request is not of the gateway's origin or carries no Bearer key,
   429 once its attempts run over their limit. A path llama-swap has no route for gets its 404.
-- **The backends**, llama-server, on `127.0.0.1:${PORT}`, at ports llama-swap assigns from
-  5800. Every route answers 401 without the key except `/health`, `/v1/health`, `/`, the files of
-  the web UI a llama-server embeds, which ai-ctl's build leaves out (§7), and an `OPTIONS`,
-  answered before the key. ai-ctl passes `--host 127.0.0.1` and reserves the flags `host` and
-  `port`, so no inventory moves a backend off loopback, `expose` or not. An image backend runs
-  with `--network host` and binds the same address
+- **The backends**, llama-server, on `127.0.0.1:${PORT}`, at ports llama-swap assigns from 5800.
+  Every route answers 401 without the key except `/health`, `/v1/health`, `/`, the files of the web
+  UI a llama-server embeds, which ai-ctl's build leaves out (§7), and an `OPTIONS`, answered before
+  the key. ai-ctl passes `--host 127.0.0.1` and reserves the flags `host` and `port`, so no
+  inventory moves a backend off loopback, `expose` or not, and those that in llama-server v1.2.0
+  ([llm/llama-cpp.md §3](llm/llama-cpp.md#3-arguments-behind-the-gateway)) move its routes or its
+  listener, `api-prefix`, `ssl-key-file`, `ssl-cert-file`, `reuse-port` and `connect`; give it
+  another model, `hf-repo`, `docker-repo`, `model-url`, `mmproj-url`, `embd-gemma-default`,
+  `fim-qwen-1.5b-default`, `fim-qwen-3b-default`, `fim-qwen-7b-default`, `fim-qwen-7b-spec`,
+  `fim-qwen-14b-spec`, `fim-qwen-30b-default`, `gpt-oss-20b-default`, `gpt-oss-120b-default`,
+  `vision-gemma-4b-default` and `vision-gemma-12b-default`; or unload it, `sleep-idle-seconds`.
+  An image backend runs with `--network host` and binds the same address
   ([llm/llama-cpp.md §2](llm/llama-cpp.md#2-native-build-or-official-image)).
 - **The audio and image backends**, `whisper-server`, `sd-server` and `audiocpp_server`, on the
   same address and ports, from ai-ctl's builds only: an inventory cannot run them from an image.
@@ -285,7 +291,9 @@ log stream and use the GPU.
   every model unloaded and every inference request refused with 503 until a resume, which the
   gateway's activity store keeps across `ai-ctl down` and `ai-ctl up`. It can read the running
   configuration through `/api/mcp`, each model's command and paths, with the variables named like a
-  key redacted. It can empty an `audiocpp_server` of its model through
+  key redacted. On a llama-server model it can do what the inventory opens by `tools`, `agent` or
+  another flag of [llm/llama-cpp.md §4](llm/llama-cpp.md#4-settings-not-to-miss), the user's files
+  and a shell among it. It can empty an `audiocpp_server` of its model through
   `/upstream/<model>/v1/tasks/unload_all_models`, the next request loading it again. It can have
   the speech servers read files of the host by their path, as the user: `audiocpp_server` reads
   the audio a JSON transcription request or a `voice_ref` names, and answers its transcription or

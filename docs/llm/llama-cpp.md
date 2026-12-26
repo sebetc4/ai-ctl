@@ -85,7 +85,27 @@ the bench reads. The key reaches it as `LLAMA_API_KEY` in its environment, which
 passes into its container ([stack.md §3.3](../stack.md#33-server-and-gateway-arguments)).
 
 The inventory refuses the flags ai-ctl sets, `host`, `port`, `alias`, `metrics`, `ctx-size`,
-`model`, `api-key` and `api-key-file`. A flag, or a file's flag, that is none of the long options
+`model`, `api-key` and `api-key-file`, and those that in llama-server v1.2.0 replace the model,
+move the server or unload it (`common/arg.cpp`, `tools/server/`):
+
+- **Another model.** `hf-repo` and `docker-repo` download a model and load it in place of
+  `--model`'s, and a repository that holds a `preset.ini` makes the server llama-server's own
+  router of models. `model-url` and `mmproj-url` download to the path `--model` or `--mmproj`
+  gives: the file there is removed when the URL's server names an `ETag` for it, none being
+  recorded beside a file llama-server did not download (`common/download.cpp`). Each preset,
+  `embd-gemma-default`, `fim-qwen-1.5b-default`, `fim-qwen-3b-default`, `fim-qwen-7b-default`,
+  `fim-qwen-7b-spec`, `fim-qwen-14b-spec`, `fim-qwen-30b-default`, `gpt-oss-20b-default`,
+  `gpt-oss-120b-default`, `vision-gemma-4b-default` and `vision-gemma-12b-default`, names a
+  repository, and sets a port of its own and its context.
+- **The routes and the listener.** `api-prefix` moves every route, `/health` included.
+  `ssl-key-file` and `ssl-cert-file`, given together, make the listener TLS, which the gateway
+  does not speak, and stop a server built without it. `reuse-port` binds the port with
+  `SO_REUSEPORT`, under which a second socket binds it too. `connect` starts `llama-connect`,
+  which opens the server to a remote browser, and stops the start where that program is not found.
+- **Its own unloading.** `sleep-idle-seconds`, which the gateway's `ttl` replaces
+  ([§4, Idle unload](#4-settings-not-to-miss)).
+
+A flag, or a file's flag, that is none of the long options
 `llama-server --help` lists at v1.2.0 is not refused: `doctor` and `up` warn of it
 ([commands.md](../commands.md#doctor)), for an image's llama-server as for a build's, whatever
 release the image holds.
@@ -137,15 +157,26 @@ own defaults until a model needs otherwise.
   (`ctx-checkpoints`, 32 a slot by default) and restarts from the last one that lies before the
   change, from nothing when none does.
 - **Idle unload**: the gateway's `ttl` stops an idle model's server, which frees the card
-  entirely; the next request starts it again. llama-server's own `sleep-idle-seconds` is not used:
-  it keeps the process and loads the model again at the next request, whatever else holds the card
-  by then.
+  entirely; the next request starts it again. llama-server's own `sleep-idle-seconds` is not used,
+  and the inventory refuses it: it keeps the process and loads the model again at the next
+  request, whatever else holds the card by then.
+- **What an inventory opens to whoever holds the key**: some options of llama-server v1.2.0 give a
+  request holding the key more than the model, each off unless a table of the inventory sets it.
+  `tools` and `agent` open `/tools`, by which such a request reads and writes the user's files and
+  runs a shell command, `read_file`, `write_file` and `exec_shell_command` among its tools.
+  `mcp-servers-config` and `mcp-servers-json` run the programs they name and open the same route to
+  their tools. `ui-mcp-proxy`, its other name `webui-mcp-proxy`, and `agent` open `/cors-proxy`,
+  which fetches the URL a request names. `media-allow-private-urls` lets the URL of a request's
+  image, sound or video name a host of the machine's own networks, loopback included, which
+  llama-server refuses otherwise. `up` keeps their variables, `LLAMA_ARG_TOOLS` among them, out of
+  the gateway's environment ([security.md §3](../security.md#3-the-api-key)).
 
 ---
 
 ## Sources
 
 - [llama.cpp — llama-server's README (options, API)](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/README.md), [its options, `common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/common/arg.cpp)
+- [llama.cpp — a model downloaded, `common/download.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/common/download.cpp), [the router and the features behind a flag, `tools/server/server.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server.cpp), [the listener and the routes' prefix, `tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp), [`llama-connect`, `tools/server/server-connect.h`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-connect.h), [the tools, `tools/server/server-tools.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-tools.cpp), [the MCP servers, `tools/server/server-mcp.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-mcp.cpp), [the proxy, `tools/server/server-cors-proxy.h`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-cors-proxy.h), [a request's media, `tools/server/server-common.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-common.cpp)
 - [llama.cpp — CUDA Dockerfile](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/.devops/cuda.Dockerfile), [image workflow](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/.github/workflows/docker.yml), [CUDA architectures](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/ggml/src/ggml-cuda/CMakeLists.txt)
 - [llama.cpp — the prompt cache, `tools/server/server-slot-sched.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-slot-sched.cpp), [the context checkpoints, `tools/server/server-context.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-context.cpp)
 - [llama.cpp — speculative decoding, `docs/speculative.md`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/docs/speculative.md), [where the MTP head is read from, `common/speculative.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/common/speculative.cpp)

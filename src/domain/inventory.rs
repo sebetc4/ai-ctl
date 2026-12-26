@@ -75,14 +75,45 @@ impl BackendKind {
                 "model",
                 "api-key",
                 "api-key-file",
+                // Another model in place of `--model`'s, read from the
+                // network: a repository's, a URL's, written over the file
+                // the model or its projector names, and the presets, which
+                // also set the port and the context.
+                "hf-repo",
+                "docker-repo",
+                "model-url",
+                "mmproj-url",
+                "embd-gemma-default",
+                "fim-qwen-1.5b-default",
+                "fim-qwen-3b-default",
+                "fim-qwen-7b-default",
+                "fim-qwen-7b-spec",
+                "fim-qwen-14b-spec",
+                "fim-qwen-30b-default",
+                "gpt-oss-20b-default",
+                "gpt-oss-120b-default",
+                "vision-gemma-4b-default",
+                "vision-gemma-12b-default",
+                // Every route moved, `/health` included; a TLS listener,
+                // which the gateway does not speak to; a port a second
+                // socket may bind; a tunnel to the server from outside.
+                "api-prefix",
+                "ssl-key-file",
+                "ssl-cert-file",
+                "reuse-port",
+                "connect",
+                // Its own unloading, which llama-swap does.
+                "sleep-idle-seconds",
             ],
             // `request-path` would move every route, `/health` included.
             BackendKind::WhisperServer => {
                 &["host", "port", "model", "inference-path", "request-path"]
             }
             // Without `--eager-load`, each weight is read on its first use,
-            // during the generation. `--model-dir` would give its jobs files to
-            // load in place of the model's, outside its VRAM budget.
+            // during the generation, as after `--weight-residency-ttl` has
+            // unloaded them from an idle server, which llama-swap stops.
+            // `--model-dir` would give its jobs files to load in place of the
+            // model's, outside its VRAM budget.
             BackendKind::SdServer => &[
                 "listen-ip",
                 "listen-port",
@@ -92,10 +123,12 @@ impl BackendKind {
                 "model-dir",
                 "api-key",
                 "api-key-file",
+                "weight-residency-ttl",
             ],
             // The server takes its model and its voices from the
-            // configuration ai-ctl writes, which these would write over, its
-            // UI off, and reads `--ui` wherever it stands.
+            // configuration ai-ctl writes, which these would write over, a
+            // `moe-*` being one session option, its UI off, and reads `--ui`
+            // wherever it stands.
             BackendKind::AudiocppServer => &[
                 "config",
                 "model",
@@ -104,12 +137,21 @@ impl BackendKind {
                 "task",
                 "mode",
                 "session-option",
+                "moe-policy",
+                "moe-cpu-share",
+                "moe-disk-experts",
+                "moe-pin-experts",
+                "moe-expert-cache-size",
+                "moe-disk-expert-read-threads",
+                "moe-cpu-expert-layers",
                 "voice-dir",
                 "host",
                 "port",
                 "no-ui",
                 "ui",
                 "ui-management",
+                // Its own unloading, which llama-swap does.
+                "idle-unload-ms",
             ],
             BackendKind::Basalt => &[
                 // `basalt serve`'s own: the pack, the Python it runs on, and
@@ -1656,6 +1698,7 @@ mod tests {
                     "model-dir",
                     "api-key",
                     "api-key-file",
+                    "weight-residency-ttl",
                 ],
             ),
             (
@@ -1668,12 +1711,20 @@ mod tests {
                     "task",
                     "mode",
                     "session-option",
+                    "moe-policy",
+                    "moe-cpu-share",
+                    "moe-disk-experts",
+                    "moe-pin-experts",
+                    "moe-expert-cache-size",
+                    "moe-disk-expert-read-threads",
+                    "moe-cpu-expert-layers",
                     "voice-dir",
                     "host",
                     "port",
                     "no-ui",
                     "ui",
                     "ui-management",
+                    "idle-unload-ms",
                 ],
             ),
         ];
@@ -2017,7 +2068,39 @@ mod tests {
 
     #[test]
     fn every_flag_ai_ctl_sets_is_refused_in_the_defaults() {
-        for flag in ["host", "port", "alias", "metrics", "ctx-size", "model"] {
+        let reserved = [
+            "host",
+            "port",
+            "alias",
+            "metrics",
+            "ctx-size",
+            "model",
+            // Another model, read from the network in place of `--model`'s.
+            "hf-repo",
+            "docker-repo",
+            "model-url",
+            "mmproj-url",
+            "embd-gemma-default",
+            "fim-qwen-1.5b-default",
+            "fim-qwen-3b-default",
+            "fim-qwen-7b-default",
+            "fim-qwen-7b-spec",
+            "fim-qwen-14b-spec",
+            "fim-qwen-30b-default",
+            "gpt-oss-20b-default",
+            "gpt-oss-120b-default",
+            "vision-gemma-4b-default",
+            "vision-gemma-12b-default",
+            // The routes or the listener moved, or doubled.
+            "api-prefix",
+            "ssl-key-file",
+            "ssl-cert-file",
+            "reuse-port",
+            "connect",
+            // Its own unloading, which llama-swap does.
+            "sleep-idle-seconds",
+        ];
+        for flag in reserved {
             let mut parts = parts();
             let flags = parts.defaults.get_mut(&BackendKind::LlamaServer).unwrap();
             flags.insert(flag.into(), FlagValue::Text("x".into()));
@@ -2030,6 +2113,24 @@ mod tests {
                 "{flag}"
             );
         }
+    }
+
+    #[test]
+    fn what_llama_server_opens_to_a_key_holder_is_the_inventorys_to_set() {
+        let mut parts = parts();
+        let flags = parts.defaults.get_mut(&BackendKind::LlamaServer).unwrap();
+        for flag in [
+            "tools",
+            "agent",
+            "mcp-servers-config",
+            "mcp-servers-json",
+            "ui-mcp-proxy",
+            "webui-mcp-proxy",
+            "media-allow-private-urls",
+        ] {
+            flags.insert(flag.into(), FlagValue::Text("x".into()));
+        }
+        assert_eq!(Inventory::new(parts).map(drop), Ok(()));
     }
 
     #[test]
