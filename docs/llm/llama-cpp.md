@@ -116,6 +116,23 @@ move the server, unload it or give a request more than the model (`common/arg.cp
   which llama-server refuses otherwise. `up` keeps their variables, `LLAMA_ARG_TOOLS` among them,
   out of the gateway's environment.
 
+Three flags stay the inventory's, each opening a folder its owner names to every client that holds
+the key: name there a folder that holds nothing else. `path`, the folder of static pages: a
+request reads each file under it at `/upstream/<model>/<file>`, and its `index.html` answers at
+`/` on the server's port without the key. `media-path`: a request's `file://` URL names a file
+under it, which the server reads as the request's media. `slot-save-path`: `POST
+/slots/<n>?action=save` writes there a file the request names, and `action=restore` reads one
+back.
+
+A model with a projector also has programs of the host read what a request sends. llama-server
+v1.2.0, whose video input llama.cpp builds by default (`MTMD_VIDEO`), gives each media part that
+is neither a sound nor an image its own decoder reads, a WebP included, to `ffprobe`, then
+`ffmpeg`: the first of each on the gateway's `PATH`, or those of the folder `video-ffmpeg-dir`
+names, started as the user with the gateway's environment, the key in it, the bytes on their
+standard input, with no format named and no whitelist of formats or protocols. Every demuxer of
+the host's ffmpeg is tried on what a key holder sends as an `image_url`; ffmpeg 8.1.4, as an
+example, refuses there a playlist and a concat script, which would name other files.
+
 A flag, or a file's flag, that is none of the long options
 `llama-server --help` lists at v1.2.0 is not refused: `doctor` and `up` warn of it
 ([commands.md](../commands.md#doctor)), for an image's llama-server as for a build's, whatever
