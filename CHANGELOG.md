@@ -1,6 +1,6 @@
 # Changelog — ai-ctl
 
-## 0.4.4 — unreleased
+## 0.5.0 — unreleased
 
 - `ai-ctl build` compiles for the machine's own card, any from the RTX 20 to the RTX 50 series, where it compiled for an RTX 50 alone. `doctor` passes each of those cards and fails on an older one, for which CUDA 13 no longer compiles and which `build`, `up` and `gateway config` refuse, whatever its models run on, and a CUDA toolkit is judged by the cards its own `nvcc` names, so that CUDA 12.8 is asked of an RTX 50 alone. A build made for an RTX 50 stays as it is.
 - `ai-ctl build whisper.cpp` builds v1.9.6, its newest release, on which it stopped, `reuse-address.patch` not applying to its new bind. The rebased patch no longer applies to v1.9.5: a build of it installed keeps serving, and `ai-ctl build whisper.cpp` takes its place when it must be built again.
