@@ -235,14 +235,16 @@ impl CdiProbe for FakeCdi {
 pub struct FakePower {
     pub ac: Probed<bool>,
     pub profile: Probed<String>,
+    pub dynamic_boost: Probed<bool>,
 }
 
 impl FakePower {
-    /// On AC power, in the performance profile.
+    /// On AC power, in the performance profile, `nvidia-powerd` running.
     pub fn healthy() -> Self {
         Self {
             ac: Probed::Found(true),
             profile: Probed::Found("performance".into()),
+            dynamic_boost: Probed::Found(true),
         }
     }
 }
@@ -253,6 +255,9 @@ impl PowerProbe for FakePower {
     }
     fn power_profile(&self) -> Probed<String> {
         self.profile.clone()
+    }
+    fn dynamic_boost(&self) -> Probed<bool> {
+        self.dynamic_boost.clone()
     }
 }
 

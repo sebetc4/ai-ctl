@@ -26,6 +26,9 @@ roadmap `v2-review-fixes`: `phase-5-closing-review-report.md` where marked (5).
 | `busctl-not-activatable.txt` | The same request for a name no daemon serves: busctl's error on stderr |
 | `systemctl-show-absent.txt` | `systemctl show --property=LoadState,ActiveState,MainPID earlyoom.service`, earlyoom not installed, systemd 259, on 2026-12-20 (roadmap `basalt-adoption`: `phase-3-the-memory-guard-report.md`) |
 | `systemctl-show-active.txt` | The same for `systemd-oomd.service`, running |
+| `systemctl-show-enabled-running.txt` | `LC_ALL=C systemctl show --property=UnitFileState,ActiveState nvidia-powerd.service`, systemd 259 (259.10-1.fc44): a unit enabled and running |
+| `systemctl-show-enabled-stopped.txt` | The same for `libvirtd.service`: a unit enabled and not running |
+| `systemctl-show-no-unit-file.txt` | The same for `ai-ctl-no-such-unit.service`: a unit that does not exist |
 | `systemctl-user-no-bus.txt` | `systemctl --user show --property=SystemState` with neither `$DBUS_SESSION_BUS_ADDRESS` nor `$XDG_RUNTIME_DIR`: its error on stderr |
 | `cmake-version.txt` | `cmake --version`, CMake 4.3.0 |
 | `uv-version.txt` | `uv --version`, uv 0.11.3, on 2026-12-17 (roadmap `basalt-adoption`: `phase-1-the-native-build-report.md`) |

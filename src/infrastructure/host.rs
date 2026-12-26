@@ -46,6 +46,8 @@ const POWER_PROFILES: [&str; 3] = [
 
 /// What [`unit`] reads of a unit.
 const UNIT_STATE: &str = "--property=LoadState,ActiveState,MainPID";
+/// What [`enabled_unit_runs`] reads of a unit.
+const ENABLED_STATE: &str = "--property=UnitFileState,ActiveState";
 
 /// Probes this machine.
 pub struct SystemHost {
@@ -98,6 +100,17 @@ impl SystemHost {
     fn find_nvcc(&self) -> Option<PathBuf> {
         self.find("nvcc")
             .or_else(|| Some(self.toolkits.join(NVCC_FALLBACK)).filter(|path| path.is_file()))
+    }
+
+    /// What `systemctl show` prints of `unit` for `properties`, or why it
+    /// printed none.
+    fn show_unit(&self, properties: &str, unit: &str) -> Result<String, String> {
+        let systemctl = self.find("systemctl").ok_or("systemctl not found")?;
+        match command::run(&systemctl, &["show", properties, unit]) {
+            Ok(output) if output.success => Ok(output.stdout),
+            Ok(output) => Err(output.failure()),
+            Err(err) => Err(describe(err)),
+        }
     }
 }
 
@@ -358,6 +371,14 @@ impl PowerProbe for SystemHost {
             Err(err) => failed_run(err),
         }
     }
+
+    fn dynamic_boost(&self) -> Probed<bool> {
+        match self.show_unit(ENABLED_STATE, "nvidia-powerd.service") {
+            Ok(properties) => enabled_unit_runs(&properties)
+                .unwrap_or_else(|| Probed::Failed("unexpected systemctl output".to_owned())),
+            Err(err) => Probed::Failed(err),
+        }
+    }
 }
 
 impl RamProtection for SystemHost {
@@ -373,15 +394,11 @@ impl RamProtection for SystemHost {
     }
 
     fn earlyoom(&self) -> Probed<Option<Vec<String>>> {
-        let Some(systemctl) = self.find("systemctl") else {
-            return Probed::Failed("systemctl not found".to_owned());
+        let properties = match self.show_unit(UNIT_STATE, "earlyoom.service") {
+            Ok(properties) => properties,
+            Err(err) => return Probed::Failed(err),
         };
-        let output = match command::run(&systemctl, &["show", UNIT_STATE, "earlyoom.service"]) {
-            Ok(output) if output.success => output,
-            Ok(output) => return Probed::Failed(output.failure()),
-            Err(err) => return Probed::Failed(describe(err)),
-        };
-        let pid = match unit(&output.stdout) {
+        let pid = match unit(&properties) {
             Some(Unit::Absent) => return Probed::Missing,
             Some(Unit::Stopped) => return Probed::Found(None),
             Some(Unit::Active(pid)) => pid,
@@ -410,21 +427,37 @@ enum Unit {
     Active(u32),
 }
 
+/// The value `systemctl show` prints for the property `name`.
+fn property<'a>(properties: &'a str, name: &str) -> Option<&'a str> {
+    properties
+        .lines()
+        .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+}
+
 /// The unit `systemctl show` describes by its `LoadState`, `ActiveState`
 /// and `MainPID`.
 fn unit(properties: &str) -> Option<Unit> {
-    let value = |name: &str| {
-        properties
-            .lines()
-            .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
-    };
-    if value("LoadState")? == "not-found" {
+    if property(properties, "LoadState")? == "not-found" {
         return Some(Unit::Absent);
     }
-    if value("ActiveState")? != "active" {
+    if property(properties, "ActiveState")? != "active" {
         return Some(Unit::Stopped);
     }
-    value("MainPID")?.parse().ok().map(Unit::Active)
+    property(properties, "MainPID")?
+        .parse()
+        .ok()
+        .map(Unit::Active)
+}
+
+/// Whether the unit `systemctl show` describes by its `UnitFileState` and
+/// `ActiveState` runs, when it is enabled; `Missing` otherwise, a unit that
+/// does not exist having no unit file state.
+fn enabled_unit_runs(properties: &str) -> Option<Probed<bool>> {
+    let active = property(properties, "ActiveState")? == "active";
+    Some(match property(properties, "UnitFileState")? {
+        "enabled" => Probed::Found(active),
+        _ => Probed::Missing,
+    })
 }
 
 /// What `program` prints on its standard output, or the failure of its probe.
@@ -1263,6 +1296,43 @@ mod tests {
         );
         systemctl(root.path(), ASKED, "echo 'Access denied' >&2; exit 1");
         assert_eq!(host.earlyoom(), Probed::Failed("Access denied".into()));
+    }
+
+    #[test]
+    fn nvidia_powerd_runs_or_not_when_its_unit_is_enabled() {
+        const ASKED: &str = "show --property=UnitFileState,ActiveState nvidia-powerd.service";
+        let root = tempfile::tempdir().unwrap();
+        let host = scripted(root.path());
+        assert_eq!(
+            host.dynamic_boost(),
+            Probed::Failed("systemctl not found".into())
+        );
+        let show = |text: &str| {
+            systemctl(root.path(), ASKED, &format!("cat <<'EOF'\n{text}EOF"));
+        };
+        show(&fixture("systemctl-show-enabled-running.txt"));
+        assert_eq!(host.dynamic_boost(), Probed::Found(true));
+        show(&fixture("systemctl-show-enabled-stopped.txt"));
+        assert_eq!(host.dynamic_boost(), Probed::Found(false));
+        show("ActiveState=failed\nUnitFileState=enabled\n");
+        assert_eq!(host.dynamic_boost(), Probed::Found(false));
+        show("ActiveState=inactive\nUnitFileState=disabled\n");
+        assert_eq!(host.dynamic_boost(), Probed::Missing);
+        show(&fixture("systemctl-show-no-unit-file.txt"));
+        assert_eq!(host.dynamic_boost(), Probed::Missing);
+
+        show("UnitFileState=enabled\n");
+        assert_eq!(
+            host.dynamic_boost(),
+            Probed::Failed("unexpected systemctl output".into())
+        );
+        show("ActiveState=active\n");
+        assert_eq!(
+            host.dynamic_boost(),
+            Probed::Failed("unexpected systemctl output".into())
+        );
+        systemctl(root.path(), ASKED, "echo 'Access denied' >&2; exit 1");
+        assert_eq!(host.dynamic_boost(), Probed::Failed("Access denied".into()));
     }
 
     #[test]

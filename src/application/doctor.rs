@@ -54,6 +54,7 @@ const VRAM_REMEDY: &str = "run the display on the integrated GPU (hybrid graphic
 const CDI_REMEDY: &str = "sudo systemctl enable --now nvidia-cdi-refresh.path nvidia-cdi-refresh.service   # the toolkit then writes /var/run/cdi/nvidia.yaml at boot and when the kernel modules or nvidia-ctk change";
 const CDI_REFRESH_REMEDY: &str = "sudo systemctl start nvidia-cdi-refresh.service   # writes /var/run/cdi/nvidia.yaml again from the libraries on disk";
 const PROFILE_REMEDY: &str = "busctl set-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile s performance   # or choose Performance in the system menu";
+const POWERD_REMEDY: &str = "sudo systemctl restart nvidia-powerd";
 /// Why the checks that depend on the card are skipped on one the GPU check fails.
 const UNSUPPORTED_CARD: &str = "ai-ctl does not support the card";
 /// The models a check names before it counts the others.
@@ -428,7 +429,20 @@ impl Doctor<'_> {
             Probed::Failed(err) => Check::warn(PROFILE, err, None),
         };
 
-        vec![ac, profile]
+        const POWERD: &str = "nvidia-powerd";
+        let powerd = match self.power.dynamic_boost() {
+            Probed::Found(true) => Check::ok(POWERD, "runs NVIDIA's Dynamic Boost"),
+            Probed::Found(false) => Check::warn(
+                POWERD,
+                "enabled, but not running: NVIDIA's Dynamic Boost, which can give the card more \
+                 power, is off",
+                fix(POWERD_REMEDY),
+            ),
+            Probed::Missing => Check::skip(POWERD, "no nvidia-powerd service enabled"),
+            Probed::Failed(err) => Check::warn(POWERD, err, None),
+        };
+
+        vec![ac, profile, powerd]
     }
 
     /// The machine's RAM, the guard that checks it before a model starts,
@@ -3032,13 +3046,40 @@ mod tests {
     }
 
     #[test]
+    fn an_enabled_nvidia_powerd_that_does_not_run_warns_with_its_restart() {
+        let mut host = healthy_host();
+        let report = diagnose(Probed::Found(gpu()), &host, installed());
+        assert_eq!(
+            outcome(check(&report, "nvidia-powerd")),
+            (Status::Ok, "runs NVIDIA's Dynamic Boost", None)
+        );
+        host.power.dynamic_boost = Probed::Found(false);
+        let report = diagnose(Probed::Found(gpu()), &host, installed());
+        assert_eq!(
+            outcome(check(&report, "nvidia-powerd")),
+            (
+                Status::Warn,
+                "enabled, but not running: NVIDIA's Dynamic Boost, which can give the card more \
+                 power, is off",
+                Some("sudo systemctl restart nvidia-powerd")
+            )
+        );
+        assert!(!report.has_failures());
+    }
+
+    #[test]
     fn power_checks_skip_what_the_machine_does_not_report() {
         let mut host = healthy_host();
         host.power.ac = Probed::Missing;
         host.power.profile = Probed::Missing;
+        host.power.dynamic_boost = Probed::Missing;
         let report = diagnose(Probed::Found(gpu()), &host, installed());
         assert_eq!(check(&report, "AC power").status, Status::Skip);
         assert_eq!(check(&report, "Power profile").status, Status::Skip);
+        assert_eq!(
+            outcome(check(&report, "nvidia-powerd")),
+            (Status::Skip, "no nvidia-powerd service enabled", None)
+        );
     }
 
     #[test]
@@ -3046,6 +3087,7 @@ mod tests {
         let mut host = healthy_host();
         host.power.ac = Probed::Failed("x".into());
         host.power.profile = Probed::Failed("x".into());
+        host.power.dynamic_boost = Probed::Failed("x".into());
         let report = diagnose(Probed::Found(gpu()), &host, installed());
         assert_eq!(
             outcome(check(&report, "AC power")),
@@ -3053,6 +3095,10 @@ mod tests {
         );
         assert_eq!(
             outcome(check(&report, "Power profile")),
+            (Status::Warn, "x", None)
+        );
+        assert_eq!(
+            outcome(check(&report, "nvidia-powerd")),
             (Status::Warn, "x", None)
         );
     }

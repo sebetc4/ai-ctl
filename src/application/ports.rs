@@ -105,6 +105,9 @@ pub trait PowerProbe {
     fn ac_power(&self) -> Probed<bool>;
     /// The active power profile, such as `performance`.
     fn power_profile(&self) -> Probed<String>;
+    /// Whether `nvidia-powerd`, the daemon of NVIDIA's Dynamic Boost, runs;
+    /// `Missing` when its unit does not exist or is not enabled.
+    fn dynamic_boost(&self) -> Probed<bool>;
 }
 
 /// What [`InventoryStore::install`] did.

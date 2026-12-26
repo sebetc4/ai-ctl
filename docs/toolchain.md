@@ -5,8 +5,9 @@ change the CUDA version or the Fedora release without breaking the driver, and w
 needs on the machine, from the container tooling to the gateway. ai-ctl never installs anything:
 `ai-ctl doctor` checks the driver, the CUDA toolkit with its repository and its packages, the host
 compiler, CMake, git, `uv` for an inventory that runs a model on Basalt, the container tooling, the
-power profile, the card's idle memory and the RAM protection, and prints these commands as
-remedies. The versions in the commands are examples: `doctor` names those of the machine.
+power profile, NVIDIA's power daemon, the card's idle memory and the RAM protection, and prints
+these commands as remedies. The versions in the commands are examples: `doctor` names those of the
+machine.
 
 ---
 
@@ -223,6 +224,15 @@ says what each option does.
 - On mains power, profile `performance`: `doctor` warns otherwise. Fedora 44 ships `tuned-ppd`,
   which serves the power profiles interface without `powerprofilesctl`: choose the profile in the
   system menu, or set it with the `busctl` command `ai-ctl doctor` prints.
+- On a laptop, `nvidia-powerd` running. The daemon provides NVIDIA's Dynamic Boost, which can
+  deliver more power to the card by shifting it from the processor, on a notebook with a Turing or
+  newer GPU (driver 620.85.02); while the daemon does not run, Dynamic Boost is off. `doctor`
+  warns when the service is enabled and does not run, as when it ended while the machine started,
+  with the command that starts it again, `sudo systemctl restart nvidia-powerd`, and skips the
+  check where no such service is enabled, as on a desktop. As an example, on an RTX 5090 Laptop,
+  `nvidia-smi --query-gpu=power.default_limit,power.max_limit --format=csv` gives a default limit
+  of 95 W and a maximum of 175 W, and a bench run draws 152 W with the service running
+  ([bench.md](bench.md#reading-a-run)).
 - The display on the integrated GPU, on a machine that has one (hybrid graphics), so that the
   models get the whole card. On a machine whose NVIDIA card also runs the display, raise the
   inventory's `vram_margin_mib` by what the display holds, which `doctor` shows, and keep the
@@ -238,6 +248,7 @@ says what each option does.
 - [RPM Fusion — Configuration](https://rpmfusion.org/Configuration)
 - [RPM Fusion — NVIDIA howto](https://rpmfusion.org/Howto/NVIDIA)
 - [RPM Fusion — Secure Boot](https://rpmfusion.org/Howto/Secure%20Boot)
+- [NVIDIA driver 620.85.02 — its README on Dynamic Boost and `nvidia-powerd`](https://download.nvidia.com/XFree86/Linux-x86_64/620.85.02/README/dynamicboost.html)
 - [llama.cpp issue #21255 — CUDA 13.2 and IQ3_S](https://github.com/ggml-org/llama.cpp/issues/21255)
 - [llama.cpp v1.2.0 — ggml's CUDA backend, its CMake floor and its architectures](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/ggml/src/ggml-cuda/CMakeLists.txt)
 - [audio.cpp v0.9.9 — `CMakeLists.txt`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/CMakeLists.txt), [Basalt v0.11.0 — `CMakeLists.txt`](https://github.com/jesdga95/basalt/blob/v0.11.0/CMakeLists.txt)

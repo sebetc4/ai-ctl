@@ -152,6 +152,9 @@ on it; Gateway configuration fails on a model whose `vram_mib` exceeds its usabl
 installed or not. Gateway also fails while a model on a native build of llama.cpp would apply a
 configuration file of llama.cpp's own, `/etc/llama.cpp/config.ini` or the user's, on which `up`
 refuses to start ([security.md §3](security.md#3-the-api-key)).
+Power warns when `nvidia-powerd`, the daemon of NVIDIA's Dynamic Boost on a laptop, is enabled and
+does not run, and skips it where no such service is enabled
+([toolchain.md](toolchain.md#power-and-display)).
 RAM follows the machine's own: it proposes an eighth of it to an inventory that
 sets no `ram_reserve_mib`, gives the commands that have `earlyoom` act at a tenth of it, and warns
 of an `earlyoom` that acts before the RAM available falls to the reserve
