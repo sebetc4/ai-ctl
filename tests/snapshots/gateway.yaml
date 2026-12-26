@@ -65,7 +65,7 @@ models:
     evict_cost: 23893
   "chat":
     cmd: |
-      /home/user/.local/bin/ai-ctl guard --model chat --ram-mib 18784 --reserve-mib 8192 --
+      /home/user/.local/bin/ai-ctl guard --model chat --ram-mib 18784 --reserve-mib 8192 --llama-cpp --
       /home/user/.local/share/ai-ctl/builds/llama.cpp/v1.2.0/llama-server
       --host 127.0.0.1
       --port ${PORT}

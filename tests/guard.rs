@@ -186,6 +186,79 @@ fn a_machine_without_systemd_run_starts_nothing() {
     );
 }
 
+/// What the guard prints of a start it refuses for the configuration file
+/// `file` of llama.cpp.
+fn config_refusal(file: &str) -> String {
+    format!(
+        "error: model `qwen` cannot start: llama-server applies {file} before its command: an \
+         `api-key` there is a second key, and an option the inventory does not give a model is \
+         taken from there; remove or rename {file}\n"
+    )
+}
+
+#[test]
+fn a_native_llama_server_does_not_start_beside_a_configuration_file_of_llama_cpp() {
+    let home = tempfile::tempdir().unwrap();
+    let started = home.path().join("started");
+    let scope = home.path().join("systemd-run.args");
+    // Whether the server started, with the guard's output.
+    let start = |flags: &[&str]| {
+        let _ = fs::remove_file(&started);
+        let _ = fs::remove_file(&scope);
+        let server = ["--", "touch", started.to_str().unwrap()];
+        let output = run(
+            home.path(),
+            &[&["--model", "qwen"], flags, &server].concat(),
+        );
+        (started.exists(), output)
+    };
+    let (ran, output) = start(&["--llama-cpp"]);
+    assert!(ran, "{}", stderr(&output));
+
+    let file = home.path().join(".config/llama.cpp/config.ini");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, "api-key = second\n").unwrap();
+    let (ran, output) = start(&["--llama-cpp"]);
+    assert!(!ran);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stderr(&output), config_refusal(file.to_str().unwrap()));
+    assert!(!scope.exists());
+    assert!(!starts_file(home.path()).exists());
+
+    // A server of another kind, and a container, read no such file.
+    let (ran, output) = start(&[]);
+    assert!(ran, "{}", stderr(&output));
+    let (ran, output) = start(&["--container"]);
+    assert!(ran, "{}", stderr(&output));
+}
+
+#[test]
+fn the_guard_looks_for_the_users_file_from_its_own_directory_as_its_server_does() {
+    let home = tempfile::tempdir().unwrap();
+    let started = home.path().join("started");
+    let work = home.path().join("work");
+    fs::create_dir_all(work.join("cfg/llama.cpp")).unwrap();
+    fs::write(work.join("cfg/llama.cpp/config.ini"), "").unwrap();
+    let start = |dir: &Path| {
+        let server = started.to_str().unwrap();
+        guard(
+            home.path(),
+            &["--model", "qwen", "--llama-cpp", "--", "touch", server],
+        )
+        .env("XDG_CONFIG_HOME", "cfg")
+        .current_dir(dir)
+        .output()
+        .unwrap()
+    };
+    let output = start(&work);
+    assert_eq!(stderr(&output), config_refusal("cfg/llama.cpp/config.ini"));
+    assert!(!started.exists());
+
+    let output = start(home.path());
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(started.exists());
+}
+
 /// The first line the server of `child` prints, empty when none started.
 fn first_line(child: &mut Child) -> String {
     let mut line = String::new();

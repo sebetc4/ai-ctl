@@ -32,9 +32,14 @@ pub fn run(command: &GuardCommand, services: &Services) -> Result<ExitCode> {
         Place::Scope(std::process::id())
     };
     let launcher = services.launcher.as_ref();
-    let err = services
-        .guard()
-        .start(launcher, &command.model, budget, place, &command.command);
+    let err = services.guard().start(
+        launcher,
+        &command.model,
+        budget,
+        place,
+        command.llama_cpp,
+        &command.command,
+    );
     match err.downcast_ref::<Refused>() {
         Some(refused) => {
             eprintln!("error: {refused}");

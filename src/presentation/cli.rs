@@ -110,6 +110,10 @@ pub struct GuardCommand {
     /// The command runs a container, which podman puts in a group of its own
     #[arg(long)]
     pub container: bool,
+    /// The command runs a native build of llama.cpp, which no configuration
+    /// file of llama.cpp's own may change
+    #[arg(long)]
+    pub llama_cpp: bool,
     /// The server's command
     #[arg(last = true, required = true, value_name = "COMMAND")]
     pub command: Vec<OsString>,

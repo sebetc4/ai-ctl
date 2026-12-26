@@ -1,5 +1,6 @@
-//! The memory guard: what stands at the head of each model's command, and
-//! lets its server start only when the machine's RAM holds it.
+//! The guard: what stands at the head of each model's command, and lets
+//! its server start only when the machine's RAM holds it, and, for a native
+//! build of llama.cpp, when no configuration file of llama.cpp's own exists.
 //!
 //! llama-swap starts and stops every server; the guard checks, records the
 //! start, and gives its place to the server. Nothing runs when a model
@@ -7,8 +8,9 @@
 
 use std::ffi::OsString;
 
-use anyhow::{Context, Error, Result};
+use anyhow::{Context, Error, Result, anyhow};
 
+use crate::domain::gateway_config::llama_cpp_config_fault;
 use crate::domain::memory::{Budget, Scope, Share, admit, scope_name};
 
 use super::ports::{Launcher, MachineMemory, ProcessTable, Start, StartRecords};
@@ -34,16 +36,25 @@ pub enum Place {
 impl Guard<'_> {
     /// Gives this process's place to the server of `model`, `command`, once
     /// the machine's RAM holds it; unchecked and unlimited without a
-    /// `budget`. Returns only when the server does not start, with why.
+    /// `budget`. A server `on_llama_cpp`, a native build of it, starts only
+    /// where no configuration file of llama.cpp's own exists. Returns only
+    /// when the server does not start, with why.
     pub fn start(
         &self,
         launcher: &dyn Launcher,
         model: &str,
         budget: Option<Budget>,
         place: Place,
+        on_llama_cpp: bool,
         command: &[OsString],
     ) -> Error {
         let unstarted = |err: Error| err.context(format!("model `{model}` cannot start"));
+        if on_llama_cpp
+            && let Some((fault, remedy)) =
+                llama_cpp_config_fault(&launcher.llama_cpp_config_files())
+        {
+            return unstarted(anyhow!("{fault}; {remedy}"));
+        }
         let limit_mib = match budget.map(|budget| self.admit(model, budget, place)) {
             Some(Ok(left_mib)) => Some(left_mib),
             Some(Err(err)) => return unstarted(err),
@@ -120,6 +131,8 @@ impl Guard<'_> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
     use crate::application::fakes::{
         FakeLauncher, FakeMemory, FakeProcesses, FakeStarts, Journal, Launched, started,
@@ -201,8 +214,48 @@ mod tests {
         let command = ["/b/basalt".into(), "serve".into()];
         let err = world
             .guard()
-            .start(&launcher, "new", budget, place, &command);
+            .start(&launcher, "new", budget, place, false, &command);
         (launcher.launched.into_inner(), err)
+    }
+
+    #[test]
+    fn a_native_llama_server_starts_only_where_no_configuration_file_of_llama_cpp_exists() {
+        // How many servers were launched and starts recorded, and the error.
+        let start = |files: &[&str], place, on_llama_cpp| {
+            let world = World::new(30000);
+            let launcher = FakeLauncher {
+                llama_cpp_config_files: files.iter().map(PathBuf::from).collect(),
+                ..FakeLauncher::default()
+            };
+            let err = world.guard().start(
+                &launcher,
+                "new",
+                Some(budget(11801)),
+                place,
+                on_llama_cpp,
+                &["/b/llama-server".into()],
+            );
+            let launched = launcher.launched.into_inner().len();
+            (launched, world.recorded().len(), format!("{err:#}"))
+        };
+        const FILE: &str = "/etc/llama.cpp/config.ini";
+
+        assert_eq!(
+            start(&[FILE], Place::Scope(ME), true),
+            (
+                0,
+                0,
+                "model `new` cannot start: llama-server applies /etc/llama.cpp/config.ini before \
+                 its command: an `api-key` there is a second key, and an option the inventory \
+                 does not give a model is taken from there; remove or rename \
+                 /etc/llama.cpp/config.ini"
+                    .to_owned()
+            )
+        );
+        assert_eq!(start(&[], Place::Scope(ME), true).0, 1);
+        // Another kind of server, and a container, read no such file.
+        assert_eq!(start(&[FILE], Place::Scope(ME), false).0, 1);
+        assert_eq!(start(&[FILE], Place::Container, false).0, 1);
     }
 
     fn launched(scope: Option<Scope>) -> Vec<Launched> {

@@ -29,6 +29,7 @@ use super::build::{
 use super::gateway_config::{Configurator, INIT_REMEDY, other_backend_remedy, version_remedy};
 use super::lifecycle::{
     self, Configuration, Event, Inspection, Inspector, Serving, kill_command, models_list, named,
+    refused_llama_cpp_config,
 };
 use super::ports::{
     BuildStore, CdiProbe, Containers, GatewayApi, GatewayProcess, GatewayStore, GpuProbe,
@@ -161,7 +162,11 @@ impl Doctor<'_> {
         inspection: &Result<Inspection>,
         unread: &[String],
     ) -> Vec<Check> {
-        let mut checks = vec![self.llama_swap_check(), self.config_check(gpu)];
+        let mut checks = vec![
+            self.llama_swap_check(),
+            self.config_check(gpu),
+            self.llama_cpp_config_check(inventory),
+        ];
         match inspection {
             Ok(inspection) => {
                 checks.extend([
@@ -300,6 +305,24 @@ impl Doctor<'_> {
                 }
                 None => Check::skip(NAME, "needs the inventory, its builds and the GPU"),
             },
+        }
+    }
+
+    /// Whether a model's server would apply a configuration file of
+    /// llama.cpp before the command the inventory gives it, which `up`
+    /// refuses.
+    fn llama_cpp_config_check(&self, inventory: &Result<Option<Inventory>>) -> Check {
+        const NAME: &str = "llama.cpp's config.ini";
+        let Ok(Some(inventory)) = inventory else {
+            return Check::skip(NAME, "needs the inventory");
+        };
+        match refused_llama_cpp_config(self.gateway, inventory) {
+            Some((fault, remedy)) => Check::fail(
+                NAME,
+                format!("{fault}; `ai-ctl up` refuses to start"),
+                fix(remedy),
+            ),
+            None => Check::ok(NAME, "none a model's server applies"),
         }
     }
 
@@ -3764,6 +3787,11 @@ mod tests {
                     Status::Ok,
                     "1 models, on 127.0.0.1:8080"
                 ),
+                (
+                    "llama.cpp's config.ini",
+                    Status::Ok,
+                    "none a model's server applies"
+                ),
                 ("Gateway", Status::Ok, "stopped; `ai-ctl up` starts it"),
                 ("Gateway address", Status::Ok, "127.0.0.1:8080 free"),
                 ("GPU leftovers", Status::Ok, "none"),
@@ -4083,6 +4111,41 @@ mod tests {
                 refusal.as_str(),
                 Some("fix /home/user/.config/ai-ctl/inventory.toml")
             )
+        );
+    }
+
+    #[test]
+    fn a_configuration_file_of_llama_cpp_a_model_would_apply_fails_as_up_refuses_it() {
+        const NAME: &str = "llama.cpp's config.ini";
+        let mut side = GatewaySide::new();
+        assert_eq!(
+            outcome(&side.check(NAME)),
+            (Status::Ok, "none a model's server applies", None)
+        );
+
+        side.gateway.llama_cpp_config_files =
+            vec!["/home/user/.config/llama.cpp/config.ini".into()];
+        assert_eq!(
+            outcome(&side.check(NAME)),
+            (
+                Status::Fail,
+                "llama-server applies /home/user/.config/llama.cpp/config.ini before its \
+                 command: an `api-key` there is a second key, and an option the inventory does \
+                 not give a model is taken from there; `ai-ctl up` refuses to start",
+                Some("remove or rename /home/user/.config/llama.cpp/config.ini")
+            )
+        );
+
+        // No model runs llama-server natively: nothing applies the file.
+        let mut parts = inventory_parts("/models");
+        on_basalt(&mut side.builds, &mut parts);
+        side.inventory = FakeStore(Ok(Some(Inventory::new(parts).unwrap())));
+        assert_eq!(side.check(NAME).status, Status::Ok);
+
+        side.inventory = FakeStore(Ok(None));
+        assert_eq!(
+            outcome(&side.check(NAME)),
+            (Status::Skip, "needs the inventory", None)
         );
     }
 

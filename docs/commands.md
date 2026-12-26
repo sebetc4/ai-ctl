@@ -149,7 +149,10 @@ on one older than the RTX 20 series, which ai-ctl does not support, and Toolchai
 Gateway configuration are then skipped; CUDA toolkit fails on a toolkit that does not compile for
 the card; Builds reports a build made for another card and the models on an engine that does not run
 on it; Gateway configuration fails on a model whose `vram_mib` exceeds its usable memory, its build
-installed or not. RAM follows the machine's own: it proposes an eighth of it to an inventory that
+installed or not. Gateway also fails while a model on a native build of llama.cpp would apply a
+configuration file of llama.cpp's own, `/etc/llama.cpp/config.ini` or the user's, on which `up`
+refuses to start ([security.md §3](security.md#3-the-api-key)).
+RAM follows the machine's own: it proposes an eighth of it to an inventory that
 sets no `ram_reserve_mib`, gives the commands that have `earlyoom` act at a tenth of it, and warns
 of an `earlyoom` that acts before the RAM available falls to the reserve
 ([gpu/ram.md](gpu/ram.md#the-reserve)).
@@ -205,7 +208,8 @@ ai-ctl gateway config
 
 Prints, without starting anything, the YAML configuration `up` gives llama-swap, generated from the
 inventory. Each model gets one entry. Its command starts with this ai-ctl's [`guard`](#guard), which
-checks the machine's RAM, then runs the model's server from the current build
+checks the machine's RAM and, for a native build of llama.cpp, that no configuration file of
+llama.cpp's own exists, then runs the model's server from the current build
 of its backend's project, or from the backend's image for `llama-server`. The server listens on
 `127.0.0.1` and the port llama-swap gives it, `${PORT}`, with the model's files, its kind's
 defaults and its flags. ai-ctl adds to each kind's command:
@@ -310,7 +314,12 @@ Before starting, `up` pulls the images the models run on, and refuses when:
   that ends them;
 - a model runs natively and the user's systemd does not answer, as from cron or a session without
   `$XDG_RUNTIME_DIR`: each native server runs in a scope the guard makes through it
-  ([gpu/ram.md](gpu/ram.md)), and the error says to run `up` from a login session.
+  ([gpu/ram.md](gpu/ram.md)), and the error says to run `up` from a login session;
+- a model runs on a native build of llama.cpp and a configuration file of llama.cpp's own exists,
+  `/etc/llama.cpp/config.ini` or `llama.cpp/config.ini` under `$XDG_CONFIG_HOME`, `~/.config` by
+  default: llama-server v1.2.0 applies it before its command, so that an `api-key` in it is a
+  second key; the error names the file to remove or rename, and the guard refuses each start of
+  such a model on a file written since ([security.md §3](security.md#3-the-api-key)).
 
 On a running gateway, `up` does nothing when the configuration, address and release are unchanged,
 its binary not replaced since it started, and its `/health` answers, and refuses otherwise: `down`,
@@ -454,12 +463,14 @@ ai-ctl logs qwen3-4b
 ## guard
 
 ```text
-ai-ctl guard --model <ID> [--ram-mib <MIB> --reserve-mib <MIB>] [--container] -- <COMMAND>…
+ai-ctl guard --model <ID> [--ram-mib <MIB> --reserve-mib <MIB>] [--container] [--llama-cpp] -- <COMMAND>…
 ```
 
 Checks that the machine's RAM holds a model, then replaces itself with the model's server, `COMMAND`, in
-a systemd scope of its own ([gpu/ram.md](gpu/ram.md)). The gateway's configuration runs it at the head of
-each model's command; `--help` does not list it.
+a systemd scope of its own ([gpu/ram.md](gpu/ram.md)). With `--llama-cpp` it first refuses the start
+while a configuration file of llama.cpp's own exists, which llama-server would apply before
+`COMMAND`'s options ([security.md §3](security.md#3-the-api-key)). The gateway's configuration runs it at
+the head of each model's command; `--help` does not list it.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -467,10 +478,11 @@ each model's command; `--help` does not list it.
 | `--ram-mib` | unchecked | The RAM the model declares, its `ram_mib`; needs `--reserve-mib` |
 | `--reserve-mib` | unchecked | The RAM kept for everything that is not a model, `ram_reserve_mib`; needs `--ram-mib` |
 | `--container` | off | `COMMAND` runs a container: checked, then run as it is, in no scope |
+| `--llama-cpp` | off | `COMMAND` runs a native build of llama.cpp: not started while `/etc/llama.cpp/config.ini` or the user's `llama.cpp/config.ini` exists; the configuration gives it for each model on such a build |
 
 Exit status: the server's own once it runs; `78` when the RAM left does not hold the model; `1` when the
-RAM, the records or the user's systemd cannot be used. Each refusal is one line on stderr, which llama-swap
-writes to the gateway's log.
+RAM, the records or the user's systemd cannot be used, and when `--llama-cpp` finds a configuration file
+of llama.cpp. Each refusal is one line on stderr, which llama-swap writes to the gateway's log.
 
 ## bench
 

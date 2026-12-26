@@ -9,12 +9,15 @@ use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Error, anyhow};
 
 use crate::application::ports::Launcher;
 use crate::domain::memory::{FIRST_VICTIM, Scope};
+
+use super::gateway_process::llama_cpp_config_files;
 
 /// Where a process says how soon it is stopped when the RAM runs out.
 const OOM_SCORE: &str = "/proc/self/oom_score_adj";
@@ -23,6 +26,12 @@ const OOM_SCORE: &str = "/proc/self/oom_score_adj";
 pub struct SystemdScope;
 
 impl Launcher for SystemdScope {
+    fn llama_cpp_config_files(&self) -> Vec<PathBuf> {
+        // The server takes this process's directory with its place: a
+        // relative path is left for the system to count from there.
+        llama_cpp_config_files(Path::new(""))
+    }
+
     fn launch(&self, scope: Option<&Scope>, command: &[OsString]) -> Error {
         if scope.is_some()
             && let Err(err) = fs::write(OOM_SCORE, FIRST_VICTIM)

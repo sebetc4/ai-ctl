@@ -9,6 +9,7 @@
 //! kernel gave to another program since is not the gateway.
 
 use std::any::Any;
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::net::{IpAddr, Ipv6Addr, SocketAddr, TcpListener};
@@ -53,6 +54,40 @@ const BACKEND_VARIABLES: [&str; 5] = [
 /// second key or its built-in tools among them, and the port and the
 /// routes it takes on Vertex AI.
 const BACKEND_VARIABLE_PREFIXES: [&str; 2] = ["LLAMA_ARG_", "AIP_"];
+
+/// llama.cpp's configuration file for every user of the machine.
+const LLAMA_CPP_SYSTEM_CONFIG: &str = "/etc/llama.cpp/config.ini";
+
+/// Where llama-server v1.2.0 looks for the configuration files it applies
+/// before its variables and its command, in its order
+/// (`common_params_apply_system_config`): the machine's, then the user's,
+/// under `$XDG_CONFIG_HOME`, or under `$HOME/.config` when that one is unset
+/// or empty. It takes either variable as it is, a relative path counting
+/// from `dir`, where the server runs. With neither, llama-server asks the
+/// system for the user's home, and ai-ctl runs no command.
+fn llama_cpp_config_paths(var: impl Fn(&str) -> Option<OsString>, dir: &Path) -> Vec<PathBuf> {
+    let set = |name: &str| {
+        var(name)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+    };
+    let config_home =
+        set("XDG_CONFIG_HOME").or_else(|| set("HOME").map(|home| home.join(".config")));
+    let user = config_home.map(|home| dir.join(home).join("llama.cpp/config.ini"));
+    std::iter::once(PathBuf::from(LLAMA_CPP_SYSTEM_CONFIG))
+        .chain(user)
+        .collect()
+}
+
+/// Those of [`llama_cpp_config_paths`] that exist for a llama-server started
+/// in `dir` with this process's environment.
+pub(super) fn llama_cpp_config_files(dir: &Path) -> Vec<PathBuf> {
+    let mut files = llama_cpp_config_paths(|name| std::env::var_os(name), dir);
+    // As llama-server's own test, `std::filesystem::exists`: a directory
+    // is there, a link to nothing is not.
+    files.retain(|file| file.exists());
+    files
+}
 
 /// The gateway's files: its record and configuration in `dir`, its log in
 /// `logs_dir`; the file of the API key it is started with; and `guard`,
@@ -217,6 +252,10 @@ impl GatewayProcess for LocalGateway {
             api_key: self.key.path(),
             guard: &self.guard,
         }
+    }
+
+    fn llama_cpp_config_files(&self) -> Vec<PathBuf> {
+        llama_cpp_config_files(&self.dir)
     }
 
     fn start(
@@ -569,6 +608,49 @@ mod tests {
             binary: binary.to_owned(),
             listen: "127.0.0.1:8080".parse().unwrap(),
         }
+    }
+
+    #[test]
+    fn llama_servers_configuration_files_are_looked_for_where_it_reads_them() {
+        let paths = |vars: &[(&str, &str)]| {
+            let found = llama_cpp_config_paths(
+                |name| {
+                    let (_, value) = vars.iter().find(|(variable, _)| *variable == name)?;
+                    Some(OsString::from(value))
+                },
+                Path::new("/state/gateway"),
+            );
+            found
+                .iter()
+                .map(|path| path.to_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        const SYSTEM: &str = "/etc/llama.cpp/config.ini";
+        const UNDER_HOME: &str = "/home/user/.config/llama.cpp/config.ini";
+        assert_eq!(paths(&[("HOME", "/home/user")]), [SYSTEM, UNDER_HOME]);
+        assert_eq!(
+            paths(&[("HOME", "/home/user"), ("XDG_CONFIG_HOME", "/cfg")]),
+            [SYSTEM, "/cfg/llama.cpp/config.ini"]
+        );
+        assert_eq!(
+            paths(&[("HOME", "/home/user"), ("XDG_CONFIG_HOME", "")]),
+            [SYSTEM, UNDER_HOME]
+        );
+        // ai-ctl's own directories leave a relative path aside; llama-server
+        // reads it from the directory it runs in.
+        assert_eq!(
+            paths(&[("HOME", "/home/user"), ("XDG_CONFIG_HOME", "cfg")]),
+            [SYSTEM, "/state/gateway/cfg/llama.cpp/config.ini"]
+        );
+        assert_eq!(
+            paths(&[("HOME", "home/user")]),
+            [
+                SYSTEM,
+                "/state/gateway/home/user/.config/llama.cpp/config.ini"
+            ]
+        );
+        assert_eq!(paths(&[("HOME", "")]), [SYSTEM]);
+        assert_eq!(paths(&[]), [SYSTEM]);
     }
 
     #[test]

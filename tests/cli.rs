@@ -705,3 +705,89 @@ fn status_tells_the_ram_and_warns_of_what_it_cannot_read() {
         "{stdout}"
     );
 }
+
+/// The detail of `doctor`'s check of llama.cpp's configuration files, run
+/// with `vars` alone on the fixtures' inventory, installed where `vars` put
+/// it.
+fn llama_cpp_config_detail(inventory_dir: &Path, vars: &[(&str, &Path)]) -> String {
+    fs::create_dir_all(inventory_dir).unwrap();
+    let inventory = include_str!("fixtures/inventory.toml");
+    fs::write(inventory_dir.join("inventory.toml"), inventory).unwrap();
+    let output = output(
+        process::Command::new(env!("CARGO_BIN_EXE_ai-ctl"))
+            .args(["doctor", "--json"])
+            .env_clear()
+            .envs(vars.iter().copied()),
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let checks = report["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|section| section["checks"].as_array().unwrap());
+    let check = checks
+        .into_iter()
+        .find(|check| check["name"] == "llama.cpp's config.ini")
+        .unwrap_or_else(|| panic!("{report}"));
+    format!(
+        "{}: {}",
+        check["status"].as_str().unwrap(),
+        check["detail"].as_str().unwrap()
+    )
+}
+
+#[test]
+fn doctor_fails_on_a_configuration_file_llama_server_would_find() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let inventory_dir = home.join(".config/ai-ctl");
+    let vars = [("HOME", home)];
+    let file = home.join(".config/llama.cpp/config.ini");
+    let named = file.to_str().unwrap();
+    let detail = || llama_cpp_config_detail(&inventory_dir, &vars);
+
+    assert!(!detail().contains(named), "{}", detail());
+
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(home.join("nowhere"), &file).unwrap();
+    assert!(!detail().contains(named), "{}", detail());
+
+    fs::remove_file(&file).unwrap();
+    fs::write(&file, "api-key = second\n").unwrap();
+    assert!(detail().starts_with("fail: "), "{}", detail());
+    assert!(detail().contains(named), "{}", detail());
+    let empty = [("HOME", home), ("XDG_CONFIG_HOME", Path::new(""))];
+    let with_an_empty_variable = llama_cpp_config_detail(&inventory_dir, &empty);
+    assert_eq!(with_an_empty_variable, detail());
+
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    assert!(detail().starts_with("fail: "), "{}", detail());
+    assert!(detail().contains(named), "{}", detail());
+}
+
+#[test]
+fn doctor_looks_for_llama_servers_configuration_file_under_xdg_config_home_as_it_does() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let elsewhere = home.join("elsewhere");
+    let file = elsewhere.join("llama.cpp/config.ini");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, "").unwrap();
+    let vars = [("HOME", home), ("XDG_CONFIG_HOME", elsewhere.as_path())];
+    let detail = llama_cpp_config_detail(&elsewhere.join("ai-ctl"), &vars);
+    assert!(detail.starts_with("fail: "), "{detail}");
+    assert!(detail.contains(file.to_str().unwrap()), "{detail}");
+
+    // A relative path: ai-ctl's own files go under `HOME`, and llama-server
+    // counts it from the gateway's directory, where it runs.
+    let relative = [("HOME", home), ("XDG_CONFIG_HOME", Path::new("cfg"))];
+    let read = home.join(".local/state/ai-ctl/gateway/cfg/llama.cpp/config.ini");
+    let detail = llama_cpp_config_detail(&home.join(".config/ai-ctl"), &relative);
+    assert!(!detail.contains(read.to_str().unwrap()), "{detail}");
+    fs::create_dir_all(read.parent().unwrap()).unwrap();
+    fs::write(&read, "").unwrap();
+    let detail = llama_cpp_config_detail(&home.join(".config/ai-ctl"), &relative);
+    assert!(detail.starts_with("fail: "), "{detail}");
+    assert!(detail.contains(read.to_str().unwrap()), "{detail}");
+}

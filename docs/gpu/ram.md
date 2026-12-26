@@ -61,7 +61,8 @@ warns of.
 is not, since the kernel takes it back when a program needs RAM.
 
 A RAM that cannot be read, a record that cannot be written or a `systemd-run` that fails refuses the
-start too, with its reason.
+start too, with its reason. So does, before the RAM is read, a configuration file of llama.cpp's own for
+a server of a native build of llama.cpp ([security.md §3](../security.md#3-the-api-key)).
 
 **A model in a container** is checked and marked, by podman's `--oom-score-adj`, but neither limited nor
 counted for the starts that follow: podman puts its server in a group of its own.

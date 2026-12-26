@@ -12,9 +12,10 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 
 use crate::domain::gateway::{OLDEST, PINNED, Release, Sha256};
-use crate::domain::gateway_config::{CONTAINER_PREFIX, ModelEntry};
-use crate::domain::inventory::{check_id, is_pinned};
+use crate::domain::gateway_config::{CONTAINER_PREFIX, ModelEntry, llama_cpp_config_fault};
+use crate::domain::inventory::{Inventory, check_id, is_pinned};
 use crate::domain::machine::{Gpu, GpuProcess, Probed};
+use crate::domain::recipe::LLAMA_CPP;
 
 use super::gateway_config::{Configurator, Prepared};
 use super::ports::{
@@ -313,6 +314,9 @@ impl Lifecycle<'_> {
             .any(ModelEntry::runs_in_a_scope)
         {
             self.user_systemd()?;
+        }
+        if let Some((fault, remedy)) = refused_llama_cpp_config(self.gateway, &prepared.inventory) {
+            bail!("{fault}; {remedy}, then run `ai-ctl up` again");
         }
         for image in &prepared.images {
             if !is_pinned(image) {
@@ -1000,6 +1004,20 @@ pub fn live_record(gateway: &dyn GatewayProcess) -> Result<Option<GatewayRecord>
     })
 }
 
+/// Why no gateway starts on `inventory` and what to do about it, while a
+/// model runs on a native build of llama.cpp and a configuration file of
+/// llama.cpp's own exists where the gateway's servers look for them. A
+/// server in a container reads the image's files, not the machine's.
+pub fn refused_llama_cpp_config(
+    gateway: &dyn GatewayProcess,
+    inventory: &Inventory,
+) -> Option<(String, String)> {
+    if inventory.models_on(LLAMA_CPP.project).is_empty() {
+        return None;
+    }
+    llama_cpp_config_fault(&gateway.llama_cpp_config_files())
+}
+
 /// Warns, the warning opening with `consequence`, when `reading` holds no
 /// GPU.
 fn warn_unread(reading: &Probed<Gpu>, consequence: &str, events: &mut dyn FnMut(Event)) {
@@ -1074,7 +1092,7 @@ mod tests {
         ClosedPipe, FakeApi, FakeBuilds, FakeContainers, FakeGateway, FakeInventory, FakePorts,
         FakeProcesses, FakeProtection, FakeReleases, Logged, OTHER_DIGEST, SWAP_BINARY,
         ScriptedGpu, advance, broken_pipe, gpu, gpu_running, inventory, inventory_parts, listen,
-        now, record,
+        now, on_basalt, record,
     };
     use crate::domain::build::{Build, BuildId};
     use crate::domain::inventory::{
@@ -1550,6 +1568,54 @@ mod tests {
             "{error}"
         );
         assert_eq!(world.gateway.started.get(), 0);
+    }
+
+    const SYSTEM_CONFIG: &str = "/etc/llama.cpp/config.ini";
+    const USER_CONFIG: &str = "/home/user/.config/llama.cpp/config.ini";
+
+    #[test]
+    fn up_starts_no_gateway_while_a_native_llama_server_would_apply_a_configuration_file() {
+        let mut world = World::new();
+        world.gateway.llama_cpp_config_files = vec![SYSTEM_CONFIG.into()];
+        assert_eq!(
+            message(world.up().0),
+            "llama-server applies /etc/llama.cpp/config.ini before its command: an `api-key` \
+             there is a second key, and an option the inventory does not give a model is taken \
+             from there; remove or rename /etc/llama.cpp/config.ini, then run `ai-ctl up` again"
+        );
+        assert_eq!(world.gateway.started.get(), 0);
+
+        world.gateway.llama_cpp_config_files = vec![SYSTEM_CONFIG.into(), USER_CONFIG.into()];
+        let both = message(world.up().0);
+        assert!(
+            both.ends_with(
+                "; remove or rename /etc/llama.cpp/config.ini and \
+                 /home/user/.config/llama.cpp/config.ini, then run `ai-ctl up` again"
+            ),
+            "{both}"
+        );
+        assert_eq!(world.gateway.started.get(), 0);
+
+        world.gateway.llama_cpp_config_files.clear();
+        world.up().0.unwrap();
+        assert_eq!(world.gateway.started.get(), 1);
+    }
+
+    #[test]
+    fn a_configuration_file_of_llama_cpp_stops_no_gateway_whose_models_run_elsewhere() {
+        // A container has the image's `/etc` and home.
+        let mut world = on_images(&[PINNED_IMAGE]);
+        world.gateway.llama_cpp_config_files = vec![USER_CONFIG.into()];
+        world.up().0.unwrap();
+        assert_eq!(world.gateway.started.get(), 1);
+        // Basalt's server reads no such file.
+        let mut world = World::new();
+        let mut parts = inventory_parts("/models");
+        on_basalt(&mut world.builds, &mut parts);
+        world.inventory = FakeInventory(Ok(Some(Inventory::new(parts).unwrap())));
+        world.gateway.llama_cpp_config_files = vec![USER_CONFIG.into()];
+        world.up().0.unwrap();
+        assert_eq!(world.gateway.started.get(), 1);
     }
 
     #[test]

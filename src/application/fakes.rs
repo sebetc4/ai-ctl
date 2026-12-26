@@ -775,6 +775,7 @@ pub struct FakeGateway {
     pub dir: Option<&'static str>,
     /// ai-ctl's program, [`server_files`]' when unset.
     pub program: Option<&'static str>,
+    pub llama_cpp_config_files: Vec<PathBuf>,
 }
 
 /// The fake gateway's directory.
@@ -884,6 +885,9 @@ impl GatewayProcess for FakeGateway {
             guard: self.program.map_or(files.guard, Path::new),
             ..files
         }
+    }
+    fn llama_cpp_config_files(&self) -> Vec<PathBuf> {
+        self.llama_cpp_config_files.clone()
     }
 
     fn start(
@@ -1069,9 +1073,13 @@ pub type Launched = (Option<Scope>, Vec<OsString>);
 #[derive(Default)]
 pub struct FakeLauncher {
     pub launched: RefCell<Vec<Launched>>,
+    pub llama_cpp_config_files: Vec<PathBuf>,
 }
 
 impl Launcher for FakeLauncher {
+    fn llama_cpp_config_files(&self) -> Vec<PathBuf> {
+        self.llama_cpp_config_files.clone()
+    }
     fn launch(&self, scope: Option<&Scope>, command: &[OsString]) -> anyhow::Error {
         self.launched
             .borrow_mut()

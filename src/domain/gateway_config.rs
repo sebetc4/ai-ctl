@@ -205,6 +205,9 @@ pub struct ModelEntry {
 /// The guard's flag for a server in a container, which podman puts in a
 /// group of its own.
 const IN_A_CONTAINER: &str = "--container";
+/// The guard's flag for a server of a native build of llama.cpp, which no
+/// configuration file of llama.cpp's own may change.
+const ON_LLAMA_CPP: &str = "--llama-cpp";
 
 impl ModelEntry {
     /// Whether the guard starts its server in a scope of the user's systemd.
@@ -526,10 +529,31 @@ fn entry(
     })
 }
 
+/// Why no server of a native build of llama.cpp starts while `files`, the
+/// configuration files of llama.cpp's own that exist where it looks for
+/// them, are there, and what to do about it; `None` without one.
+/// llama-server v1.2.0 applies such a file before its variables and its
+/// command, and has no flag that turns it off.
+pub fn llama_cpp_config_fault(files: &[PathBuf]) -> Option<(String, String)> {
+    if files.is_empty() {
+        return None;
+    }
+    let files: Vec<String> = files.iter().map(|file| lossy(file)).collect();
+    let files = files.join(" and ");
+    Some((
+        format!(
+            "llama-server applies {files} before its command: an `api-key` there is a second \
+             key, and an option the inventory does not give a model is taken from there"
+        ),
+        format!("remove or rename {files}"),
+    ))
+}
+
 /// What each command starts with: ai-ctl's `guard`, which gives its place to
 /// the server that follows it, so that llama-swap holds the server's own
 /// process. It checks the machine's RAM when the model declares what it
-/// needs and the inventory what it keeps free.
+/// needs and the inventory what it keeps free, and that no configuration
+/// file of llama.cpp's own exists when the server is a native build of it.
 fn guard(
     inventory: &Inventory,
     model: &Model,
@@ -548,6 +572,9 @@ fn guard(
     }
     if in_a_container {
         words.push(IN_A_CONTAINER.to_owned());
+    }
+    if inventory.runs_on(model, LLAMA_CPP.project) {
+        words.push(ON_LLAMA_CPP.to_owned());
     }
     words.push("--".to_owned());
     words
@@ -2228,7 +2255,7 @@ ui:
 models:
   "qwen":
     cmd: |
-      /bin/ai-ctl guard --model qwen --
+      /bin/ai-ctl guard --model qwen --llama-cpp --
       /data/builds/llama.cpp/b11538/llama-server
       --host 127.0.0.1
       --port ${PORT}
@@ -2258,7 +2285,7 @@ models:
     evict_cost: 22733
   "fast-1.0":
     cmd: |
-      /bin/ai-ctl guard --model fast-1.0 --
+      /bin/ai-ctl guard --model fast-1.0 --llama-cpp --
       /data/builds/llama.cpp/b11538/llama-server
       --host 127.0.0.1
       --port ${PORT}
@@ -2476,19 +2503,49 @@ routing:
             parts.gateway.ram_reserve_mib = ram_reserve_mib;
             parts
         };
-        let unchecked = "/bin/ai-ctl guard --model qwen --";
+        let unchecked = "/bin/ai-ctl guard --model qwen --llama-cpp --";
         assert_eq!(guard(with(parts(), None, None)), unchecked);
         assert_eq!(guard(with(parts(), Some(11801), None)), unchecked);
         assert_eq!(guard(with(parts(), None, Some(8192))), unchecked);
         assert_eq!(
             guard(with(parts(), Some(11801), Some(8192))),
-            "/bin/ai-ctl guard --model qwen --ram-mib 11801 --reserve-mib 8192 --"
+            "/bin/ai-ctl guard --model qwen --ram-mib 11801 --reserve-mib 8192 --llama-cpp --"
         );
 
         assert_eq!(
             guard(with(in_a_container(), Some(11801), Some(8192))),
             "/bin/ai-ctl guard --model qwen --ram-mib 11801 --reserve-mib 8192 --container --"
         );
+    }
+
+    #[test]
+    fn the_guard_is_told_which_servers_are_native_builds_of_llama_cpp() {
+        // The models whose guard is told, then the others.
+        let told = |parts: InventoryParts, runtimes: &BTreeMap<String, Runtime>| {
+            let inventory = Inventory::new(parts).unwrap();
+            let config = generate(&inventory, runtimes, GPU_MIB, server_files()).unwrap();
+            let (told, untold): (Vec<ModelEntry>, Vec<ModelEntry>) = config
+                .models
+                .into_iter()
+                .partition(|model| model.guard.iter().any(|word| word == "--llama-cpp"));
+            let ids = |models: Vec<ModelEntry>| -> Vec<String> {
+                models.into_iter().map(|model| model.id).collect()
+            };
+            (ids(told), ids(untold))
+        };
+        assert_eq!(told(parts(), &runtimes()), (vec!["qwen".into()], vec![]));
+        // An image has its own `/etc` and home.
+        assert_eq!(
+            told(in_a_container(), &runtimes()),
+            (vec![], vec!["qwen".into()])
+        );
+        let (parts, runtimes) = on_basalt();
+        assert_eq!(
+            told(parts, &runtimes),
+            (vec!["qwen".into()], vec!["qwen4-35b-a3b-basalt".into()])
+        );
+        let (parts, runtimes) = audio_and_image();
+        assert_eq!(told(parts, &runtimes).0, Vec::<String>::new());
     }
 
     #[test]

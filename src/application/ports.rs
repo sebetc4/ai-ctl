@@ -414,6 +414,10 @@ pub trait GatewayProcess {
     fn config(&self) -> Result<Option<String>>;
     /// Where the files its models' servers read are.
     fn server_files(&self) -> ServerFiles<'_>;
+    /// The configuration files of llama.cpp that exist where a llama-server
+    /// the gateway starts natively looks for them, the one of every user
+    /// first.
+    fn llama_cpp_config_files(&self) -> Vec<PathBuf>;
     /// Writes `config` and `files`, then starts `binary` on it, listening on
     /// `listen`, detached from the terminal, its output in a new log; and
     /// records it.
@@ -502,6 +506,10 @@ pub trait Launcher {
     /// first the machine stops when its RAM runs out, or as it is without a
     /// scope. Returns only when it fails, with why.
     fn launch(&self, scope: Option<&Scope>, command: &[OsString]) -> anyhow::Error;
+    /// The configuration files of llama.cpp that exist where a llama-server
+    /// launched from this process looks for them, the one of every user
+    /// first.
+    fn llama_cpp_config_files(&self) -> Vec<PathBuf>;
 }
 
 /// Whether an address is free to listen on, and who listens on it.

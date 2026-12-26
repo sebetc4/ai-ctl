@@ -561,14 +561,16 @@ impl Inventory {
         self.parts.backends.iter().find(|backend| backend.id == id)
     }
 
+    /// Whether `model` runs on a build of `project`.
+    pub fn runs_on(&self, model: &Model, project: &str) -> bool {
+        built_projects(self.backend(&model.backend)).contains(project)
+    }
+
     /// The ids of the models that run on a build of `project`.
     pub fn models_on(&self, project: &str) -> Vec<&str> {
         self.models()
             .iter()
-            .filter(|model| {
-                let backend = self.backend(&model.backend);
-                built_projects(backend).contains(project)
-            })
+            .filter(|model| self.runs_on(model, project))
             .map(|model| model.id.as_str())
             .collect()
     }

@@ -185,10 +185,22 @@ their upper-case forms (podman-run(1), `--env` and `--http-proxy`), which may ca
 credentials.
 
 llama-server v1.2.0 reads its options from two files as well, before its variables and its
-command: `/etc/llama.cpp/config.ini`, then `llama.cpp/config.ini` under `$XDG_CONFIG_HOME`,
-`~/.config` by default (`common/arg.cpp`). ai-ctl reads neither and takes neither away: an
-`api-key` there is a second key, and an option the model's command does not give is the file's.
-Keep no such file on a machine ai-ctl serves from.
+command, and no option of its own turns that off: `/etc/llama.cpp/config.ini`, then
+`llama.cpp/config.ini` under `$XDG_CONFIG_HOME`, or under `~/.config` when that variable is unset
+or empty (`common/arg.cpp`). An `api-key` there is a second key, and an option the model's command
+does not give is the file's. So while either file exists and a model runs on a native build of
+llama.cpp, `up` starts no gateway and `doctor` fails, each naming the file to remove or rename.
+The guard at the head of such a model's command looks again each time llama-swap starts its
+server: a file written while the gateway runs stops that start, the reason in the gateway's log,
+and the client's request fails as on a start the RAM does not hold, the next one trying again
+([gpu/ram.md](gpu/ram.md#when-a-start-is-refused)). A directory at the path counts as the file,
+and a link to nothing does not, as for llama-server. A model in a container is not concerned: its
+server reads the image's files, not the machine's. ai-ctl looks for the user's file where
+llama-server does, which takes `$XDG_CONFIG_HOME` as it is (`common/common.cpp`): the guard, in
+the environment and the directory its server takes after it, leaves a relative path there to
+count from that directory; `up` and `doctor`, in the environment they run in, which `up` passes
+on to llama-swap, count it from the gateway's directory, `~/.local/state/ai-ctl/gateway`, where
+`up` starts llama-swap.
 
 ### What It Guards
 
@@ -662,7 +674,7 @@ and the configuration directory keep the umask's mode: they hold no secret.
 ## Sources
 
 - [llama-swap](https://github.com/mostlygeek/llama-swap) at v285: [its routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go), [the key and Basic credentials, `internal/server/auth.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/auth.go), [the UI's session, `internal/server/ui_auth.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/ui_auth.go), [an upstream's CORS headers, `internal/swaputil/cors.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/swaputil/cors.go), [its guide *CORS and browser access*](https://github.com/mostlygeek/llama-swap/blob/v285/docs/kb/guides/api-integration/cors.md)
-- [llama.cpp](https://github.com/ggml-org/llama.cpp) at v1.2.0: [`tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp) for the public routes, the key and the `AIP_*` variables, [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/common/arg.cpp) for where the key and the options are read from, its `config.ini` files among them, [`tools/server/server-common.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-common.cpp) for a router's child
+- [llama.cpp](https://github.com/ggml-org/llama.cpp) at v1.2.0: [`tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp) for the public routes, the key and the `AIP_*` variables, [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/common/arg.cpp) for where the key and the options are read from, its `config.ini` files among them, [`common/common.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/common/common.cpp) for the directory of the user's, [`tools/server/server-common.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-common.cpp) for a router's child
 - [stable-diffusion.cpp — `examples/server/server_access.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/server_access.cpp) and [its API](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/api.md), [what `ffmpeg` reads and encodes, `docs/dgl.md`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/docs/dgl.md) and [`src/dgl/ops/ffmpeg.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/src/dgl/ops/ffmpeg.cpp), at `master-1307-0a45f1e`
 - [whisper.cpp — its server's default headers and its device's variable, `examples/server/server.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/server.cpp), [the encoder a variable names, `src/whisper.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/src/whisper.cpp) and [`src/aneforge/whisper-aneforge.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/src/aneforge/whisper-aneforge.cpp), and [its cpp-httplib's socket options, `examples/server/httplib.h`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/httplib.h), at v1.9.6
 - [audio.cpp — its server's dispatch, `app/server/request_dispatch.h`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/app/server/request_dispatch.h), at v0.9.9
