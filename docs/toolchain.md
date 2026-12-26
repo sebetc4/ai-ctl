@@ -229,7 +229,9 @@ says what each option does.
   newer GPU (driver 620.85.02); while the daemon does not run, Dynamic Boost is off. `doctor`
   warns when the service is enabled and does not run, as when it ended while the machine started,
   with the command that starts it again, `sudo systemctl restart nvidia-powerd`, and skips the
-  check where no such service is enabled, as on a desktop. As an example, on an RTX 5090 Laptop,
+  check where no such service is enabled. RPM Fusion's driver enables the service by its preset on
+  every machine it is installed on, a desktop included, where NVIDIA supports no Dynamic Boost:
+  there, `sudo systemctl disable nvidia-powerd` takes the check away. As an example, on an RTX 5090 Laptop,
   `nvidia-smi --query-gpu=power.default_limit,power.max_limit --format=csv` gives a default limit
   of 95 W and a maximum of 175 W, and a bench run draws 152 W with the service running
   ([bench.md](bench.md#reading-a-run)).
