@@ -6,7 +6,7 @@ endpoints, the stable-diffusion-webui API and job routes of its own, which make 
 ai-ctl builds it, `ai-ctl build stable-diffusion.cpp`, and the gateway serves the inventory's
 `sd-server` models with it. This document says how it builds, runs, gets ready and answers, and
 what guards it. What it says of stable-diffusion.cpp is read at `master-1307-0a45f1e`, with
-ai-ctl's three patches applied, and what it says of llama-swap at v285, the release ai-ctl pins.
+ai-ctl's three patches applied, and what it says of llama-swap at v286, the release ai-ctl pins.
 
 ---
 
@@ -159,11 +159,13 @@ ai-ctl's three patches applied, and what it says of llama-swap at v285, the rele
   - `POST /v1/images/generations`, `/v1/images/edits`, `/sdapi/v1/txt2img` and
     `/sdapi/v1/img2img` are routed by the `model` of their body: llama-swap stops the model in the
     way, starts the one named and forwards the request.
-  - **A video is asked by `POST /upstream/<model>/sdcpp/v1/vid_gen?wait=true`.** llama-swap has
-    no video route that reads the model from the body. By `/upstream/<model>/…` the submission
-    reaches the server, whose `poll_url` lacks the `/upstream/<model>` a client must put back.
-  - **llama-swap does not see a job run**: it counts the requests in flight, and a job has none
-    between two polls. Another client's request for a model that does not fit the card beside it stops
+  - **A video is asked by `POST /upstream/<model>/sdcpp/v1/vid_gen?wait=true`.** llama-swap's
+    own video route, `/v1/videos`, forwards OpenAI's video API, which `sd-server` has no route
+    for: the model is started and the server's 404 comes back. By `/upstream/<model>/…` the
+    submission reaches the server, whose `poll_url` lacks the `/upstream/<model>` a client must
+    put back.
+  - **llama-swap does not see a job run**: it follows the jobs of its own `/v1/videos` alone,
+    and otherwise counts the requests in flight, of which a job has none between two polls. Another client's request for a model that does not fit the card beside it stops
     the job's server at once, the job lost, and so does its `ttl` when nobody polls. An image asked by
     `/v1/images/generations` has no such fault, its request staying open; with `?wait=true` a
     job's request stays open too, so that another client's request waits for the clip, and the
@@ -228,5 +230,5 @@ Read in OpenWebUI 0.13.0, in its images router (Sources). How to set OpenWebUI i
 ## Sources
 
 - [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) at `master-1307-0a45f1e`: [the server's API, `examples/server/api.md`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/api.md), [its key and origins, `examples/server/server_access.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/server_access.cpp), [its options, `examples/common/common.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/common/common.cpp), [`examples/server/runtime.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/runtime.cpp), [its jobs and the idle unloading, `examples/server/async_jobs.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/async_jobs.cpp) and [`examples/common/dgl_model_sources.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/common/dgl_model_sources.cpp), [its backends and memory, `docs/guides/backend.md`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/docs/guides/backend.md), [DGL, `docs/dgl.md`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/docs/dgl.md), and a page a model family under [`docs/models/`](https://github.com/leejet/stable-diffusion.cpp/tree/master-1307-0a45f1e/docs/models)
-- [llama-swap](https://github.com/mostlygeek/llama-swap) at v285: [its routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go), [`/upstream/<model>/…` and `upstream.ignorePaths`, `internal/server/api.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/api.go), [a model's proxy, its requests in flight and its `ttl`, `internal/process/process_command.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/process/process_command.go), [when a request stops another model, `internal/router/scheduler/fifo.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/router/scheduler/fifo.go), [the CORS headers it removes, `internal/swaputil/cors.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/swaputil/cors.go)
+- [llama-swap](https://github.com/mostlygeek/llama-swap) at v286: [its routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/server.go), [its video route and the jobs it follows, `internal/server/videos.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/videos.go), [`/upstream/<model>/…` and `upstream.ignorePaths`, `internal/server/api.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/api.go), [a model's proxy, its requests in flight and its `ttl`, `internal/process/process_command.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/process/process_command.go), [when a request stops another model, `internal/router/scheduler/fifo.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/router/scheduler/fifo.go), [the CORS headers it removes, `internal/swaputil/cors.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/swaputil/cors.go)
 - [OpenWebUI](https://github.com/open-webui/open-webui) at `v0.13.0`: [`backend/open_webui/routers/images.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/routers/images.py), its images router; [`backend/open_webui/config.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/config.py), its settings' defaults; [`backend/open_webui/tools/builtin.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/tools/builtin.py), the chat model's image tools

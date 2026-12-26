@@ -5,7 +5,7 @@ shares and the clients, with the reason for each. Each engine's build, arguments
 in [llm/](llm/README.md), a model's way into the inventory in [models.md](models.md), how the stack
 is measured in [bench.md](bench.md), how the machine is set up in [toolchain.md](toolchain.md), and
 how the card is shared with the speech and image models in
-[gpu/llama-swap.md](gpu/llama-swap.md). What it says of llama-swap is read at v285, the release
+[gpu/llama-swap.md](gpu/llama-swap.md). What it says of llama-swap is read at v286, the release
 ai-ctl pins, of llama-server at llama.cpp v1.2.0, and of OpenCode at v2.6.7.
 
 The models and their settings live in the inventory, `~/.config/ai-ctl/inventory.toml`, which
@@ -252,7 +252,7 @@ OpenWebUI, in a podman container, reaches the gateway at `http://10.0.2.2:8080/v
 
 ## Sources
 
-- [llama-swap](https://github.com/mostlygeek/llama-swap), [the `capacity` router (#1242)](https://github.com/mostlygeek/llama-swap/pull/1242), [configuration reference](https://github.com/mostlygeek/llama-swap/blob/v285/docs/config.example.yaml), [its guide on CORS](https://github.com/mostlygeek/llama-swap/blob/v285/docs/kb/guides/api-integration/cors.md)
+- [llama-swap](https://github.com/mostlygeek/llama-swap), [the `capacity` router (#1242)](https://github.com/mostlygeek/llama-swap/pull/1242), [configuration reference](https://github.com/mostlygeek/llama-swap/blob/v286/docs/config.example.yaml), [its guide on CORS](https://github.com/mostlygeek/llama-swap/blob/v286/docs/kb/guides/api-integration/cors.md)
 - [llama.cpp — llama-server's routes and key, `tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp)
 - [llama.cpp issue #21255 — CUDA 13.2 and IQ3_S](https://github.com/ggml-org/llama.cpp/issues/21255)
 - [Basalt — Qwen4-35B-A3B's routed experts, its guide of the model](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/models/qwen4-35b-a3b.md), at v0.11.0

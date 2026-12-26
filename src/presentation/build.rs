@@ -476,7 +476,7 @@ mod tests {
                 let release = Release::parse(release).unwrap();
                 (release, swap_standing(release))
             }),
-            pinned: Release::parse("v285").unwrap(),
+            pinned: Release::parse("v286").unwrap(),
         }
     }
 
@@ -494,12 +494,12 @@ mod tests {
             found("audio.cpp", "", "v0.9.4", Standing::NotBuilt),
         ];
         assert_eq!(
-            render_outdated(&outdated(projects, Some("v284"))),
+            render_outdated(&outdated(projects, Some("v285"))),
             "llama.cpp             b12111               newest b12177               behind\n\
              whisper.cpp           v1.9.5               newest v1.9.5               current\n\
              stable-diffusion.cpp  master-1024-77b72a2  newest master-1043-0a1b2c3  behind\n\
              audio.cpp             -                    newest v0.9.4               not built\n\
-             llama-swap            v284                 pinned v285                 behind; ai-ctl gateway install\n"
+             llama-swap            v285                 pinned v286                 behind; ai-ctl gateway install\n"
         );
     }
 
@@ -515,10 +515,10 @@ mod tests {
             ),
         ];
         assert_eq!(
-            render_outdated(&outdated(projects, Some("v285"))),
+            render_outdated(&outdated(projects, Some("v286"))),
             "llama.cpp    79e2e74eb1  newest b12177  built from a commit\n\
              whisper.cpp  v1.9.5      newest v1.9.5  off its recipe: v1.9.5 was built without reuse-address.patch\n\
-             llama-swap   v285        pinned v285    current\n"
+             llama-swap   v286        pinned v286    current\n"
         );
     }
 
@@ -533,10 +533,10 @@ mod tests {
             found("whisper.cpp", "v1.9.5", "v1.9.5", Standing::Current),
         ];
         assert_eq!(
-            render_outdated(&outdated(projects, Some("v285"))),
+            render_outdated(&outdated(projects, Some("v286"))),
             "llama.cpp    b12111  newest unknown  cannot read its releases: cannot read the tags: no route\n\
              whisper.cpp  v1.9.5  newest v1.9.5   current\n\
-             llama-swap   v285    pinned v285     current\n"
+             llama-swap   v286    pinned v286     current\n"
         );
     }
 
@@ -546,30 +546,30 @@ mod tests {
             let text = render_outdated(&outdated(vec![], swap));
             text.trim_end().to_owned()
         };
-        assert_eq!(line(Some("v285")), "llama-swap  v285  pinned v285  current");
+        assert_eq!(line(Some("v286")), "llama-swap  v286  pinned v286  current");
         assert_eq!(
-            line(Some("v284")),
-            "llama-swap  v284  pinned v285  behind; ai-ctl gateway install"
+            line(Some("v285")),
+            "llama-swap  v285  pinned v286  behind; ai-ctl gateway install"
         );
         assert_eq!(
-            line(Some("v286")),
-            "llama-swap  v286  pinned v285  ahead of the pin; ai-ctl gateway install goes back to it"
+            line(Some("v287")),
+            "llama-swap  v287  pinned v286  ahead of the pin; ai-ctl gateway install goes back to it"
         );
         assert_eq!(
             line(Some("v266")),
-            "llama-swap  v266  pinned v285  behind, and up needs v267 or later; ai-ctl gateway install"
+            "llama-swap  v266  pinned v286  behind, and up needs v267 or later; ai-ctl gateway install"
         );
         assert_eq!(
             line(None),
-            "llama-swap  -  pinned v285  not installed; ai-ctl gateway install"
+            "llama-swap  -  pinned v286  not installed; ai-ctl gateway install"
         );
-        assert_eq!(PINNED.release, Release::parse("v285").unwrap());
+        assert_eq!(PINNED.release, Release::parse("v286").unwrap());
     }
 
     #[test]
     fn outdated_exits_0_when_each_project_is_current_whatever_llama_swap_is() {
         let current = || vec![found("whisper.cpp", "v1.9.5", "v1.9.5", Standing::Current)];
-        assert_eq!(outdated_status(&outdated(current(), Some("v285"))), 0);
+        assert_eq!(outdated_status(&outdated(current(), Some("v286"))), 0);
         assert_eq!(outdated_status(&outdated(current(), Some("v260"))), 0);
         assert_eq!(outdated_status(&outdated(current(), None)), 0);
         assert_eq!(outdated_status(&outdated(vec![], None)), 0);
@@ -588,7 +588,7 @@ mod tests {
                 found("llama.cpp", "b1", "b2", standing.clone()),
             ];
             assert_eq!(
-                outdated_status(&outdated(projects, Some("v285"))),
+                outdated_status(&outdated(projects, Some("v286"))),
                 4,
                 "{standing:?}"
             );
@@ -605,7 +605,7 @@ mod tests {
                 found: Err("no route".into()),
             },
         ];
-        assert_eq!(outdated_status(&outdated(projects, Some("v285"))), 1);
+        assert_eq!(outdated_status(&outdated(projects, Some("v286"))), 1);
     }
 
     fn updated(project: &str, outcome: UpdateOutcome) -> ProjectUpdate {

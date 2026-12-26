@@ -720,8 +720,8 @@ impl GatewayStore for FakeReleases {
 
 /// The address of the recorded gateway.
 pub const LISTEN: &str = "127.0.0.1:8080";
-/// The binary of [`FakeReleases::current`]`("285")`.
-pub const SWAP_BINARY: &str = "/data/llama-swap/v285/llama-swap";
+/// The binary of [`FakeReleases::current`]`("286")`.
+pub const SWAP_BINARY: &str = "/data/llama-swap/v286/llama-swap";
 
 pub fn listen() -> SocketAddr {
     LISTEN.parse().unwrap()

@@ -2,7 +2,7 @@
 
 Who can reach the gateway and the backends ai-ctl runs, what guards them and what does not, and
 what ai-ctl runs on the user's behalf. What it says of the other projects is read in their sources
-at llama-swap v285, the release ai-ctl pins, llama.cpp v1.2.0, whisper.cpp v1.9.6,
+at llama-swap v286, the release ai-ctl pins, llama.cpp v1.2.0, whisper.cpp v1.9.6,
 stable-diffusion.cpp `master-1307-0a45f1e`, audio.cpp v0.9.9 and Basalt v0.11.0, with ai-ctl's
 patches applied, and of the tools around them at `uv` 0.11.3, podman 5.8.11 and Fedora 44's
 firewalld 2.4.4. How llama-swap and llama-server handle a key is in
@@ -441,7 +441,7 @@ script before running it. `ai-ctl init` never overwrites the installed one.
 
 ### llama-swap Releases
 
-`ai-ctl gateway install` installs the release ai-ctl pins, v285, and no other: llama-swap is
+`ai-ctl gateway install` installs the release ai-ctl pins, v286, and no other: llama-swap is
 updated only through ai-ctl's pin. It downloads the release's archive from llama-swap's GitHub
 releases, over HTTPS only, redirects included, and checks its SHA-256 against the digest ai-ctl
 carries for that release, the only source of trust. That digest was read in the release's
@@ -687,7 +687,7 @@ and the configuration directory keep the umask's mode: they hold no secret.
 
 ## Sources
 
-- [llama-swap](https://github.com/mostlygeek/llama-swap) at v285: [its routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go), [the key and Basic credentials, `internal/server/auth.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/auth.go), [the UI's session, `internal/server/ui_auth.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/ui_auth.go), [an upstream's CORS headers, `internal/swaputil/cors.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/swaputil/cors.go), [its guide *CORS and browser access*](https://github.com/mostlygeek/llama-swap/blob/v285/docs/kb/guides/api-integration/cors.md)
+- [llama-swap](https://github.com/mostlygeek/llama-swap) at v286: [its routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/server.go), [the key and Basic credentials, `internal/server/auth.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/auth.go), [the UI's session, `internal/server/ui_auth.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/ui_auth.go), [an upstream's CORS headers, `internal/swaputil/cors.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/swaputil/cors.go), [its guide *CORS and browser access*](https://github.com/mostlygeek/llama-swap/blob/v286/docs/kb/guides/api-integration/cors.md)
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) at v1.2.0: [`tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp) for the public routes, the key and the `AIP_*` variables, [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/common/arg.cpp) for where the key and the options are read from, its `config.ini` files among them, [`common/common.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/common/common.cpp) for the directory of the user's, [`tools/server/server-common.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-common.cpp) for a router's child
 - [stable-diffusion.cpp — `examples/server/server_access.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/server_access.cpp) and [its API](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/examples/server/api.md), [what `ffmpeg` reads and encodes, `docs/dgl.md`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/docs/dgl.md) and [`src/dgl/ops/ffmpeg.cpp`](https://github.com/leejet/stable-diffusion.cpp/blob/master-1307-0a45f1e/src/dgl/ops/ffmpeg.cpp), at `master-1307-0a45f1e`
 - [whisper.cpp — its server's default headers and its device's variable, `examples/server/server.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/server.cpp), [the encoder a variable names, `src/whisper.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/src/whisper.cpp) and [`src/aneforge/whisper-aneforge.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/src/aneforge/whisper-aneforge.cpp), and [its cpp-httplib's socket options, `examples/server/httplib.h`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/httplib.h), at v1.9.6

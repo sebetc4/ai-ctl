@@ -82,7 +82,7 @@ at `v0.9.9`, with ai-ctl's patch applied.
     `/v1/audio/transcriptions/live/details`, and `POST /v1/audio/transcriptions/details`,
     `/v1/batches/transcriptions` and `/v1/audio/alignments`.
   - `/v1/tasks/unload_models` and `/v1/tasks/unload_all_models`, which empty the server of its
-    model: llama-swap (v285), which follows the server's process, still counts it as running,
+    model: llama-swap (v286), which follows the server's process, still counts it as running,
     and the next request loads it again.
 - **Routes it refuses.** `/v1/models/load` and `/unload` answer 403, the build holding no model
   manager; `/v1/ui/upload` and `/v1/ui/path-status` answer 403 with the UI off, as ai-ctl runs it.
@@ -193,5 +193,5 @@ Read in OpenWebUI 0.13.0, in its audio router (Sources). Its speech-to-text requ
 ## Sources
 
 - [audio.cpp](https://github.com/0xShug0/audio.cpp) at `v0.9.9`: [`app/server/`](https://github.com/0xShug0/audio.cpp/tree/v0.9.9/app/server), its server; [`app/cli/args.cpp`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/app/cli/args.cpp), the options it shares with the CLI; [`docs/gguf.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/gguf.md); [`model_specs/`](https://github.com/0xShug0/audio.cpp/tree/v0.9.9/model_specs), a file a family; its guides of the families of §5, [`qwen3_tts.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/qwen3_tts.md), [`qwen3_asr.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/qwen3_asr.md), [`fish_audio.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/fish_audio.md) and [`voxtral_tts.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/voxtral_tts.md)
-- [llama-swap](https://github.com/mostlygeek/llama-swap) at `v285`: [`internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go), its routes; [`internal/process/process_command.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/process/process_command.go), the process it follows
+- [llama-swap](https://github.com/mostlygeek/llama-swap) at `v286`: [`internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/server.go), its routes; [`internal/process/process_command.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/process/process_command.go), the process it follows
 - [OpenWebUI](https://github.com/open-webui/open-webui) at `v0.13.0`: [`backend/open_webui/routers/audio/__init__.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/routers/audio/__init__.py), its audio router

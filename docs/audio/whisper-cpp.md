@@ -74,7 +74,7 @@ and answers, what guards it, and which models it reads. What it says of whisper.
 - **Stopping.** Once it listens, a first SIGTERM stops it cleanly, with 0.
 - **Behind llama-swap.** Each model runs as
   `whisper-server --host 127.0.0.1 --port ${PORT} --inference-path /v1/audio/transcriptions --model <file>`,
-  then its flags in alphabetical order, `--language auto` among them, with `checkEndpoint: /health`. The gateway (llama-swap v285) routes
+  then its flags in alphabetical order, `--language auto` among them, with `checkEndpoint: /health`. The gateway (llama-swap v286) routes
   `POST /v1/audio/transcriptions` by the multipart form's `model` field. The inventory refuses the
   flags `host`, `port`, `model`, `inference-path` and `request-path`. A flag that is none of the
   long options the server's parser reads at `v1.9.6` is not refused: `doctor` and `up` warn of it
@@ -156,5 +156,5 @@ in [openwebui.md §5](../openwebui.md#5-speech-to-text).
 
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp) at `v1.9.6`: [`examples/server/server.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/server.cpp), [`examples/server/httplib.h`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/server/httplib.h), its HTTP library, [`examples/common-whisper.cpp`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/common-whisper.cpp), its audio decoders, [`models/README.md`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/models/README.md), [`models/download-ggml-model.sh`](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/models/download-ggml-model.sh)
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) at `v1.2.0`: [`tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp), its listener
-- [llama-swap](https://github.com/mostlygeek/llama-swap) at `v285`: [`internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go), its routes
+- [llama-swap](https://github.com/mostlygeek/llama-swap) at `v286`: [`internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/server.go), its routes
 - [OpenWebUI](https://github.com/open-webui/open-webui) at `v0.13.0`: [`backend/open_webui/routers/audio/__init__.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/routers/audio/__init__.py), its audio router; [`backend/open_webui/env.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/env.py); [`src/lib/components/chat/MessageInput/VoiceRecording.svelte`](https://github.com/open-webui/open-webui/blob/v0.13.0/src/lib/components/chat/MessageInput/VoiceRecording.svelte), its recorder

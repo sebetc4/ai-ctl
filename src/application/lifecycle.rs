@@ -1121,7 +1121,7 @@ mod tests {
                 inventory: FakeInventory(Ok(Some(inventory("/models")))),
                 builds: FakeBuilds::current_b11538(),
                 gpu: ScriptedGpu::new(vec![Probed::Found(gpu())]),
-                releases: FakeReleases::current("v285"),
+                releases: FakeReleases::current("v286"),
                 gateway: FakeGateway::default(),
                 processes: FakeProcesses::default(),
                 ports: FakePorts::default(),
@@ -1191,7 +1191,7 @@ mod tests {
     }
 
     fn release() -> Release {
-        Release::parse("v285").unwrap()
+        Release::parse("v286").unwrap()
     }
 
     fn message<T: std::fmt::Debug>(result: Result<T>) -> String {
@@ -1313,7 +1313,7 @@ mod tests {
     fn up_refuses_a_release_off_the_pin_that_no_ai_ctl_checked_against_its_pin() {
         // An older ai-ctl's `--version` installed it against its release's
         // own checksums, or a digest the user gave, and recorded nothing.
-        for release in ["v267", "v284", "v286", "v300"] {
+        for release in ["v267", "v285", "v287", "v300"] {
             let mut world = World::new();
             world.releases = FakeReleases::current(release);
             world.releases.record = None;
@@ -1328,7 +1328,7 @@ mod tests {
         }
         // Installed by an ai-ctl that pins it, which recorded its check.
         let mut world = World::new();
-        world.releases = FakeReleases::current("v286");
+        world.releases = FakeReleases::current("v287");
         world.releases.record = Some(OTHER_DIGEST);
         world.up().0.unwrap();
         assert_eq!(world.gateway.started.get(), 1);
@@ -1336,7 +1336,7 @@ mod tests {
 
     #[test]
     fn up_refuses_a_release_whose_record_cannot_be_read() {
-        for release in ["v284", "v285", "v286"] {
+        for release in ["v285", "v286", "v287"] {
             let mut world = World::new();
             world.releases = FakeReleases::current(release);
             world.releases.digest_fails = true;
@@ -1358,7 +1358,7 @@ mod tests {
             world.releases.record = record;
             assert_eq!(
                 message(world.up().0),
-                "llama-swap v285 was never checked against the digest this ai-ctl pins for it; \
+                "llama-swap v286 was never checked against the digest this ai-ctl pins for it; \
                  run `ai-ctl gateway install`",
                 "{record:?}"
             );
