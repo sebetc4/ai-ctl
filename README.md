@@ -18,7 +18,7 @@ APIs, routing.
 |---|---|
 | `doctor` | The card, the driver, the CUDA toolkit, the compilers, the RAM, the builds, the models' files and the gateway checked, each problem with the command that fixes it |
 | `build` | llama.cpp, whisper.cpp, stable-diffusion.cpp, audio.cpp and Basalt compiled from their releases for the machine's card, each build kept beside the others, one command back to an older one |
-| `gateway install`, `up`, `down` | The llama-swap release ai-ctl pins, checked by its hash; its configuration written from one file, the inventory: each model's command, its VRAM budget, what it can do, and an API key every server asks for; nothing running outside `up` and `down`, and `down` returning once the card is free |
+| `gateway install`, `up`, `down` | The llama-swap release ai-ctl pins, checked by its hash; its configuration written from one file, the inventory: each model's command, its VRAM budget, what it can do, and an API key every server asks for; nothing running outside `up` and `down`, and `down` returning once the gateway's processes have ended |
 | The RAM's guard, at the head of each model's command | A model that declares its RAM started only when the machine holds it, and every model run in a scope of its own that the kernel stops before the desktop: llama-swap decides no start on the RAM |
 | `status`, `logs` | The gateway, its models, the card's memory and the RAM in one reading; the log of every model |
 | `bench` | A chat model measured through the gateway: its speed by depth of context, a fresh prompt, the cache's reuse across an agent's turns, what the gateway adds, with the card's memory, heat and clocks |
@@ -31,7 +31,7 @@ its reason.
 
 | Cards | Engines |
 |---|---|
-| RTX 20, 30 and 40 series | llama.cpp (chat), whisper.cpp (speech to text), audio.cpp (speech, both ways), stable-diffusion.cpp (images and video) |
+| RTX 20, 30 and 40 series | llama.cpp (chat, and embeddings for search on the CPU), whisper.cpp (speech to text), audio.cpp (speech, both ways), stable-diffusion.cpp (images and video) |
 | RTX 50 series | The same, and Basalt (chat), which runs on these cards alone |
 | Older than the RTX 20 series | None: CUDA 13 compiles for none of them, and `doctor` says so |
 
@@ -115,8 +115,8 @@ ai-ctl init --models-dir ~/models
 
 Writes the inventory to `~/.config/ai-ctl/inventory.toml` (`$XDG_CONFIG_HOME` is honoured), with the
 models directory and the RAM to keep for the rest of the machine filled in. The directory must exist.
-It serves no model yet: uncomment one of its examples, one for each engine, each with the cards it runs
-on and its download, or write your own. `init` never overwrites an installed inventory: edit it, or
+It serves no model yet: uncomment one of its examples, each with the cards it runs on and its
+download, or write your own. `init` never overwrites an installed inventory: edit it, or
 move it away to install a new one.
 
 ### Diagnose the machine
@@ -139,7 +139,7 @@ problem. `doctor` never installs anything and never runs `sudo`; it prints the c
 | RAM | The RAM available, with a warning within the inventory's `ram_reserve_mib`; what the guard checks a start with, with a warning when the inventory sets no reserve or a model declares no `ram_mib`; the user's systemd, which makes each server's scope (fails when it does not answer, since no model can start); `earlyoom`, which stops a program when another than a model fills the RAM, with a warning and its commands when it is missing, stopped or waits for the swap to fill, or acts before the RAM available falls to `ram_reserve_mib` ([docs/gpu/ram.md](docs/gpu/ram.md)) |
 | Builds | Each project's current build holds each patch its recipe applies now, each CMake option it sets, at its value, and its Python, was made for the machine's card, and passes its recipe's smoke test (`--version` for llama.cpp), which also catches CUDA libraries removed with a toolkit; a project a model of the inventory runs on without a current build fails, one no model runs on is skipped, and so is each when the inventory cannot be read; a project that does not run on the card, as Basalt on any but an RTX 50, fails with the models that need it |
 | Inventory | The inventory is installed and valid, and every model file it names exists, an `audiocpp_server` model's directory, holding more than `hf download`'s `.cache`, when it names no file, each shard an `sd-server` model's safetensors index names (a `.json` file but its `tokenizer`), within the model's directory, and a model's voices' directory, with the `hf download` command that fetches the missing ones at a pinned commit, to check before use; every flag is one of its server's long options at the release ai-ctl read them at, with a warning naming each that is not, its table and that release ([The Inventory](#the-inventory)) |
-| Gateway | llama-swap is installed (fails without it), at the release ai-ctl pins (warns on one behind it, with `ai-ctl gateway install`, and on one ahead of it, which this ai-ctl was not tested with; fails on one older than v267, which cannot read the configuration, on the pinned release when its directory records no check against the pinned digest, and on another release when its directory records no check by the ai-ctl that pins it, as an older ai-ctl's `--version` installed them); the inventory gives a configuration `up` can write (fails on each value llama-swap cannot read, such as `${` in a flag, or a path a container cannot mount, on a model that needs more than the card's memory, and on a margin that leaves the models none of it, all listed in one check); no configuration file of llama.cpp's own, `/etc/llama.cpp/config.ini` or the user's, exists that a model on a native build of llama.cpp would apply before its command (fails otherwise, since `up` refuses to start); the gateway runs or is stopped, with a warning when it runs on an outdated configuration, when a model it takes for ready holds no model (with `ai-ctl logs <model>`), when whether it does cannot be told (with the reason), or when its record outlived it; the inventory's address is free for `up`; no process an earlier gateway left still runs (fails otherwise, since `up` refuses to start); a "Gateway inspection" warning names what could not be read, such as ai-ctl's containers when podman fails |
+| Gateway | llama-swap is installed (fails without it), at the release ai-ctl pins (warns on one behind it, with `ai-ctl gateway install`, and on one ahead of it, which this ai-ctl was not tested with; fails on one older than v267, which cannot read the configuration, on the pinned release when its directory records no check against the pinned digest, and on another release when its directory records no check by the ai-ctl that pins it, as an older ai-ctl's `--version` installed them); the inventory gives a configuration `up` can write (fails on each value llama-swap cannot read, such as `${` in a flag, or a path a container cannot mount, on a model that needs more than the card's memory, and on a margin that leaves the models none of it, all listed in one check; warns of each model that embeds a file of which cannot be hashed, such as one not downloaded yet, whose vectors then have no identity); no configuration file of llama.cpp's own, `/etc/llama.cpp/config.ini` or the user's, exists that a model on a native build of llama.cpp would apply before its command (fails otherwise, since `up` refuses to start); the gateway runs or is stopped, with a warning when it runs on an outdated configuration, when a model it takes for ready holds no model (with `ai-ctl logs <model>`), when whether it does cannot be told (with the reason), or when its record outlived it; the inventory's address is free for `up`; no process an earlier gateway left still runs (fails otherwise, since `up` refuses to start); a "Gateway inspection" warning names what could not be read, such as ai-ctl's containers when podman fails |
 
 The exit code is 1 when any check fails; warnings do not change it. `--json` prints the same checks
 with a summary and a `healthy` verdict.
@@ -278,7 +278,7 @@ ai-ctl status --json        # the same as one JSON document, for scripts and cli
 ai-ctl logs                 # the gateway's log, every model's output included
 ai-ctl logs -f              # follow it until the gateway stops
 ai-ctl logs qwen3-4b        # one model's output, then live, until Ctrl-C or the gateway stops
-ai-ctl down                 # unload the models and stop llama-swap; returns once their VRAM is free
+ai-ctl down                 # unload the models and stop llama-swap; returns once their processes have ended
 ```
 
 `up` writes the generated configuration and starts llama-swap on the inventory's `listen` address,
@@ -293,7 +293,8 @@ processes an earlier gateway left still run — a gateway killed with SIGKILL le
 running, and a new model would find less memory than its `vram_mib`, or its port taken. `status` lists them
 with the `kill` command that ends them: ai-ctl never stops a backend itself. On a running gateway,
 `up` does nothing when the configuration is unchanged and refuses otherwise; `down`, then `up`,
-applies a changed inventory, build or llama-swap release, or the configuration of another ai-ctl.
+applies a changed inventory, build or llama-swap release, a changed file of a model that embeds, or
+the configuration of another ai-ctl.
 
 Every request that reads data or runs a model needs ai-ctl's API key, which the first `up` creates in
 `~/.local/state/ai-ctl/api-key`, readable by you only; the models' own servers hold it too.
@@ -317,7 +318,7 @@ runs, which `logs <model>` streams.
   logs/gateway.log               its output and its models'; the previous run's is gateway.log.1
 ```
 
-### Use the speech and image models
+### Use the speech, image and search models
 
 The gateway serves them at OpenAI's routes, each request naming its model, here the inventory's
 examples; the key goes to curl on its standard input, so that no command line shows it:
@@ -334,11 +335,16 @@ key | curl -s -H @- -H 'Content-Type: application/json' http://127.0.0.1:8080/v1
 key | curl -s -H @- -H 'Content-Type: application/json' http://127.0.0.1:8080/v1/images/generations \
   -d '{"model": "qwen-image-2.1-turbo", "prompt": "…", "size": "1024x1024", "response_format": "b64_json"}' |
   jq -r '.data[0].b64_json' | base64 -d > image.png
+
+key | curl -s -H @- -H 'Content-Type: application/json' http://127.0.0.1:8080/v1/embeddings \
+  -d '{"model": "embeddinggemma-2", "input": "task: search result | query: a red car"}' |
+  jq -c '.data[0].embedding'
 ```
 
 A model with voices of its own, such as Voxtral, takes one of their names as `voice`; a model that
 clones a voice takes a recording of the inventory's voice library. Each server's routes and options
-are in [docs/audio/](docs/audio/README.md) and [docs/image/](docs/image/README.md).
+are in [docs/audio/](docs/audio/README.md) and [docs/image/](docs/image/README.md), and what a program
+reads of a search model before it builds an index in [docs/stack.md](docs/stack.md) §4.1.
 
 ### Benchmark a model
 
@@ -350,8 +356,8 @@ ai-ctl bench list                                     # the saved runs, oldest f
 ai-ctl bench compare 20261011T154305Z-my-model 20261011T171210Z-my-model
 ```
 
-`bench run` measures a llama-server or Basalt model the running gateway serves, through the gateway, with
-the protocol of [docs/bench.md](docs/bench.md). The prompts are a coding agent's at work on
+`bench run` measures a chat model, of llama-server or Basalt, the running gateway serves, through the
+gateway, with the protocol of [docs/bench.md](docs/bench.md). The prompts are a coding agent's at work on
 ai-ctl's own code, frozen at one commit, fitted to the token with the model's own template and
 tokenizer: two runs send the same tokens, and a request that must miss the prompt cache asks `cache_prompt: false`,
 after an unmeasured request of the same prompt, which leaves llama-server no context to save or
@@ -455,8 +461,8 @@ cache-ram = 1024
 | `[gateway]` | `listen`, the address of the gateway, on the loopback unless `expose = true`; `vram_margin_mib`, the GPU memory left free when the gateway lets models run together; `ram_reserve_mib`, optional, the RAM kept for everything that is not a model: a model that declares its `ram_mib` starts only when the RAM available beside it holds it ([docs/gpu/ram.md](docs/gpu/ram.md)) |
 | `backends` | A unique `id`, a `kind`, named after its server: `llama-server`, `whisper-server`, `sd-server`, `audiocpp_server` or `basalt`; and a `source`: `build` names the project that builds the kind's server, `llama.cpp`, `whisper.cpp`, `stable-diffusion.cpp`, `audio.cpp` or `basalt`; `image`, for `llama-server` only, a container image, best pinned by digest (`<image>:<tag>@sha256:<digest>`), since `up` warns of one named by its tag only |
 | IDs | A letter or a digit, then ASCII letters, digits, `.`, `_` and `-`: an ID names a container |
-| `models` | A unique `id`; a declared `backend`; a `dir` and `files` relative to the models directory, never leaving it; the weights: a `model` file for `llama-server` and `whisper-server`, its pack as `model` for `basalt`, a `model` or a `diffusion-model` for `sd-server`, a `model` file or else the `dir` itself for `audiocpp_server`, which takes no other file; `ctx_size` above zero, required for `llama-server` and `basalt` and refused for the other kinds; `vram_mib` above zero, for every model but one that embeds; `ram_mib`, optional, above zero, the RAM the model holds at its peak, its anonymous and shared memory without the page cache; `ttl` above zero, or absent to keep the model loaded; `concurrency_limit`, optional, above zero, the requests the model takes at once, the next one refused with a 429 where it would otherwise wait; `repo` and `preload` optional |
-| Models that embed | `[models.embedding]` makes a `llama-server` model of a native build one that turns a text into a vector, on the CPU: it takes no `vram_mib`, and runs beside any other model. Its three keys are required, and read by the clients: `dimension`, the vector's, above zero; `document` and `query`, what a client puts before a document's text and before a search's, as the model's card gives them, either one possibly empty. Its `ctx_size` is the longest text it takes. It refuses the flags ai-ctl sets for it, `embeddings`, `device`, `n-gpu-layers`, `batch-size`, `ubatch-size` and `parallel`, and `mmproj-device`, `rerank` and `embd-normalize`, by any of their names ([docs/llm/llama-cpp.md](docs/llm/llama-cpp.md#3-arguments-behind-the-gateway)); the other kinds, and an image, refuse the table |
+| `models` | A unique `id`; a declared `backend`; a `dir` and `files` relative to the models directory, never leaving it; the weights: a `model` file for `llama-server` and `whisper-server`, its pack as `model` for `basalt`, a `model` or a `diffusion-model` for `sd-server`, a `model` file or else the `dir` itself for `audiocpp_server`, which takes no other file; `ctx_size` above zero, required for `llama-server` and `basalt` and refused for the other kinds; `vram_mib` above zero, for every model but one that embeds; `ram_mib`, optional, above zero, the RAM the model holds at its peak, its anonymous and shared memory without the page cache; `ttl` above zero, or absent to keep the model loaded; `concurrency_limit`, optional, above zero, the requests the model takes at once, llama-swap's own 10 when absent: the next one is refused with a 429; `repo` and `preload` optional |
+| Models that embed | `[models.embedding]` makes a `llama-server` model of a native build one that turns a text into a vector, on the CPU: it takes no `vram_mib`, and runs beside any other model. Its three keys are required, and read by the clients: `dimension`, the vector's, above zero; `document` and `query`, what a client puts before a document's text and before a search's, as the model's card gives them, either one possibly empty. Its `ctx_size` bounds the text it takes. It refuses the flags that would undo what they read ([docs/llm/llama-cpp.md](docs/llm/llama-cpp.md#3-arguments-behind-the-gateway)); the other kinds, and an image, refuse the table |
 | `sd-server` models | `output`, `"image"`, the default, or `"video"`; `image_input`, `true` by default, `false` for a model that takes no image. A client reads both in the model's capabilities; the other kinds refuse them |
 | `audiocpp_server` models | `family`, required, such as `qwen3_tts`; `task` and `mode`, optional; `[models.session_options]`, strings, finite numbers or booleans, such as `"qwen3_tts.weight_type" = "q8_0"`; `voices`, a directory of reference voices relative to the models directory. ai-ctl writes them into the configuration the server reads; the other kinds refuse them |
 | Flags | Long names without the leading dashes, as the server spells them: `llama-server`'s with `-`, never `_`, since it reads `_` as `-`; a string, which cannot start with `-`, a finite number, never `nan` or `inf`, or a boolean. A file flag cannot be repeated in `flags`, and the flags ai-ctl sets are refused: `host`, `port`, `alias`, `metrics`, `ctx-size`, `model`, `api-key` and `api-key-file` for `llama-server`, with those that would give it another model, `hf-repo`, `docker-repo`, `model-url`, `mmproj-url` and its presets, `embd-gemma-default`, `fim-qwen-1.5b-default`, `fim-qwen-3b-default`, `fim-qwen-7b-default`, `fim-qwen-7b-spec`, `fim-qwen-14b-spec`, `fim-qwen-30b-default`, `gpt-oss-20b-default`, `gpt-oss-120b-default`, `vision-gemma-4b-default` and `vision-gemma-12b-default`, move its routes or its listener, `api-prefix`, `ssl-key-file`, `ssl-cert-file`, `reuse-port` and `connect`, unload its model by itself, `sleep-idle-seconds`, or give a request holding the key more than the model, `tools`, `agent`, `mcp-servers-config`, `mcp-servers-json`, `ui-mcp-proxy`, `webui-mcp-proxy` and `media-allow-private-urls` ([docs/llm/llama-cpp.md](docs/llm/llama-cpp.md)); `host`, `port`, `model`, `inference-path` and `request-path` for `whisper-server`, which gets `language = "auto"` unless a table sets it; `listen-ip`, `listen-port`, `eager-load`, `model`, `diffusion-model`, `model-dir`, which would give its model routes other files to load, `api-key`, `api-key-file` and `weight-residency-ttl`, its own unloading of an idle model's weights, for `sd-server`; `config`, `model`, `model-id`, `family`, `task`, `mode`, `session-option`, `moe-policy`, `moe-cpu-share`, `moe-disk-experts`, `moe-pin-experts`, `moe-expert-cache-size`, `moe-disk-expert-read-threads` and `moe-cpu-expert-layers`, each of them one session option, `voice-dir`, `host`, `port`, `no-ui`, `ui`, `ui-management` and `idle-unload-ms`, its own unloading, for `audiocpp_server`, whose model, session options and voices come from the entry's own fields; `model`, `python`, `engine-bin`, `host`, `port`, `listen-fd`, `alias`, `api-key`, `api-key-file`, `max-context`, `health-loading`, `image-remote-only`, `config`, `web-host`, `web-port`, `idle-unload`, `idle-sleep`, `lazy`, `model-cache-mib`, `max-loaded-models` and `mock-engine` for `basalt`, whose flags are also refused when written with `=`, which its parser reads as the flag given a value, and whose `vision` is `"dynamic"`, `"off"` or `false`, read trimmed and in lower case, its other modes refused ([docs/llm/basalt.md](docs/llm/basalt.md)). A flag that is none of its server's long options, in a `[defaults.<kind>]` table, a model's `files` or its `flags`, is not refused: `doctor` warns of it, and `up` prints the warning and starts. ai-ctl holds those options as it read them at one release of each project, llama.cpp v1.2.0 for `llama-server`, from a build or an image, whisper.cpp v1.9.6, stable-diffusion.cpp `master-1307-0a45f1e`, audio.cpp v0.9.9 and Basalt v0.11.0: a flag outside them may be misspelled, or newer than that release, and could move the server or replace its model |

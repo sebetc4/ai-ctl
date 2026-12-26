@@ -146,9 +146,10 @@ what each model can do, and never chooses one for a client.
 - **`identity`** changes when the vectors may: `llama.cpp v1.2.0 2026-12-19T16:45:49Z cpu
   sha256:6f1b…`, the build and its date, the device, then the SHA-256 of each file of the model. A
   model's id stays the same through all of these. A flag that changes the vectors, such as
-  `pooling`, is not in it. ai-ctl leaves it out when it cannot read a file of the model, one not
-  downloaded yet for instance: `up` warns of it and starts the gateway all the same, and `doctor`
-  warns of it too.
+  `pooling`, is not in it. It is the one of the last `up`, where llama-swap opens a model's file at
+  each of its starts: run `ai-ctl down` before such a file is replaced, and `ai-ctl up` after. ai-ctl
+  leaves it out when it cannot read a file of the model, one not downloaded yet for instance, and says
+  so ([commands.md](../commands.md#up)).
 - **The declared values are the only ones.** After a model starts, llama-swap asks its backend's
   `/v1/models` what it supports, without the key; every backend ai-ctl runs asks for the key there,
   so on ai-ctl's gateway that discovery never completes.
@@ -271,7 +272,7 @@ memory and go when it stops.
 
 ## Sources
 
-- [llama-swap](https://github.com/mostlygeek/llama-swap), its [configuration reference](https://github.com/mostlygeek/llama-swap/blob/v286/docs/config.example.yaml), [routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/server.go), [video route, `internal/server/videos.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/videos.go), [a model's stop, `internal/process/process_command.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/process/process_command.go) and [`capacity` router, `internal/router/capacity.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/router/capacity.go)
+- [llama-swap](https://github.com/mostlygeek/llama-swap), its [configuration reference](https://github.com/mostlygeek/llama-swap/blob/v286/docs/config.example.yaml), [routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/server.go), [video route, `internal/server/videos.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/videos.go), [a model's stop, `internal/process/process_command.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/process/process_command.go) and [`capacity` router, `internal/router/capacity.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/router/capacity.go), [the limit of requests, `internal/router/scheduler/fifo.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/router/scheduler/fifo.go), [its 429, `internal/swaputil/httperror.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/swaputil/httperror.go) and [`/v1/models`, `internal/server/api.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/api.go)
 - [llama-swap #1242 — the `capacity` router](https://github.com/mostlygeek/llama-swap/pull/1242)
 - [llama.cpp — a slot's context, `tools/server/server-context.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-context.cpp), and [its listener, `tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp)
 - [audio.cpp — its listener, `app/server/http.cpp`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/app/server/http.cpp)

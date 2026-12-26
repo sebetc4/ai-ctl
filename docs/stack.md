@@ -1,7 +1,7 @@
 # Local Inference Stack
 
-How ai-ctl serves chat models: the engines, the gateway in front of them, the settings every model
-shares and the clients, with the reason for each. Each engine's build, arguments and settings are
+How ai-ctl serves chat models, and those that embed: the engines, the gateway in front of them, the
+settings every model shares and the clients, with the reason for each. Each engine's build, arguments and settings are
 in [llm/](llm/README.md), a model's way into the inventory in [models.md](models.md), how the stack
 is measured in [bench.md](bench.md), how the machine is set up in [toolchain.md](toolchain.md), and
 how the card is shared with the speech and image models in
@@ -19,7 +19,7 @@ The models and their settings live in the inventory, `~/.config/ai-ctl/inventory
 |---|---|
 | Engine | **llama.cpp** (`llama-server`) on every card, and **Basalt** on an RTX 50, one process per model |
 | Runtime | **Native builds** from source, at each project's releases `vX.Y.Z`, for the machine's card, kept side by side, one of them current ([builds.md](builds.md)); llama.cpp's official `server-cuda` and `server-cuda13` images as a second runtime, for comparison; Basalt with the Python its server runs on, inside the build ([llm/basalt.md](llm/basalt.md)) |
-| Gateway | **llama-swap**, the single entry point: it starts and stops the backends by the request's `model` field, a model marked `preload = true` as the gateway starts and the others at the first request that names them; **ai-ctl** generates its configuration from the inventory (§3.3) and runs it between `up` and `down`, with no unit file and no service, `down` returning once its processes are gone from the GPU; ai-ctl's guard stands at the head of each backend's command, and puts a native one in a transient systemd scope of its own ([gpu/ram.md](gpu/ram.md)) |
+| Gateway | **llama-swap**, the single entry point: it starts and stops the backends by the request's `model` field, a model marked `preload = true` as the gateway starts and the others at the first request that names them; **ai-ctl** generates its configuration from the inventory (§3.3) and runs it between `up` and `down`, with no unit file and no service, `down` returning once its processes have ended; ai-ctl's guard stands at the head of each backend's command, and puts a native one in a transient systemd scope of its own ([gpu/ram.md](gpu/ram.md)) |
 | Endpoint | The gateway: `http://127.0.0.1:8080/v1` (OpenAI) and `/v1/messages` (Anthropic) |
 | Diagnostics | `ai-ctl doctor`: the card and its driver, the toolchain, the containers' runtime, the power, the RAM's protection, the builds, the inventory with each model's files, and the gateway ([commands.md](commands.md#doctor)) |
 | Bench | `ai-ctl bench run`: a chat model's speed and memory through the gateway, the tokens an agent's session takes from the cache and the drafts of speculative decoding among them ([bench.md](bench.md)) |
@@ -191,13 +191,17 @@ the local models.
 - **Embeddings** are asked at `/v1/embeddings` of a model that shows `capabilities.embeddings`, an
   `input` of one text or several. `meta.llamaswap.embedding` of its entry in `/v1/models` gives what
   to put before each text, `document` for one that is indexed and `query` for one that is searched,
-  the vectors' `dimension`, and their `identity`, to keep with an index: vectors of two identities
-  do not compare, and the index is built again when it changes
-  ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). A text longer than
-  `context_length` is refused whole, never cut, in 400 or, by a model whose attention is not
-  causal, in 500 (llama-server v1.2.0): count its tokens first, `POST /upstream/<model>/tokenize`
-  with `add_special: true`, which counts those the server adds. A model with a `concurrency_limit`
-  answers 429 past it: retry, or do without.
+  the vectors' `dimension`, and their `identity`, to keep with an index beside the `document` it was
+  built with: vectors of two identities do not compare, nor do those of texts that followed two
+  `document`s, and the index is built again when either changes. A flag changed in the inventory,
+  such as `pooling`, may change the vectors and shows in neither: the index is then built again by
+  hand ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). A text longer than
+  `context_length` is refused whole, never cut, in 400 by a model that pools its last token, such as
+  Qwen3-Embedding, and in 500 by another (llama-server v1.2.0); the first may refuse one of exactly
+  `context_length` too: keep a text one token under it. `POST /upstream/<model>/tokenize` with
+  `add_special: true` counts a text's tokens, those the server adds included. A model answers 429
+  past its `concurrency_limit`, 10 requests at once when the inventory sets none: retry, or do
+  without.
 - **Maximise cache hits**: keep one stable system prompt per kind of sub-agent and put the variable
   content at the end. Each response's `timings.cache_n` tells how many tokens were reused, on both
   engines.

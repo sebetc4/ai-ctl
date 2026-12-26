@@ -1,6 +1,7 @@
 # LLM Engines
 
-The engines ai-ctl builds natively and serves through llama-swap for its chat models. The stack as
+The engines ai-ctl builds natively and serves through llama-swap for its chat models, llama.cpp
+serving its models that embed too. The stack as
 a whole — the engines, the gateway's common settings and the clients — is in
 [stack.md](../stack.md), and a model's way into the inventory in [models.md](../models.md).
 

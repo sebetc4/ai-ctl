@@ -79,7 +79,9 @@ REV=$(curl -sf "https://huggingface.co/api/models/$REPO" | jq -r .sha); echo "$R
 A repository's `main` moves, a commit does not: the checks of §3 hold for the files of that commit,
 and a later download at it gives the same files. The inventory keeps no commit; its examples write
 each download's as a comment above the model, which is a good place for yours. A newer commit is
-checked the same way before it replaces the files. The checks of §3 read `REPO`, `FILES`, `DIR` and
+checked the same way before it replaces the files; those of a model that embeds are replaced between
+`ai-ctl down` and `ai-ctl up`, its clients reading what the last `up` found
+([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). The checks of §3 read `REPO`, `FILES`, `DIR` and
 `REV` as set here.
 
 ---
@@ -245,8 +247,8 @@ key | curl -s -H @- -H 'Content-Type: application/json' http://127.0.0.1:8080/v1
        "reasoning_effort": "none"}' | jq -r '.choices[0].message.content'
 ```
 
-`reasoning_effort: "none"` asks a model that reasons for its answer alone. The requests of a speech
-or an image model are in the [README](../README.md#use-the-speech-and-image-models). `ai-ctl status`
+`reasoning_effort: "none"` asks a model that reasons for its answer alone. The requests of a speech,
+an image or a search model are in the [README](../README.md#use-the-speech-image-and-search-models). `ai-ctl status`
 then lists the model as `ready` with the GPU memory it holds; when the request fails, `ai-ctl logs`
 says why the model did not start.
 

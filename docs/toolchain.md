@@ -210,8 +210,8 @@ order a fresh machine takes it.
    at a commit into its directory under the models', its files checked, its entry uncommented or
    written.
 7. **Start**: `ai-ctl up` starts the gateway on `127.0.0.1:8080`, `ai-ctl status` shows it, its
-   models and the card's memory, `ai-ctl logs` prints its log, and `ai-ctl down` stops it once the
-   models' memory is free ([commands.md](commands.md)). Nothing runs outside `up` and `down`.
+   models and the card's memory, `ai-ctl logs` prints its log, and `ai-ctl down` stops it and
+   returns once its processes have ended ([commands.md](commands.md)). Nothing runs outside `up` and `down`.
 
 ### RAM Protection
 
