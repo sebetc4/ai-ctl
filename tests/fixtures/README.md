@@ -121,15 +121,6 @@ pinned digest to the release's.
 | `llama-swap-286-version.txt` | `llama-swap -version` |
 | `llama-swap-286-checksums.txt` | `llama-swap_286_checksums.txt` of the v286 GitHub release |
 
-Captured on 2026-12-24 from the same v285, by `curl -s -i --http1.0` with the key, on a scratch
-configuration under the `capacity` router: three models whose command is llama-server v1.2.0 with
-`--embeddings --device none` and no `capacities`, and two fake upstreams each declaring the whole
-pool, nothing loaded. Report: roadmap `embedding-model`: `phase-0-probes-and-decisions-report.md`.
-
-| Fixture | Captured from |
-|---|---|
-| `llama-swap-285-models-embedding.http` | `GET /v1/models`: `embed` and `embed-limit` declare `capabilities` of `in: ["text"]`, `embeddings: true` and `context: 8192` with a `metadata` map, shown under `meta.llamaswap`; `embed-undeclared` declares neither; `filler-a` and `filler-b` are declared as a chat model is |
-
 v271 to v284 changed none of the routes below, their handlers the same as v270's (`git diff`
 between each pinned release and the next) but for `GET /props`, which ai-ctl does not call, v277's
 refusal of a cross-site request carrying Basic credentials, which ai-ctl, sending its key as a
@@ -150,6 +141,17 @@ request by `curl -s -i --http1.0` with the key. Read by `src/infrastructure/chat
 |---|---|
 | `llama-swap-285-chat-stream-one-token.http` | `POST /v1/chat/completions` streamed through llama-swap, of a system message, `Be brief.`, and a user message, `Say hello in five words.`: 1 token with `ignore_eos` and `cache_prompt: false`, seed 42, its usage asked. The token is `<think>`, which llama-server sends no delta for |
 | `llama-swap-285-chat-stream-two-tokens.http` | The same request for 2 tokens, `<think>` and a line end, neither in a delta |
+
+## llama-swap v285 in Front of an Embedding Model
+
+Captured on 2026-12-24 from llama-swap v285, by `curl -s -i --http1.0` with the key, on a scratch
+configuration under the `capacity` router: three models whose command is llama-server v1.2.0 with
+`--embeddings --device none` and no `capacities`, and two fake upstreams each declaring the whole
+pool, nothing loaded. Report: roadmap `embedding-model`: `phase-0-probes-and-decisions-report.md`.
+
+| Fixture | Captured from |
+|---|---|
+| `llama-swap-285-models-embedding.http` | `GET /v1/models`: `embed` and `embed-limit` declare `capabilities` of `in: ["text"]`, `embeddings: true` and `context: 8192` with a `metadata` map, shown under `meta.llamaswap`; `embed-undeclared` declares neither; `filler-a` and `filler-b` are declared as a chat model is |
 
 ## llama-swap v270
 
