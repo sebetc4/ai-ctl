@@ -451,8 +451,12 @@ running the binary replaced: `status` shows its configuration outdated, and `doc
 `ai-ctl down`, then `ai-ctl up`. `up` refuses as well, and `doctor` fails on,
 a release behind the pin or ahead of it whose directory records no check: only an ai-ctl that pins
 a release records its check, so a llama-swap put there by other means is refused, and one ahead of
-the pin runs once the ai-ctl that pins it installed it. The binary runs at once (`-version`), then
-as the gateway.
+the pin runs once the ai-ctl that pins it installed it. A release behind the pin whose check is
+recorded, as the one an earlier ai-ctl pinned and installed, runs too, until `ai-ctl gateway
+install` replaces it: what this document says of llama-swap is then not read in the release that
+runs, a fix the pinned one brings being absent from it, and `up` warns of either each time it
+starts one, as `doctor` does, naming the pinned release and that command. The binary runs at once
+(`-version`), then as the gateway.
 
 ### Build Sources
 

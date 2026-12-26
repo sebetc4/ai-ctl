@@ -28,8 +28,8 @@ use super::build::{
 };
 use super::gateway_config::{Configurator, INIT_REMEDY, other_backend_remedy, version_remedy};
 use super::lifecycle::{
-    self, Configuration, Event, Inspection, Inspector, Serving, kill_command, models_list, named,
-    refused_llama_cpp_config,
+    self, Configuration, Event, Inspection, Inspector, SWAP_REMEDY, Serving, kill_command,
+    models_list, named, off_the_pin, refused_llama_cpp_config,
 };
 use super::ports::{
     BuildStore, CdiProbe, Containers, GatewayApi, GatewayProcess, GatewayStore, GpuProbe,
@@ -70,7 +70,6 @@ const EARLYOOM_INSTALL: &str = "sudo dnf install earlyoom";
 pub(crate) const EARLYOOM_OPTIONS: &str = r#"sudo sed -i -E "/^EARLYOOM_ARGS=/{s/(^EARLYOOM_ARGS=\"|[[:space:]])-[mMsS][[:space:]]*[0-9.,]+/\1/g; s/^EARLYOOM_ARGS=\"/&-m 10,6 -s 100,100 /; s/--avoid '\^\((qemu-\.\*\|code\.\*\|)*/--avoid '^(qemu-.*|code.*|/}" /etc/default/earlyoom   # acts at 10 % of the RAM available, whatever the swap; VS Code and the virtual machines join Fedora's --avoid, chosen last"#;
 const EARLYOOM_START: &str = "sudo systemctl enable --now earlyoom";
 const EARLYOOM_RESTART: &str = "sudo systemctl restart earlyoom";
-const SWAP_REMEDY: &str = "ai-ctl gateway install";
 
 /// The doctor use case, with the probes it reads.
 pub struct Doctor<'a> {
@@ -188,7 +187,6 @@ impl Doctor<'_> {
 
     fn llama_swap_check(&self) -> Check {
         const NAME: &str = "llama-swap";
-        let pinned = PINNED.release;
         let release = match self.releases.current() {
             Ok(Some(release)) => release,
             Ok(None) => {
@@ -231,37 +229,21 @@ impl Doctor<'_> {
                 // `up` runs another release only once an ai-ctl that pins
                 // it recorded its check, which an older ai-ctl's
                 // `--version` never did.
-                standing @ (SwapStanding::Behind | SwapStanding::Ahead) => {
-                    match self.releases.digest(release) {
-                        Ok(Some(_)) if standing == SwapStanding::Behind => Check::warn(
-                            NAME,
-                            format!(
-                                "{release} is current, behind {pinned}, the release this ai-ctl pins"
-                            ),
-                            fix(SWAP_REMEDY),
-                        ),
-                        Ok(Some(_)) => Check::warn(
-                            NAME,
-                            format!(
-                                "{release} is current, ahead of {pinned}, the release this ai-ctl \
-                             pins and was tested with"
-                            ),
-                            fix(format!(
-                                "{SWAP_REMEDY}   # back to {pinned}; or run an ai-ctl that pins \
-                             {release}"
-                            )),
-                        ),
-                        Ok(None) => Check::fail(
-                            NAME,
-                            format!(
-                                "{release} is current, but no ai-ctl checked it against a digest it \
-                             pins for it"
-                            ),
-                            fix(SWAP_REMEDY),
-                        ),
-                        Err(err) => Check::fail(NAME, format!("{err:#}"), fix(SWAP_REMEDY)),
+                SwapStanding::Behind | SwapStanding::Ahead => match self.releases.digest(release) {
+                    Ok(Some(_)) => {
+                        let (standing, remedy) = off_the_pin(release);
+                        Check::warn(NAME, standing, fix(remedy))
                     }
-                }
+                    Ok(None) => Check::fail(
+                        NAME,
+                        format!(
+                            "{release} is current, but no ai-ctl checked it against a digest it \
+                             pins for it"
+                        ),
+                        fix(SWAP_REMEDY),
+                    ),
+                    Err(err) => Check::fail(NAME, format!("{err:#}"), fix(SWAP_REMEDY)),
+                },
             },
             Ok(false) => Check::fail(
                 NAME,

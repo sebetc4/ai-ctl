@@ -321,6 +321,12 @@ impl Lifecycle<'_> {
         for warning in prepared.inventory.unread_flags() {
             events(Event::Warning(warning));
         }
+        if target.release != PINNED.release {
+            let (standing, remedy) = off_the_pin(target.release);
+            events(Event::Warning(format!(
+                "llama-swap {standing}; run `{remedy}`"
+            )));
+        }
         for image in &prepared.images {
             if !is_pinned(image) {
                 events(Event::Warning(format!(
@@ -1007,6 +1013,30 @@ pub fn live_record(gateway: &dyn GatewayProcess) -> Result<Option<GatewayRecord>
     })
 }
 
+/// The command that installs the llama-swap release this ai-ctl pins.
+pub const SWAP_REMEDY: &str = "ai-ctl gateway install";
+
+/// How `release`, another than the pinned one, stands against it, and the
+/// command that sets it right: what `doctor` reports of a current release
+/// an ai-ctl checked, and what `up` warns of before it starts it.
+pub fn off_the_pin(release: Release) -> (String, String) {
+    let pinned = PINNED.release;
+    if release < pinned {
+        (
+            format!("{release} is current, behind {pinned}, the release this ai-ctl pins"),
+            SWAP_REMEDY.to_owned(),
+        )
+    } else {
+        (
+            format!(
+                "{release} is current, ahead of {pinned}, the release this ai-ctl pins and was \
+                 tested with"
+            ),
+            format!("{SWAP_REMEDY}   # back to {pinned}; or run an ai-ctl that pins {release}"),
+        )
+    }
+}
+
 /// Why no gateway starts on `inventory` and what to do about it, while a
 /// model runs on a native build of llama.cpp and a configuration file of
 /// llama.cpp's own exists where the gateway's servers look for them. A
@@ -1307,6 +1337,38 @@ mod tests {
             world.up().0.unwrap();
             assert_eq!(world.gateway.started.get(), 1, "{release}");
         }
+    }
+
+    #[test]
+    fn up_warns_of_a_release_off_the_pin_before_it_starts_it() {
+        for (release, warning) in [
+            (
+                "v285",
+                "llama-swap v285 is current, behind v286, the release this ai-ctl pins; run \
+                 `ai-ctl gateway install`",
+            ),
+            (
+                "v287",
+                "llama-swap v287 is current, ahead of v286, the release this ai-ctl pins and was \
+                 tested with; run `ai-ctl gateway install   # back to v286; or run an ai-ctl \
+                 that pins v287`",
+            ),
+        ] {
+            let mut world = World::new();
+            world.releases = FakeReleases::current(release);
+            let (result, events) = world.up();
+            assert!(matches!(result.unwrap(), Up::Started { .. }), "{release}");
+            assert_eq!(events[0], Event::Warning(warning.into()), "{release}");
+        }
+
+        let (result, events) = World::new().up();
+        assert!(matches!(result.unwrap(), Up::Started { .. }));
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, Event::Warning(_))),
+            "{events:?}"
+        );
     }
 
     #[test]
