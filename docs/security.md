@@ -129,7 +129,8 @@ whole or not at all. Later runs keep it. `up` passes it to llama-swap in the var
 to each backend as `LLAMA_API_KEY`, with `--env LLAMA_API_KEY` for a container; `sd-server` and
 Basalt, which read no key from their environment, get the file's path by their own
 `--api-key-file`. A key written by hand in its place is the file's first line, printable ASCII
-without a space, a comma or `${`, which llama-swap would read as a macro; the spaces and tabs
+without a space, a comma, a double quote at its start, which llama-server v1.2.0 drops as the
+quoting of its list of keys, or `${`, which llama-swap would read as a macro; the spaces and tabs
 around it and the line's end, `\n` or `\r\n`, are left out, the last line needs no end, and only
 blank lines may follow the key. It is the one key the three readers of the file all take from it:
 `sd-server` master-1307-0a45f1e takes a key from each line that is not blank

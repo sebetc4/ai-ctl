@@ -46,18 +46,21 @@ impl KeyFile {
         });
         let key = lines.next().unwrap_or_default();
         // A header carries it, llama-server splits a list of keys at
-        // commas, and llama-swap reads `${` as a macro.
+        // commas and drops a double quote that opens one, and llama-swap
+        // reads `${` as a macro.
         if !key.is_empty()
             && lines.all(str::is_empty)
             && key.chars().all(|c| c.is_ascii_graphic() && c != ',')
+            && !key.starts_with('"')
             && !key.contains("${")
         {
             return Ok(Some(key.to_owned()));
         }
         Err(anyhow!(
             "{} holds no API key its servers read alike; write the key alone on its first \
-             line, in printable ASCII without a space, a comma or `${{`, or remove the file, \
-             and the next `ai-ctl up` that starts the gateway creates a new one",
+             line, in printable ASCII without a space, a comma, a double quote at its start \
+             or `${{`, or remove the file, and the next `ai-ctl up` that starts the gateway \
+             creates a new one",
             self.path.display()
         ))
     }
@@ -240,6 +243,19 @@ mod tests {
     }
 
     #[test]
+    fn a_key_llama_server_would_read_without_its_opening_quote_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        for key in ["\"sk-mine\"", "\"sk-mine", "\""] {
+            let read = KeyFile::written(dir.path(), key).read();
+            assert!(read.is_err(), "{key:?} read as {read:?}");
+        }
+        for key in ["sk\"mine", "sk-mine\""] {
+            let kept = KeyFile::written(dir.path(), key).read();
+            assert_eq!(kept.unwrap().as_deref(), Some(key));
+        }
+    }
+
+    #[test]
     fn a_link_to_nothing_in_the_keys_place_is_an_error_naming_it() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("state").join("api-key");
@@ -272,9 +288,9 @@ mod tests {
                     format!("{:#}", result.unwrap_err()),
                     format!(
                         "{} holds no API key its servers read alike; write the key alone on \
-                         its first line, in printable ASCII without a space, a comma or `${{`, \
-                         or remove the file, and the next `ai-ctl up` that starts the gateway \
-                         creates a new one",
+                         its first line, in printable ASCII without a space, a comma, a double \
+                         quote at its start or `${{`, or remove the file, and the next `ai-ctl \
+                         up` that starts the gateway creates a new one",
                         path.display()
                     ),
                     "{text:?}"
