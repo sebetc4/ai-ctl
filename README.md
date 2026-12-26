@@ -302,8 +302,8 @@ Every request that reads data or runs a model needs ai-ctl's API key, which the 
 [docs/openwebui.md](docs/openwebui.md) where OpenWebUI holds it.
 
 `down` asks llama-swap to unload every model — a generation in flight is cut short — stops it
-with SIGTERM, then SIGKILL after 40 s, and returns once the gateway's processes are gone from the
-GPU. `up`, `down` and `status` remove the record of a gateway that has exited. The gateway's log keeps
+with SIGTERM, then SIGKILL after 40 s, and returns once the gateway's processes have ended.
+`up`, `down` and `status` remove the record of a gateway that has exited. The gateway's log keeps
 every model's output on disk; llama-swap also keeps each model's recent output in memory while it
 runs, which `logs <model>` streams.
 

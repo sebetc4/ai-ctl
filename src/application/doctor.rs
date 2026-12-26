@@ -1023,11 +1023,11 @@ fn gateway_check(inspection: &Inspection) -> Check {
 fn leftovers_check(inspection: &Inspection) -> Check {
     const NAME: &str = "Leftovers";
     let status = &inspection.status;
-    if status.gpu.is_none() {
-        return Check::skip(NAME, "the GPU could not be read");
-    }
     if status.leftovers.is_empty() {
-        return Check::ok(NAME, "none");
+        return match status.gpu {
+            Some(_) => Check::ok(NAME, "none"),
+            None => Check::skip(NAME, "the GPU could not be read"),
+        };
     }
     Check::fail(
         NAME,
@@ -4512,6 +4512,14 @@ mod tests {
         let mut side = GatewaySide::new();
         side.gpu = Probed::Missing;
         assert_eq!(side.check("Leftovers").status, Status::Skip);
+
+        // A server on the CPU is seen all the same.
+        side.processes.spawned(&[(8000, "llama-server", 1)]);
+        side.processes
+            .programs
+            .insert(8000, "/data/builds/llama.cpp/b11538/llama-server".into());
+        side.processes.guarded = std::cell::RefCell::new([vec![8000]].into());
+        assert_eq!(side.check("Leftovers").status, Status::Fail);
         // The GPU and the inventory fail checks of their own.
         assert_eq!(
             outcome(&side.check("Gateway configuration")),

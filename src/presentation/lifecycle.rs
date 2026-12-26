@@ -128,11 +128,11 @@ pub fn render_event(event: &Event) -> String {
         }
         Event::Releasing { processes } => {
             let pids: Vec<String> = processes.iter().map(|p| p.pid.to_string()).collect();
-            format!(
-                "Waiting for PID {} to release {} MiB of GPU memory",
-                pids.join(", "),
-                mib(processes)
-            )
+            let pids = pids.join(", ");
+            match mib(processes) {
+                0 => format!("Waiting for PID {pids} to end"),
+                mib => format!("Waiting for PID {pids} to release {mib} MiB of GPU memory"),
+            }
         }
         Event::Warning(message) => format!("warning: {message}"),
     }
@@ -365,7 +365,7 @@ fn render_leftovers(out: &mut String, leftovers: &[GpuProcess]) {
 
 pub fn render_down(down: &Down) -> String {
     match down {
-        Down::Stopped { pid, released } if released.is_empty() => {
+        Down::Stopped { pid, released } if mib(released) == 0 => {
             format!("Gateway stopped (PID {pid})\n")
         }
         Down::Stopped { pid, released } => format!(
@@ -408,7 +408,7 @@ mod tests {
         assert_eq!(
             render_down(&Down::Stopped {
                 pid: 4242,
-                released: vec![],
+                released: vec![process(5000, None)],
             }),
             "Gateway stopped (PID 4242)\n"
         );
@@ -467,6 +467,9 @@ mod tests {
             Event::Releasing {
                 processes: vec![process(5000, Some(21094)), process(6000, None)],
             },
+            Event::Releasing {
+                processes: vec![process(8000, None)],
+            },
             Event::Warning("cannot remove /x".into()),
         ];
         let lines: Vec<String> = events.iter().map(render_event).collect();
@@ -482,6 +485,7 @@ mod tests {
                 "Stopping llama-swap (PID 4242)",
                 "llama-swap (PID 4242) outlived SIGTERM; sending SIGKILL",
                 "Waiting for PID 5000, 6000 to release 21094 MiB of GPU memory",
+                "Waiting for PID 8000 to end",
                 "warning: cannot remove /x",
             ]
         );

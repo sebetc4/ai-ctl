@@ -367,9 +367,9 @@ ai-ctl down
 ```
 
 Asks llama-swap to unload every model, which cuts short a generation in flight, stops it with
-SIGTERM, then SIGKILL after 40 s, and returns once the gateway's processes are gone from the GPU.
+SIGTERM, then SIGKILL after 40 s, and returns once the gateway's processes have ended.
 It prints the PID stopped and the GPU memory released, or `No gateway running`, which is not an
-error. A process still on the GPU after that is an error that names it: ai-ctl never stops a
+error. A process still there after 30 s is an error that names it: ai-ctl never stops a
 backend itself. `down` stops only the recorded gateway: one an interrupted `up` left without its
 record is ended by hand, as the `up` section says.
 

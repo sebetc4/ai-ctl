@@ -1147,12 +1147,14 @@ pub struct FakeProcesses {
     /// The processes whose cgroup names a podman container.
     pub contained: Vec<u32>,
     pub programs: BTreeMap<u32, PathBuf>,
-    /// The servers the guard started.
-    pub guarded: Vec<u32>,
+    /// The servers the guard started, one list a call, the last for good.
+    pub guarded: RefCell<VecDeque<Vec<u32>>>,
     pub stat_fails: bool,
     pub in_container_fails: bool,
     pub program_fails: bool,
-    pub guarded_fails: bool,
+    /// The calls of `guarded` that succeed before the others fail.
+    pub guarded_fails: Option<usize>,
+    pub guarded_calls: Cell<usize>,
 }
 
 impl FakeProcesses {
@@ -1196,11 +1198,18 @@ impl ProcessTable for FakeProcesses {
         Ok(self.programs.get(&pid).cloned())
     }
     fn guarded(&self) -> Result<Vec<u32>> {
+        let call = self.guarded_calls.replace(self.guarded_calls.get() + 1);
         ensure!(
-            !self.guarded_fails,
+            self.guarded_fails.is_none_or(|succeed| call < succeed),
             "cannot list the processes of /proc: Too many open files (os error 24)"
         );
-        Ok(self.guarded.clone())
+        let mut guarded = self.guarded.borrow_mut();
+        Ok(if guarded.len() > 1 {
+            guarded.pop_front()
+        } else {
+            guarded.front().cloned()
+        }
+        .unwrap_or_default())
     }
 }
 
