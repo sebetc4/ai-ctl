@@ -102,7 +102,7 @@ text of up to its `ctx_size` tokens. ai-ctl writes after its files, in place of
   sentence stays at about 40 ms.
 
 Its flags may not undo what its clients read: `embeddings` and `rerank`, which decide what the server
-answers; `device`, `mmproj-device` and `n-gpu-layers`, which reach the card; `batch-size`,
+answers; `device`, `mmproj-device` and `n-gpu-layers`, which choose where it runs; `batch-size`,
 `ubatch-size` and `parallel`, which cut its window; and `embd-normalize`, are refused, by any of
 their names.
 

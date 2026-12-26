@@ -217,7 +217,6 @@ pub struct Vectors {
     pub identity: Option<String>,
 }
 
-/// A model's part of the card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VramShare {
     /// Its VRAM budget, in MiB, which is also what evicting it costs:

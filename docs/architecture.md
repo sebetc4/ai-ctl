@@ -133,7 +133,7 @@ The tests follow four conventions:
   it finds `nvcc`, `g++`, `rpm`, `busctl` and `systemctl` through. Their tests run a script that
   `command::script` writes under `command::exclusive()`, which keeps the other tests from forking
   while the script is written; the script checks the arguments it is given. The other adapters run the real program on what
-  the test builds: `git` on a scratch repository, `curl` on local files, `sha256sum` and `tar`
+  the test builds: `git` on a scratch repository, `curl` and `sha256sum` on local files, `tar`
   on an archive of the test's, `kill` on a child of the test; `dnf`, `nvidia-ctk` and the tools'
   `--version` run from `PATH`, and their parsers are tested on captures. A failure the real
   program cannot be made to give, such as a refused `kill`, is reached through the use case's

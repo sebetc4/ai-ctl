@@ -328,7 +328,7 @@ pub struct Model {
     /// What an sd-server model takes and makes.
     pub sd: SdFields,
     /// The requests the model takes at once, the gateway refusing the next;
-    /// llama-swap's own limit, past which a request waits, when absent.
+    /// llama-swap's own limit of 10 when absent.
     pub concurrency_limit: Option<u32>,
     /// Told of a model that embeds, and of no other.
     pub embedding: Option<Embedding>,

@@ -296,7 +296,6 @@ pub trait Downloads {
     fn download(&self, url: &str, to: &Path) -> Result<()>;
 }
 
-/// Hashes files.
 pub trait FileDigests {
     fn sha256(&self, file: &Path) -> Result<Sha256>;
 }

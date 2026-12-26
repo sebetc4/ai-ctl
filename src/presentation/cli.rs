@@ -175,7 +175,7 @@ pub enum GatewayAction {
 /// Measuring the models.
 #[derive(Debug, Subcommand)]
 pub enum BenchAction {
-    /// Measure a llama-server or Basalt model the running gateway serves: generation by context
+    /// Measure a chat model, of llama-server or Basalt, the running gateway serves: generation by context
     /// depth, the prefill of fresh prompts, an agent's sessions and the gateway's overhead
     Run {
         /// Model ID, as the inventory names it
