@@ -409,16 +409,29 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_readme_example_is_valid() {
+    /// The inventory the README gives as its example.
+    fn readme_example() -> &'static str {
         let readme = include_str!("../../README.md");
         let section = &readme[readme.find("## The Inventory").unwrap()..];
         let start = section.find("```toml\n").unwrap() + "```toml\n".len();
         let end = start + section[start..].find("```").unwrap();
-        let inventory = parse(&section[start..end]).unwrap();
+        &section[start..end]
+    }
+
+    #[test]
+    fn the_readme_example_is_valid() {
+        let inventory = parse(readme_example()).unwrap();
         assert_eq!(inventory.models()[0].id, "qwen3-4b");
         assert!(inventory.models()[0].preload);
         assert_eq!(inventory.backends().len(), 2);
+    }
+
+    #[test]
+    fn no_example_sets_a_flag_ai_ctl_did_not_read_in_its_server() {
+        let shipped = with_its_examples(&render(Path::new("/data/models"), 2048).unwrap());
+        for example in [shipped.as_str(), readme_example()] {
+            assert_eq!(parse(example).unwrap().unread_flags(), Vec::<String>::new());
+        }
     }
 
     #[test]

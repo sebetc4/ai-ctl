@@ -84,6 +84,12 @@ llama-server --host 127.0.0.1 --port ${PORT} --alias <model id> --metrics <model
 the bench reads. The key reaches it as `LLAMA_API_KEY` in its environment, which a `podman run`
 passes into its container ([stack.md §3.3](../stack.md#33-server-and-gateway-arguments)).
 
+The inventory refuses the flags ai-ctl sets, `host`, `port`, `alias`, `metrics`, `ctx-size`,
+`model`, `api-key` and `api-key-file`. A flag, or a file's flag, that is none of the long options
+`llama-server --help` lists at v1.2.0 is not refused: `doctor` and `up` warn of it
+([commands.md](../commands.md#doctor)), for an image's llama-server as for a build's, whatever
+release the image holds.
+
 A llama-server entry sets **`disableKeepAlives: true`** unless it runs a native build of llama.cpp
 v1.1.0 or later. An earlier llama-server advertises keep-alive on a streamed response, then closes
 the connection, and llama-swap writes the next request to that closed connection when it arrives

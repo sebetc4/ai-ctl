@@ -318,6 +318,9 @@ impl Lifecycle<'_> {
         if let Some((fault, remedy)) = refused_llama_cpp_config(self.gateway, &prepared.inventory) {
             bail!("{fault}; {remedy}, then run `ai-ctl up` again");
         }
+        for warning in prepared.inventory.unread_flags() {
+            events(Event::Warning(warning));
+        }
         for image in &prepared.images {
             if !is_pinned(image) {
                 events(Event::Warning(format!(
@@ -1096,7 +1099,7 @@ mod tests {
     };
     use crate::domain::build::{Build, BuildId};
     use crate::domain::inventory::{
-        AudiocppFields, Backend, BackendKind, BackendSource, Inventory, Model,
+        AudiocppFields, Backend, BackendKind, BackendSource, FlagValue, Inventory, Model,
     };
 
     struct World {
@@ -1695,6 +1698,27 @@ mod tests {
                 .iter()
                 .any(|event| matches!(event, Event::Warning(_))),
             "{events:?}"
+        );
+    }
+
+    #[test]
+    fn up_warns_of_a_flag_ai_ctl_did_not_read_in_its_server_and_starts() {
+        let mut parts = inventory_parts("/models");
+        parts.models[0]
+            .flags
+            .insert("thread".into(), FlagValue::Int(8));
+        let mut world = World::new();
+        world.inventory = FakeInventory(Ok(Some(Inventory::new(parts).unwrap())));
+        let (result, events) = world.up();
+        assert!(matches!(result.unwrap(), Up::Started { .. }));
+        assert_eq!(
+            events[0],
+            Event::Warning(
+                "model `qwen3.8-27b`: flag `thread` is not among the flags ai-ctl read in \
+                 llama.cpp v1.2.0; it may be misspelled, or newer than that release, and could \
+                 move the server or replace its model"
+                    .into()
+            )
         );
     }
 

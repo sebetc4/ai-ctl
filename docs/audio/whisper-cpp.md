@@ -76,7 +76,9 @@ and answers, what guards it, and which models it reads. What it says of whisper.
   `whisper-server --host 127.0.0.1 --port ${PORT} --inference-path /v1/audio/transcriptions --model <file>`,
   then its flags in alphabetical order, `--language auto` among them, with `checkEndpoint: /health`. The gateway (llama-swap v285) routes
   `POST /v1/audio/transcriptions` by the multipart form's `model` field. The inventory refuses the
-  flags `host`, `port`, `model`, `inference-path` and `request-path`.
+  flags `host`, `port`, `model`, `inference-path` and `request-path`. A flag that is none of the
+  long options the server's parser reads at `v1.9.6` is not refused: `doctor` and `up` warn of it
+  ([commands.md](../commands.md#doctor)).
 
 ---
 

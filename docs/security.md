@@ -87,6 +87,12 @@ the user, which can read everything ai-ctl reads.
   included, but those of an OpenAI API it does not serve, such as `/v1/embeddings`, which get the
   401.
 
+The flags ai-ctl reserves are among the long options it read in each server at one release of its
+project, which the [README](../README.md#the-inventory) names. A flag of the inventory that is none
+of those options is not refused: misspelled, or newer than that release, it could move the server
+or replace its model, and `doctor` and `up` warn of each such flag, naming its table and the
+release ([commands.md](commands.md#doctor)).
+
 Loopback keeps the network out, not the machine's other users: every local process reaches it.
 
 **A backend's port taken first.** Each model has a port from 5800, fixed when the gateway starts

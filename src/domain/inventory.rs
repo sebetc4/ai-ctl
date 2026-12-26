@@ -148,6 +148,20 @@ impl BackendKind {
         }
     }
 
+    /// The release of this kind's project at which ai-ctl read its server's
+    /// flags, and those flags: every long option the server takes, without
+    /// its dashes, one a line. An image's llama-server is read as its
+    /// project's release too.
+    fn flags_read(self) -> (&'static str, &'static str) {
+        match self {
+            BackendKind::LlamaServer => ("v1.2.0", include_str!("flags/llama-server.txt")),
+            BackendKind::WhisperServer => ("v1.9.6", include_str!("flags/whisper-server.txt")),
+            BackendKind::SdServer => ("master-1307-0a45f1e", include_str!("flags/sd-server.txt")),
+            BackendKind::AudiocppServer => ("v0.9.9", include_str!("flags/audiocpp_server.txt")),
+            BackendKind::Basalt => ("v0.11.0", include_str!("flags/basalt.txt")),
+        }
+    }
+
     /// The files every model of this kind names one of at least: its
     /// weights, which sd-server takes whole or as a diffusion model beside
     /// its other parts, and Basalt as one pack. An audiocpp_server model is
@@ -547,6 +561,43 @@ impl Inventory {
         let mut flags = self.defaults(kind).cloned().unwrap_or_default();
         flags.extend(model.flags.clone());
         flags
+    }
+
+    /// A warning for each flag, a kind's default, a model's file or a
+    /// model's own, that is none of those ai-ctl read in its kind's server:
+    /// what such a flag does there, ai-ctl did not check against what it
+    /// sets itself.
+    pub fn unread_flags(&self) -> Vec<String> {
+        let mut warnings = Vec::new();
+        let mut check = |scope: String, kind: BackendKind, flag: &str| {
+            let (release, read) = kind.flags_read();
+            if !read.lines().any(|name| name == flag) {
+                warnings.push(format!(
+                    "{scope}: flag `{flag}` is not among the flags ai-ctl read in {} {release}; \
+                     it may be misspelled, or newer than that release, and could move the server \
+                     or replace its model",
+                    kind.project()
+                ));
+            }
+        };
+        for (kind, flags) in &self.parts.defaults {
+            for flag in flags.keys() {
+                check(format!("defaults.{kind}"), *kind, flag);
+            }
+        }
+        for model in self.models() {
+            let Some(backend) = self.backend(&model.backend) else {
+                continue;
+            };
+            let id = &model.id;
+            for flag in model.files.keys() {
+                check(format!("model `{id}` files"), backend.kind, flag);
+            }
+            for flag in model.flags.keys() {
+                check(format!("model `{id}`"), backend.kind, flag);
+            }
+        }
+        warnings
     }
 
     pub fn backends(&self) -> &[Backend] {
@@ -2496,6 +2547,181 @@ mod tests {
                 },
             ]
         );
+    }
+
+    /// One model of each kind.
+    fn every_kind() -> InventoryParts {
+        let mut parts = audio_and_image();
+        let basalt = on_basalt();
+        parts.backends.push(basalt.backends[1].clone());
+        parts.models.push(basalt.models[1].clone());
+        parts.defaults.extend(basalt.defaults);
+        parts
+    }
+
+    /// Each kind with its model in [`every_kind`], a flag of its server that
+    /// ai-ctl does not set, and the project and release ai-ctl read its
+    /// server's flags at.
+    const READ: [(BackendKind, &str, &str, &str); 5] = [
+        (
+            BackendKind::LlamaServer,
+            "qwen3.8-27b",
+            "threads",
+            "llama.cpp v1.2.0",
+        ),
+        (
+            BackendKind::WhisperServer,
+            "whisper-large-v3-turbo",
+            "threads",
+            "whisper.cpp v1.9.6",
+        ),
+        (
+            BackendKind::SdServer,
+            "flux-3-image-klein",
+            "threads",
+            "stable-diffusion.cpp master-1307-0a45f1e",
+        ),
+        (
+            BackendKind::AudiocppServer,
+            "qwen3-tts",
+            "threads",
+            "audio.cpp v0.9.9",
+        ),
+        (
+            BackendKind::Basalt,
+            "qwen4-35b-a3b-basalt",
+            "seed",
+            "basalt v0.11.0",
+        ),
+    ];
+
+    fn model_of<'a>(parts: &'a mut InventoryParts, id: &str) -> &'a mut Model {
+        parts
+            .models
+            .iter_mut()
+            .find(|model| model.id == id)
+            .unwrap()
+    }
+
+    /// The warning of `flag` in `scope`, ai-ctl having read its server's
+    /// flags at `release`.
+    fn unread(scope: &str, flag: &str, release: &str) -> String {
+        format!(
+            "{scope}: flag `{flag}` is not among the flags ai-ctl read in {release}; it may be \
+             misspelled, or newer than that release, and could move the server or replace its model"
+        )
+    }
+
+    #[test]
+    fn a_flag_ai_ctl_read_in_its_server_raises_no_warning() {
+        let mut parts = every_kind();
+        for (kind, model, flag, _) in READ {
+            let value = FlagValue::Int(8);
+            parts
+                .defaults
+                .entry(kind)
+                .or_default()
+                .insert(flag.into(), value.clone());
+            model_of(&mut parts, model).flags.insert(flag.into(), value);
+        }
+        // The files beside, each under a flag of its server.
+        assert_eq!(
+            Inventory::new(parts).unwrap().unread_flags(),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_flag_ai_ctl_did_not_read_in_its_server_is_warned_of_and_accepted() {
+        for (kind, model, flag, release) in READ {
+            // A letter short of the server's flag, and one no server has.
+            let misspelled = &flag[..flag.len() - 1];
+            let mut parts = every_kind();
+            parts
+                .defaults
+                .entry(kind)
+                .or_default()
+                .insert("no-such-flag".into(), FlagValue::Bool(true));
+            model_of(&mut parts, model)
+                .flags
+                .insert(misspelled.into(), FlagValue::Int(8));
+            assert_eq!(
+                Inventory::new(parts).unwrap().unread_flags(),
+                [
+                    unread(&format!("defaults.{kind}"), "no-such-flag", release),
+                    unread(&format!("model `{model}`"), misspelled, release),
+                ],
+                "{kind}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_under_a_flag_ai_ctl_did_not_read_is_warned_of() {
+        let mut parts = parts();
+        parts.models[0]
+            .files
+            .insert("mmprojector".into(), "mmproj-F16.gguf".into());
+        assert_eq!(
+            Inventory::new(parts).unwrap().unread_flags(),
+            [unread(
+                "model `qwen3.8-27b` files",
+                "mmprojector",
+                "llama.cpp v1.2.0"
+            )]
+        );
+    }
+
+    #[test]
+    fn an_images_llama_server_is_read_as_llama_cpps_release() {
+        let mut parts = parts();
+        parts.backends[0].source = BackendSource::Image("ghcr.io/ggml-org/llama.cpp:server".into());
+        parts.models[0]
+            .flags
+            .insert("threads".into(), FlagValue::Int(8));
+        let read = Inventory::new(parts.clone()).unwrap();
+        assert_eq!(read.unread_flags(), Vec::<String>::new());
+
+        parts.models[0]
+            .flags
+            .insert("thread".into(), FlagValue::Int(8));
+        assert_eq!(
+            Inventory::new(parts).unwrap().unread_flags(),
+            [unread("model `qwen3.8-27b`", "thread", "llama.cpp v1.2.0")]
+        );
+    }
+
+    #[test]
+    fn every_flag_ai_ctl_sets_is_one_it_read_in_its_server() {
+        for kind in BackendKind::ALL {
+            let (release, read) = kind.flags_read();
+            for flag in kind.reserved_flags() {
+                assert!(
+                    read.lines().any(|name| name == *flag),
+                    "{kind} refuses `{flag}`, which {} {release} does not have",
+                    kind.project()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_flag_ai_ctl_sets_is_refused_alone_beside_one_it_did_not_read() {
+        for (kind, _, _, _) in READ {
+            let reserved = kind.reserved_flags()[0];
+            let mut parts = every_kind();
+            let flags = parts.defaults.entry(kind).or_default();
+            flags.insert(reserved.into(), FlagValue::Int(9000));
+            flags.insert("no-such-flag".into(), FlagValue::Bool(true));
+            assert_eq!(
+                errors(parts),
+                [InventoryError::ReservedFlag {
+                    scope: format!("defaults.{kind}"),
+                    flag: reserved.into()
+                }],
+                "{kind}"
+            );
+        }
     }
 
     #[test]

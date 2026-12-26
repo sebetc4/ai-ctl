@@ -93,7 +93,9 @@ The inventory refuses the flags ai-ctl sets or that would move or open the serve
 `python`, `engine-bin`, `host`, `port`, `listen-fd`, `alias`, `api-key`, `api-key-file`,
 `max-context`, `health-loading`, `image-remote-only`, `config`, `web-host`, `web-port`,
 `idle-unload`, `idle-sleep`, `lazy`, `model-cache-mib`, `max-loaded-models` and `mock-engine`, and
-any flag written with `=`.
+any flag written with `=`. A flag that is none of the long options `basalt serve` reads at v0.11.0,
+its launcher's, its server's and its engine's, is not refused: `doctor` and `up` warn of it
+([commands.md](../commands.md#doctor)).
 
 ## 3. Settings Not to Miss
 
@@ -127,4 +129,4 @@ a `[defaults.basalt]` table, says otherwise. The inventory's example sets one, `
 
 ## Sources
 
-- [Basalt](https://github.com/jesdga95/basalt), at v0.11.0: its [README](https://github.com/jesdga95/basalt/blob/v0.11.0/README.md), [API](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/api.md), [configuration reference](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/configuration/index.md), [running guide](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/running.md), its guides of [Qwen3.8-27B](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/models/qwen38-27b.md) and [Qwen4-35B-A3B](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/models/qwen4-35b-a3b.md), and, for how a start and a request fail, [`serve/server.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/server.py) and [`serve/handler.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/handler.py)
+- [Basalt](https://github.com/jesdga95/basalt), at v0.11.0: its [README](https://github.com/jesdga95/basalt/blob/v0.11.0/README.md), [API](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/api.md), [configuration reference](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/configuration/index.md), [running guide](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/running.md), its guides of [Qwen3.8-27B](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/models/qwen38-27b.md) and [Qwen4-35B-A3B](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/models/qwen4-35b-a3b.md), for how a start and a request fail, [`serve/server.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/server.py) and [`serve/handler.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/handler.py), and, for the options `basalt serve` reads, [`data/flags.toml`](https://github.com/jesdga95/basalt/blob/v0.11.0/data/flags.toml), its launcher, [`src/program/cli/serve.cpp`](https://github.com/jesdga95/basalt/blob/v0.11.0/src/program/cli/serve.cpp), and its server's parser, [`serve/config.py`](https://github.com/jesdga95/basalt/blob/v0.11.0/serve/config.py)

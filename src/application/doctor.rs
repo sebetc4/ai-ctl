@@ -780,7 +780,8 @@ impl Doctor<'_> {
                     inventory.models().len(),
                     inventory.backends().len()
                 );
-                std::iter::once(Check::ok(NAME, summary))
+                [Check::ok(NAME, summary), flags_check(&inventory)]
+                    .into_iter()
                     .chain(
                         inventory
                             .models()
@@ -1253,6 +1254,17 @@ fn shell_quote(word: &str) -> Cow<'_, str> {
         Cow::Borrowed(word)
     } else {
         Cow::Owned(format!("'{}'", word.replace('\'', r"'\''")))
+    }
+}
+
+/// Whether each flag of `inventory` is one ai-ctl read in its server.
+fn flags_check(inventory: &Inventory) -> Check {
+    const NAME: &str = "Flags";
+    let unread = inventory.unread_flags();
+    if unread.is_empty() {
+        Check::ok(NAME, "every flag is one ai-ctl read in its server")
+    } else {
+        Check::warn(NAME, unread.join("; "), None)
     }
 }
 
@@ -3123,6 +3135,47 @@ mod tests {
         let inventory = check(&report, "Inventory");
         assert_eq!(inventory.status, Status::Fail);
         assert!(inventory.detail.contains("more than once"));
+    }
+
+    #[test]
+    fn an_inventory_of_flags_ai_ctl_read_in_their_servers_passes() {
+        let report = diagnose(Probed::Found(gpu()), &healthy_host(), installed());
+        assert_eq!(
+            outcome(check(&report, "Flags")),
+            (
+                Status::Ok,
+                "every flag is one ai-ctl read in its server",
+                None
+            )
+        );
+    }
+
+    #[test]
+    fn a_flag_ai_ctl_did_not_read_in_its_server_is_a_warning() {
+        let mut parts = inventory_parts("/models");
+        parts.defaults.insert(
+            BackendKind::LlamaServer,
+            BTreeMap::from([("no-such-flag".into(), FlagValue::Bool(true))]),
+        );
+        parts.models[0]
+            .flags
+            .insert("thread".into(), FlagValue::Int(8));
+        let store = FakeStore(Ok(Some(Inventory::new(parts).unwrap())));
+        let report = diagnose(Probed::Found(gpu()), &healthy_host(), store);
+        assert_eq!(
+            outcome(check(&report, "Flags")),
+            (
+                Status::Warn,
+                "defaults.llama-server: flag `no-such-flag` is not among the flags ai-ctl read \
+                 in llama.cpp v1.2.0; it may be misspelled, or newer than that release, and \
+                 could move the server or replace its model; model `qwen3.8-27b`: flag `thread` \
+                 is not among the flags ai-ctl read in llama.cpp v1.2.0; it may be misspelled, \
+                 or newer than that release, and could move the server or replace its model",
+                None
+            )
+        );
+        assert_eq!(check(&report, "Inventory").status, Status::Ok);
+        assert_eq!(check(&report, "Gateway configuration").status, Status::Ok);
     }
 
     #[test]

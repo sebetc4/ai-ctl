@@ -143,7 +143,12 @@ each problem. `doctor` reads only: it never installs anything and never runs `su
 are GPU and driver, Toolchain, Containers (image backends only), Power, RAM, Builds, Inventory and
 Gateway; the [README](../README.md#diagnose-the-machine) lists each section's checks. Builds and
 Inventory cover every backend kind: the build of each project a model runs on, and each model's
-files as its server reads them. Toolchain checks `uv` when a model runs on a build of Basalt, the
+files as its server reads them. Inventory's Flags check warns of each flag, in a `[defaults.<kind>]`
+table, a model's `files` or its `flags`, that is none of the long options ai-ctl read in its server
+at one release of its project, which the [README](../README.md#the-inventory) names: such a flag
+may be misspelled, or newer than that release, and could move the server or replace its model; the
+warning names the flag, its table and the release.
+Toolchain checks `uv` when a model runs on a build of Basalt, the
 one whose making needs it, and the card runs it. The checks judge the machine's own card: GPU fails
 on one older than the RTX 20 series, which ai-ctl does not support, and Toolchain, Builds and
 Gateway configuration are then skipped; CUDA toolkit fails on a toolkit that does not compile for
@@ -323,6 +328,11 @@ Before starting, `up` pulls the images the models run on, and refuses when:
   default: llama-server v1.2.0 applies it before its command, so that an `api-key` in it is a
   second key; the error names the file to remove or rename, and the guard refuses each start of
   such a model on a file written since ([security.md §3](security.md#3-the-api-key)).
+
+Before it starts llama-swap, `up` prints a warning, and starts all the same, for each flag of the
+inventory that is none of those ai-ctl read in its server, as [`doctor`](#doctor)'s Flags check
+words it, and for each image named by its tag only
+([security.md §7](security.md#container-images)).
 
 On a running gateway, `up` does nothing when the configuration, address and release are unchanged,
 its binary not replaced since it started, and its `/health` answers, and refuses otherwise: `down`,

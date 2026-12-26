@@ -97,7 +97,9 @@ at `v0.9.9`, with ai-ctl's patch applied.
   `audiocpp_server --config <file> --no-ui --host 127.0.0.1 --port ${PORT}`, with
   `checkEndpoint: /health`; the file is the one `up` writes for the model. The inventory refuses
   the flags `config`, `model`, `model-id`, `family`, `task`, `mode`, `session-option`,
-  `voice-dir`, `host`, `port`, `no-ui`, `ui` and `ui-management`. The gateway routes
+  `voice-dir`, `host`, `port`, `no-ui`, `ui` and `ui-management`. A flag that is none of the long
+  options the server reads of its command line at `v0.9.9` is not refused: `doctor` and `up` warn
+  of it ([commands.md](../commands.md#doctor)). The gateway routes
   `/v1/audio/speech`, `/v1/audio/transcriptions` and `/v1/audio/voices?model=<id>` by their model,
   forwards `POST /audioapi/v1/tasks/run` as `/v1/tasks/run`, and reaches any other route by
   `/upstream/<model>/…` ([gpu/llama-swap.md](../gpu/llama-swap.md#what-llama-swap-offers)).
@@ -185,6 +187,6 @@ Read in OpenWebUI 0.13.0, in its audio router (Sources). Its speech-to-text requ
 
 ## Sources
 
-- [audio.cpp](https://github.com/0xShug0/audio.cpp) at `v0.9.9`: [`app/server/`](https://github.com/0xShug0/audio.cpp/tree/v0.9.9/app/server), its server; [`docs/gguf.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/gguf.md); [`model_specs/`](https://github.com/0xShug0/audio.cpp/tree/v0.9.9/model_specs), a file a family; its guides of the families of §5, [`qwen3_tts.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/qwen3_tts.md), [`qwen3_asr.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/qwen3_asr.md), [`fish_audio.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/fish_audio.md) and [`voxtral_tts.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/voxtral_tts.md)
+- [audio.cpp](https://github.com/0xShug0/audio.cpp) at `v0.9.9`: [`app/server/`](https://github.com/0xShug0/audio.cpp/tree/v0.9.9/app/server), its server; [`app/cli/args.cpp`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/app/cli/args.cpp), the options it shares with the CLI; [`docs/gguf.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/gguf.md); [`model_specs/`](https://github.com/0xShug0/audio.cpp/tree/v0.9.9/model_specs), a file a family; its guides of the families of §5, [`qwen3_tts.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/qwen3_tts.md), [`qwen3_asr.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/qwen3_asr.md), [`fish_audio.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/fish_audio.md) and [`voxtral_tts.md`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/docs/models/voxtral_tts.md)
 - [llama-swap](https://github.com/mostlygeek/llama-swap) at `v285`: [`internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/server/server.go), its routes; [`internal/process/process_command.go`](https://github.com/mostlygeek/llama-swap/blob/v285/internal/process/process_command.go), the process it follows
 - [OpenWebUI](https://github.com/open-webui/open-webui) at `v0.13.0`: [`backend/open_webui/routers/audio/__init__.py`](https://github.com/open-webui/open-webui/blob/v0.13.0/backend/open_webui/routers/audio/__init__.py), its audio router
