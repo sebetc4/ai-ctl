@@ -1,6 +1,6 @@
 # Changelog — ai-ctl
 
-## 0.5.1 — unreleased
+## 0.5.1 — 2026-12-27
 
 - A text embedding model, for a search: `[models.embedding]` in the entry of a `llama-server` model on a native build makes it one that turns a text into a vector. It runs on the CPU, declares no `vram_mib` and stays outside the pool, so that it answers whatever the card holds, evicting nothing and evicted by nothing; the RAM's guard counts it as any model. Its three keys, `dimension`, `document` and `query`, are what a client reads of it in `/v1/models`, under `meta.llamaswap.embedding`, with `normalized` and an `identity` that changes with llama.cpp's build and the model's files, so that a client knows when to build its index again; `capabilities.embeddings` tells it from a chat model. The flags of `[defaults.llama-server]`, a chat model's, do not reach it, and those that would undo what a client reads are refused, such as `pooling` at `none` or `rank`. The inventory `init` installs gives one in its comments, EmbeddingGemma 2; an inventory installed already reads the same. `bench run` refuses such a model, answering no chat.
 - `concurrency_limit`, on any model of the inventory: the requests it takes at once, the next one refused at once with a 429. Without it, llama-swap's own limit of 10 holds as before.
