@@ -48,6 +48,7 @@ pub struct Services {
     pub programs: Box<dyn Programs>,
     pub downloads: Box<dyn Downloads>,
     pub digests: Box<dyn FileDigests>,
+    pub model_digests: Box<dyn FileDigests>,
     /// The installed llama-swap releases.
     pub releases: Box<dyn GatewayStore>,
     pub gateway: Box<dyn GatewayProcess>,
@@ -77,7 +78,7 @@ impl Services {
             inventory: self.inventory.as_ref(),
             builds: self.builds.as_ref(),
             gpu: self.gpu.as_ref(),
-            digests: self.digests.as_ref(),
+            digests: self.model_digests.as_ref(),
             server_files: self.gateway.server_files(),
         }
     }
@@ -116,7 +117,7 @@ pub fn run(cli: Cli, services: impl FnOnce() -> Result<Services>) -> Result<Exit
                 memory: services.memory.as_ref(),
                 protection: services.protection.as_ref(),
                 inventory: services.inventory.as_ref(),
-                digests: services.digests.as_ref(),
+                digests: services.model_digests.as_ref(),
                 builds: services.builds.as_ref(),
                 programs: services.programs.as_ref(),
                 releases: services.releases.as_ref(),

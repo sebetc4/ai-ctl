@@ -89,6 +89,11 @@ impl Paths {
     pub fn api_key_file(&self) -> PathBuf {
         self.state_dir.join("api-key")
     }
+
+    /// The digests of the models' files that a command hashed.
+    pub fn digests_file(&self) -> PathBuf {
+        self.state_dir.join("digests.json")
+    }
 }
 
 #[cfg(test)]
@@ -148,6 +153,10 @@ mod tests {
         assert_eq!(
             paths.api_key_file(),
             PathBuf::from("/home/user/.local/state/ai-ctl/api-key")
+        );
+        assert_eq!(
+            paths.digests_file(),
+            PathBuf::from("/home/user/.local/state/ai-ctl/digests.json")
         );
     }
 

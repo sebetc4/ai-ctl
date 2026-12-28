@@ -83,6 +83,7 @@ path.
 | `~/.local/share/ai-ctl/llama-swap/current` | `gateway install` | Link to the current release |
 | `~/.local/share/ai-ctl/bench/<run>.json` | `bench run` | One saved run |
 | `~/.local/state/ai-ctl/api-key` | `up` | The API key every client of the gateway sends, readable by the user only |
+| `~/.local/state/ai-ctl/digests.json` | `up`, `status`, `doctor`, `gateway config`, `bench run` | The SHA-256 of each file of a model that embeds, with the inode, the size and the time of change it was read at; removed, it is written again |
 | `~/.local/state/ai-ctl/gateway/gateway.json` | `up` | The running gateway's record: PID, binary, address |
 | `~/.local/state/ai-ctl/gateway/llama-swap.yaml` | `up` | The configuration the gateway runs |
 | `~/.local/state/ai-ctl/gateway/starts.json` | `guard` | The models the guard checked and started in a scope, each with its PID, its start time and its `ram_mib`; `starts.lock` beside it is the lock a check holds |
@@ -248,8 +249,9 @@ can do, its `capabilities` — what it reads and writes, whether it calls tools 
 of one request —, and for a model that embeds what its vectors are, its `metadata`, from its kind
 and its entry, which llama-swap shows clients in `/v1/models` before any
 model is loaded ([gpu/llama-swap.md](gpu/llama-swap.md#what-each-model-can-do)). That `metadata`
-holds the SHA-256 of the files of a model that embeds: `sha256sum` reads them whole each time a
-command generates the configuration, `up`, `status` and `doctor` among them. The configuration
+holds the SHA-256 of the files of a model that embeds: `sha256sum` reads each whole the first time a
+command generates the configuration, `up`, `status` and `doctor` among them, and again once the file
+changed, its digest kept in `digests.json` meanwhile. The configuration
 sets llama-swap's `store.path` to `activity.sqlite` in the gateway's directory, where llama-swap
 keeps a line a request from one `up` to the next
 ([gpu/llama-swap.md](gpu/llama-swap.md#what-llama-swap-offers)). Each server's options and routes are in its document:
