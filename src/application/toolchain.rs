@@ -565,7 +565,7 @@ mod tests {
         assert!(remedy.starts_with("update the NVIDIA driver"), "{remedy}");
     }
 
-    /// This machine once an update brought toolkit 13.5 beside a driver
+    /// A machine where an update brought toolkit 13.5 beside a driver
     /// supporting CUDA 13.4, with the toolkit packages `packages`.
     fn newer_than_the_driver(packages: &[&str]) -> FakeToolchain {
         FakeToolchain {

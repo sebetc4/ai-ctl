@@ -694,7 +694,7 @@ pub struct Slowdown {
     /// signal: a power supply that cannot follow, say.
     pub hardware: bool,
     /// A policy of the board or the driver: NVML's BoardLimit or
-    /// Reliability. This machine's GPU reports Reliability at idle, so it
+    /// Reliability. An RTX 5090 Laptop reports Reliability at idle, so it
     /// is told apart from the slowdowns above.
     pub policy: bool,
 }
@@ -1061,7 +1061,7 @@ pub mod testing {
         hardware: true,
         policy: false,
     };
-    /// What this machine's GPU reports at idle.
+    /// What an RTX 5090 Laptop reports at idle.
     pub const RELIABILITY: Slowdown = Slowdown {
         power: false,
         thermal: false,

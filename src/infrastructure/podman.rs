@@ -108,7 +108,7 @@ mod tests {
     /// A podman method's error without podman.
     const MISSING: &str = "podman not found; run `sudo dnf install podman`";
 
-    /// What podman 5.8.7 printed on this machine.
+    /// What podman 5.8.7 prints.
     const DIGEST: &str = include_str!("../../tests/fixtures/podman-5.8.7-image-inspect-digest.txt");
     const PID: &str = include_str!("../../tests/fixtures/podman-5.8.7-ps-pid.txt");
     const BROKEN_STORAGE: &str =

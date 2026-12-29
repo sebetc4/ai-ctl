@@ -342,7 +342,7 @@ mod tests {
         let braked = slowdown(ThrottleReasons::HW_POWER_BRAKE_SLOWDOWN.bits());
         assert!(braked.hardware && !braked.thermal && !braked.power);
         assert!(slowdown(ThrottleReasons::HW_SLOWDOWN.bits()).hardware);
-        // Reliability, which this machine's GPU reports at idle
+        // Reliability, which an RTX 5090 Laptop reports at idle
         // (`nvidia-smi --query-gpu=clocks_throttle_reasons.active`), and
         // BoardLimit: bits nvml-wrapper's flags lack.
         assert_eq!(

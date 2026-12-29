@@ -88,7 +88,7 @@ pub struct FakeToolchain {
 }
 
 impl FakeToolchain {
-    /// This machine, but with a toolkit accepting GCC 15 at most: every
+    /// A machine whose toolkit accepts GCC 15 at most: every
     /// check passes, and a build compiles with `g++-15`.
     pub fn healthy() -> Self {
         Self {
@@ -120,8 +120,8 @@ impl FakeToolchain {
         }
     }
 
-    /// This machine on 2026-10-09, before the upgrade: CUDA 13.2 from the
-    /// `cuda-fedora43` repository, the only CUDA repository configured.
+    /// A machine with CUDA 13.2 from the `cuda-fedora43` repository, the only
+    /// CUDA repository configured.
     pub fn before_the_upgrade() -> Self {
         Self {
             toolkit: Probed::Found(toolkit(Version::new(13, 2, 86))),
@@ -208,7 +208,7 @@ pub struct FakeCdi {
 }
 
 impl FakeCdi {
-    /// The devices and the specification of this machine's driver.
+    /// The devices and the specification of the loaded driver.
     pub fn healthy() -> Self {
         Self {
             devices: Probed::Found(vec!["nvidia.com/gpu=0".into(), "nvidia.com/gpu=all".into()]),
@@ -336,7 +336,7 @@ impl PythonEnvironment for FakePython {
 }
 
 /// A llama-server build answering `--version` and `--list-devices` as
-/// b11538 does on this machine, `--help` as whisper-server v1.9.5 does, and
+/// b11538 does, `--help` as whisper-server v1.9.5 does, and
 /// `doctor` as Basalt v0.10.0 does; with `run_fails`, it cannot be run, nor
 /// can the program `fails_on` names.
 pub struct FakePrograms {

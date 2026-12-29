@@ -479,8 +479,6 @@ mod tests {
 
     #[test]
     fn each_captured_listing_of_the_remote_gives_its_tags_and_newest_release() {
-        // `git ls-remote --tags --refs` of each repository, on 2026-11-09,
-        // llama.cpp's on 2026-11-14.
         let listings = [
             (
                 LLAMA_CPP,

@@ -844,8 +844,6 @@ mod tests {
 
     #[test]
     fn the_newest_release_of_each_captured_tag_list() {
-        // `git tag --list` of each clone, captured on 2026-10-20, and on
-        // 2026-12-17 for Basalt.
         let lists = [
             (
                 VERSION_TAGS,
@@ -887,7 +885,6 @@ mod tests {
 
     #[test]
     fn cuda_devices_are_read_from_the_listing() {
-        // `llama-server --list-devices` of b11538 on this machine.
         let listing = include_str!("../../tests/fixtures/llama-server-list-devices.txt");
         assert_eq!(
             cuda_devices(listing),
@@ -899,7 +896,7 @@ mod tests {
 
     #[test]
     fn cuda_devices_are_read_from_each_servers_listing() {
-        // `--list-devices` of phase 0's builds, both streams.
+        // Standard output and standard error together.
         let sd_server = include_str!("../../tests/fixtures/sd-server-master-975-list-devices.txt");
         assert_eq!(
             cuda_devices(sd_server),

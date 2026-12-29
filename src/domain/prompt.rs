@@ -9,8 +9,7 @@
 
 use crate::domain::bench::Message;
 
-/// ai-ctl's Rust sources as of 2026-10-11, at the commit
-/// `feat(bench): stream and time chat completions`, each file in a
+/// ai-ctl's Rust sources at one commit, each file in a
 /// `<file path="…">` block: the code the agent has read. The files the
 /// request needs come first — the command line, `main.rs`, `up`'s rendering
 /// and its use case — so a prompt of any depth holds them, then the others
