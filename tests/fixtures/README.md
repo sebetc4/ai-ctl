@@ -5,9 +5,9 @@ print. None is written from memory. The commands ran with `LC_ALL=C`, as ai-ctl 
 the compilers answer in the system's language otherwise. An `.http` file is a whole HTTP response,
 status line and headers included, as `infrastructure::http::parse` reads it.
 
-"Captured from" gives the command or request, the one the adapter runs. An excerpt keeps the
-capture's order and spelling, and says what it leaves out; what identifies a machine, such as the
-GPU's UUID, is left out or replaced with zeros.
+"Captured from" gives the command or request. An excerpt keeps the capture's order and spelling, and
+says what it leaves out; what identifies a machine, such as the GPU's UUID, is left out or replaced
+with zeros.
 
 When a tool's output changes with a new version, capture it again and update its row.
 
