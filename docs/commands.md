@@ -8,7 +8,7 @@ Every command of ai-ctl, with its arguments, options, defaults, output and exit 
 | Command | What it does |
 |---|---|
 | [`init`](#init) | Install the inventory of backends and models into the config directory |
-| [`doctor`](#doctor) | Check everything the stack needs on this machine, read-only |
+| [`doctor`](#doctor) | Check everything the stack needs on this machine |
 | [`build`](builds.md#build) | Build a backend from its sources |
 | [`build outdated`](builds.md#build-outdated) | Tell where each current build stands against its project's newest release |
 | [`build update`](builds.md#build-update) | Build what `build outdated` finds, each project at its newest release |
@@ -142,7 +142,7 @@ ai-ctl doctor [--json]
 
 Checks everything the stack needs on this machine and prints one line per check with its status,
 `ok`, `warn`, `fail`, or `skip` when something it depends on is absent, and the command that fixes
-each problem. `doctor` reads only: it never installs anything and never runs `sudo`. The sections
+each problem. `doctor` never installs anything and never runs `sudo`. The sections
 are GPU and driver, Toolchain, Containers (image backends only), Power, RAM, Builds, Inventory and
 Gateway; the [README](../README.md#diagnose-the-machine) lists each section's checks. Builds and
 Inventory cover every backend kind: the build of each project a model runs on, and each model's
@@ -374,9 +374,12 @@ gateway.
 `up` records the gateway, `gateway.json`, right after it starts llama-swap; a record it cannot
 write stops that llama-swap. A Ctrl-C or a kill of `up` in between, the time of one file's write
 and rename, leaves an llama-swap that ai-ctl does not know: `down` and `status` say no gateway
-runs, and the next `up` refuses the address as taken by another program. `pgrep -af llama-swap`
-names it, ai-ctl's own release under `~/.local/share/ai-ctl/llama-swap/`, and `kill <PID>` ends
-it; the key needs no change for it, since that llama-swap is the gateway the key was made for.
+runs, and the next `up` refuses the address as taken by another program. Once it runs a model,
+`status`, `doctor` and `down` name that model's server as run by another gateway, with the
+llama-swap's PID and no way to end it. `pgrep -af llama-swap` tells it from another gateway's:
+ai-ctl's own release under `~/.local/share/ai-ctl/llama-swap/`, its `-config` in this gateway's
+directory, `~/.local/state/ai-ctl/gateway/`. `kill <PID>` ends it, with its models; the key needs no
+change for it, since that llama-swap is the gateway the key was made for.
 
 ## down
 

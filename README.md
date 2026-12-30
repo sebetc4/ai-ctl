@@ -126,7 +126,7 @@ ai-ctl doctor
 ai-ctl doctor --json
 ```
 
-A read-only check of everything the stack needs, one line per check with a status — `ok`, `warn`,
+A check of everything the stack needs, one line per check with a status — `ok`, `warn`,
 `fail`, or `skip` when something it depends on is absent — and the command that fixes each
 problem. `doctor` never installs anything and never runs `sudo`; it prints the commands instead.
 

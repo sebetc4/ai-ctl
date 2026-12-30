@@ -1,5 +1,5 @@
-//! `doctor`: a read-only diagnosis of everything the stack needs, with a
-//! remedy for each problem. It never installs anything.
+//! `doctor`: a diagnosis of everything the stack needs, with a remedy for
+//! each problem. It never installs anything.
 
 use std::borrow::Cow;
 use std::fmt::Write as _;

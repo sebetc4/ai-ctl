@@ -46,8 +46,9 @@ when it earns its place:
 - **a use case needs a test double** for something that does I/O, such as the GPU, the gateway's
   API or an external command.
 
-Every port so far exists for the second reason: each has one implementation in `infrastructure`
-and its doubles in the tests. A choice between two kinds, such as a backend's source, a native
+Every port so far exists for the second reason: each has its doubles in the tests, and one
+implementation in `infrastructure`, but `FileDigests`, which has two: `Sha256sum`, and
+`KeptDigests`, which keeps the digests the first computes. A choice between two kinds, such as a backend's source, a native
 build or a container image, is an enum of the domain, not a port.
 
 Otherwise a use case calls a plain function or struct. No trait is written "in case".

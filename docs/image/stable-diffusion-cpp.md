@@ -171,16 +171,20 @@ ai-ctl's three patches applied, and what it says of llama-swap at v287, the rele
     `/upstream/<model>/…`.** It polls the first until it ends, then waits until the client has read
     the finished job, 60 s at the most, its `async.wait`, which ai-ctl leaves at its default; until
     then another client's request for a model that does not fit the card beside it waits, and the
-    `ttl` does not run. The second has no request in flight between two polls: such a request stops its
-    server at once, the job lost, and so does its `ttl` when nobody polls. With `?wait=true` its
-    request stays open until the clip is done, as an image's by `/v1/images/generations`, and
-    protects it as well.
+    `ttl` does not run. The job counts against the model's `concurrency_limit` as long: under a limit
+    of 1, a finished job nobody reads has every other request to the model refused, in 429, for those
+    60 s. A job that failed or was cancelled lets the model go within 2 s. The second has no request
+    in flight between two polls: such a request stops its server at once, the job lost, and so does
+    its `ttl` when nobody polls. With `?wait=true` its request stays open until the clip is done, as
+    an image's by `/v1/images/generations`, and protects it as well. On llama-swap's own route
+    `?wait=true` holds the model 60 s too long: the result it answers does not count as read.
   - **A server that dies during a job** gives the held request a 502 with an empty body; a later
     request starts the server again.
   - **A poll never starts a model.** ai-ctl writes llama-swap's `upstream.ignorePaths` on
-    `^/sdcpp/v1/jobs/` when the inventory holds an `sd-server` model: the poll of a job whose
-    server was stopped answers 409, no model started, where starting it would evict another model
-    to find no job.
+    `^/sdcpp/v1/jobs/` when the inventory holds an `sd-server` model: through
+    `/upstream/<model>/…`, the poll of a job whose server was stopped answers 409, no model started,
+    where starting it would evict another model to find no job. llama-swap's own route answers 404,
+    `job <id> not found`, and starts none either.
   - **The origin.** llama-swap forwards the client's `Host` and `Origin`, and the server answers
     403 `Request origin is not allowed` to a request whose `Host` is neither `localhost`, its
     listen address nor an IP address, a machine's name for one, and to a page's request whose

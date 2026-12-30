@@ -204,7 +204,7 @@ pub struct Status {
     pub hold: Option<Hold>,
 }
 
-/// What `doctor` reads of the gateway, changing nothing.
+/// What `doctor` reads of the gateway.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Inspection {
     pub status: Status,
@@ -258,8 +258,8 @@ impl Owners {
 }
 
 /// The reading of the gateway that `status` and `doctor` share: whether it
-/// runs, what it serves and what the GPU holds. It changes nothing and never
-/// waits.
+/// runs, what it serves and what the GPU holds. It changes nothing of the
+/// gateway and never waits.
 pub struct Inspector<'a> {
     pub configurator: Configurator<'a>,
     pub releases: &'a dyn GatewayStore,

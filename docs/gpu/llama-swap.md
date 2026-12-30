@@ -76,7 +76,7 @@ An inventory's backends are of five kinds:
 | LLM | llama.cpp (`llama-server`), [llm/llama-cpp.md](../llm/llama-cpp.md) | GGUF inference, OpenAI and Anthropic APIs |
 | Speech-to-text | whisper.cpp (`whisper-server`), [audio/whisper-cpp.md](../audio/whisper-cpp.md) | ggml; `/v1/audio/transcriptions` |
 | Speech, all tasks | audio.cpp (`audiocpp_server`), [audio/audio-cpp.md](../audio/audio-cpp.md) | ggml; text to speech, voice cloning, speech recognition; `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/tasks/run` |
-| Image and video | stable-diffusion.cpp (`sd-server`), [image/stable-diffusion-cpp.md](../image/stable-diffusion-cpp.md) | ggml; `/v1/images/generations`, `/v1/images/edits`, and its own jobs for videos |
+| Image and video | stable-diffusion.cpp (`sd-server`), [image/stable-diffusion-cpp.md](../image/stable-diffusion-cpp.md) | ggml; `/v1/images/generations`, `/v1/images/edits`, and its own jobs for images and videos |
 
 Several of these servers default to port 8080; behind llama-swap each gets its own
 ([below](#what-llama-swap-offers)).
@@ -172,8 +172,9 @@ what each model can do, and never chooses one for a client.
   `/v1/messages/count_tokens`, `/v1/systemone`, `/v1/realtime`, `/v1/audio/speech`,
   `/v1/audio/transcriptions`, `/v1/audio/voices`, `/v1/images/generations`, `/v1/images/edits`,
   llama-server's `/completion`, `/infill`, `/props` and rerank routes, `/sdapi/v1/txt2img`,
-  `/sdapi/v1/img2img` and `/sdapi/v1/loras` for stable-diffusion.cpp, and `/audioapi/v1/tasks/run`,
-  which reaches audio.cpp as `/v1/tasks/run`. `/v1/models` lists the models. `sd-server`'s own jobs,
+  `/sdapi/v1/img2img`, `/sdapi/v1/loras` and `/sdcpp/v1/capabilities` for stable-diffusion.cpp, and
+  `/audioapi/v1/tasks/run`, which reaches audio.cpp as `/v1/tasks/run`. `/v1/models` lists the
+  models. `sd-server`'s own jobs,
   `POST /sdcpp/v1/img_gen` and `/sdcpp/v1/vid_gen`, are followed, their model kept loaded until the
   job ends and its result is read
   ([image/stable-diffusion-cpp.md §2](../image/stable-diffusion-cpp.md#2-serving)). So are those of
@@ -212,7 +213,10 @@ what each model can do, and never chooses one for a client.
   `concurrency_limit`; under the limit, a request the server has no slot for waits there. It counts
   every request to the model, whoever sends it and whatever its route, `/upstream/<model>/tokenize`
   included, and the one a preload sends: under a limit of 1, a request that comes while the model
-  preloads, in the first seconds after `up`, is refused too.
+  preloads, in the first seconds after `up`, is refused too. An `sd-server` job of llama-swap's own
+  route counts as one until llama-swap lets its model go, though no request is open
+  ([image/stable-diffusion-cpp.md §2](../image/stable-diffusion-cpp.md#2-serving)); its polls at
+  `/sdcpp/v1/jobs/<id>` do not count.
 - **Readiness**: llama-swap forwards to a model only once `GET <checkEndpoint>` answers 200 on its
   port, asked without the key, and gives up after `healthCheckTimeout`, 120 s by default, counted
   again each time a backend that reports its load's progress, as Basalt does in its 503, reports
@@ -261,7 +265,8 @@ memory and go when it stops.
   speech, a transcription, an image, an image edit and a realtime session (`/v1/realtime`), asked
   by its own route or by the same path under `/upstream/<model>`, and an audio.cpp task asked at
   `/audioapi/v1/tasks/run` alone: `/upstream/<model>/v1/tasks/run` is not among those routes. Nor
-  is a video clip's, `sd-server`'s `/sdcpp/v1/vid_gen`.
+  are those of `sd-server`'s jobs, `/sdcpp/v1/img_gen` for an image and `/sdcpp/v1/vid_gen` for a
+  video.
 - **It grows without limit**: ai-ctl never empties it, and llama-swap prunes a store held in memory
   alone. Its Activity page counts the lines and reads one page of them, and its totals are bounded
   to a window, 7 days by default. A damaged store keeps llama-swap from starting, `failed to

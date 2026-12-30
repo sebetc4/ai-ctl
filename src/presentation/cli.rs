@@ -27,7 +27,7 @@ pub enum Command {
         #[arg(long, value_name = "DIR")]
         models_dir: PathBuf,
     },
-    /// Check everything the stack needs on this machine, read-only
+    /// Check everything the stack needs on this machine
     Doctor {
         /// Print the checks as JSON
         #[arg(long)]
