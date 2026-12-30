@@ -338,7 +338,8 @@ Before starting, `up` pulls the images the models run on, and refuses when:
   command that ends them;
 - another gateway of ai-ctl's runs a server, such as one started with an `XDG_STATE_HOME` of its own,
   for the same reason: the error names that gateway's PID and gives no `kill`, the server being in use.
-  `ai-ctl down` under the same `XDG_STATE_HOME` stops it;
+  `ai-ctl down` under the same `XDG_STATE_HOME` stops it. A server in a container cannot be told so, and
+  is said to be left ([status](#status));
 - a model runs natively and the user's systemd does not answer, as from cron or a session without
   `$XDG_RUNTIME_DIR`: each native server runs in a scope the guard makes through it
   ([gpu/ram.md](gpu/ram.md)), and the error says to run `up` from a login session;
@@ -392,7 +393,8 @@ SIGTERM, then SIGKILL after 40 s, and returns once the gateway's processes have 
 GPU, the servers the guard started, on the CPU too, and those a request started while llama-swap
 stopped. It prints the PID stopped and the GPU memory released, or `No gateway running`, which is
 not an error; the processes an earlier gateway left are then named in a warning, and those another
-gateway runs in one of their own, with no `kill`. `down` never waits for the latter. A process still
+gateway runs in one of their own, with no `kill`. `down` never waits for the latter, a server in a
+container aside, which cannot be told so ([status](#status)). A process still
 there after 30 s is an error that names it, with the `kill` command that ends it: ai-ctl never stops
 a backend itself. While the GPU cannot be read, a container left on it is not seen, which `down`
 warns of. A server run by hand is neither waited for nor named. `down` stops only the recorded
