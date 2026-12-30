@@ -244,7 +244,7 @@ fn render_hold(out: &mut String, hold: Option<&Hold>) {
             out,
             "Hold",
             &format!(
-                "{}; `ai-ctl up` refuses to start, `ai-ctl up --lift-hold` starts the gateway",
+                "{}; `ai-ctl up` refuses to start until `ai-ctl up --lift-hold` lifts it",
                 hold.describe()
             ),
         );
@@ -505,7 +505,7 @@ mod tests {
     #[test]
     fn status_names_the_hold_whether_the_gateway_still_runs_or_not() {
         let line = "Hold        since 2026-10-09 18:02 UTC: trial \\u001B[31mof an engine; \
-                    `ai-ctl up` refuses to start, `ai-ctl up --lift-hold` starts the gateway\n";
+                    `ai-ctl up` refuses to start until `ai-ctl up --lift-hold` lifts it\n";
         let stopped = Status {
             gateway: None,
             gpu: None,
