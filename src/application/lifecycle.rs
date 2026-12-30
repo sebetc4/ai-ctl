@@ -327,7 +327,7 @@ impl Lifecycle<'_> {
                 self.inspector().is_current(&record, &target)?,
                 "the gateway (PID {}) runs on another configuration, address or release \
                  than this ai-ctl gives from the inventory, the files of the models that embed, \
-                 the builds and llama-swap; run `ai-ctl down`, then `ai-ctl up`",
+                 the builds and llama-swap; run `ai-ctl down`, then this `up` again",
                 record.pid
             );
             // A start whose wait and stop both failed leaves its gateway
@@ -344,7 +344,7 @@ impl Lifecycle<'_> {
             };
             bail!(
                 "the gateway (PID {}) runs but does not answer on {listen}{cause}; run \
-                 `ai-ctl down`, then `ai-ctl up`{}",
+                 `ai-ctl down`, then this `up` again{}",
                 record.pid,
                 self.tail()
             );
@@ -358,7 +358,7 @@ impl Lifecycle<'_> {
         let owners = self.inspector().owners(&servers, None, events);
         let leftovers = self.inspector().leftovers(&servers, &owners, events);
         if !leftovers.is_empty() {
-            bail!("{}, then run `ai-ctl up` again", refused_beside(&leftovers));
+            bail!("{}, then run this `up` again", refused_beside(&leftovers));
         }
         let prepared = &target.prepared;
         if prepared
@@ -370,7 +370,7 @@ impl Lifecycle<'_> {
             self.user_systemd()?;
         }
         if let Some((fault, remedy)) = refused_llama_cpp_config(self.gateway, &prepared.inventory) {
-            bail!("{fault}; {remedy}, then run `ai-ctl up` again");
+            bail!("{fault}; {remedy}, then run this `up` again");
         }
         for warning in prepared.inventory.unread_flags() {
             events(Event::Warning(warning));
@@ -424,7 +424,7 @@ impl Lifecycle<'_> {
         };
         bail!(
             "the user's systemd does not answer ({why}); no model that runs natively could \
-             start, each server running in a scope it makes: run `ai-ctl up` from a login \
+             start, each server running in a scope it makes: run this `up` from a login \
              session, where $XDG_RUNTIME_DIR is set"
         )
     }
@@ -1846,7 +1846,7 @@ mod tests {
             message(world.up().0),
             "the gateway (PID 1234) runs on another configuration, address or release than \
              this ai-ctl gives from the inventory, the files of the models that embed, the builds \
-             and llama-swap; run `ai-ctl down`, then `ai-ctl up`"
+             and llama-swap; run `ai-ctl down`, then this `up` again"
         );
         assert_eq!(world.gateway.started.get(), 0);
 
@@ -1882,7 +1882,7 @@ mod tests {
         assert_eq!(
             message(world.up().0),
             "the gateway (PID 1234) runs but does not answer on 127.0.0.1:8080; run `ai-ctl \
-             down`, then `ai-ctl up`; the last lines of /state/logs/gateway.log:\n\
+             down`, then this `up` again; the last lines of /state/logs/gateway.log:\n\
              ERROR models failed to start"
         );
         assert_eq!(world.api.calls.get(), 1, "one health check");
@@ -1923,7 +1923,7 @@ mod tests {
                 message(world.up().0),
                 "the gateway (PID 1234) runs on another configuration, address or release than \
                  this ai-ctl gives from the inventory, the files of the models that embed, the \
-                 builds and llama-swap; run `ai-ctl down`, then `ai-ctl up`"
+                 builds and llama-swap; run `ai-ctl down`, then this `up` again"
             );
             assert_eq!(world.gateway.started.get(), 0);
             assert!(world.gateway.signals.borrow().is_empty());
@@ -1980,7 +1980,7 @@ mod tests {
             "the user's systemd does not answer (Failed to connect to user scope bus via local \
              transport: $DBUS_SESSION_BUS_ADDRESS and $XDG_RUNTIME_DIR not defined); no model \
              that runs natively could start, each server running in a scope it makes: run \
-             `ai-ctl up` from a login session, where $XDG_RUNTIME_DIR is set"
+             this `up` from a login session, where $XDG_RUNTIME_DIR is set"
         );
         assert_eq!(world.gateway.started.get(), 0);
         // A model in a container needs no scope.
@@ -2021,7 +2021,7 @@ mod tests {
             message(world.up().0),
             "llama-server applies /etc/llama.cpp/config.ini before its command: an `api-key` \
              there is a second key, and an option the inventory does not give a model is taken \
-             from there; remove or rename /etc/llama.cpp/config.ini, then run `ai-ctl up` again"
+             from there; remove or rename /etc/llama.cpp/config.ini, then run this `up` again"
         );
         assert_eq!(world.gateway.started.get(), 0);
 
@@ -2030,7 +2030,7 @@ mod tests {
         assert!(
             both.ends_with(
                 "; remove or rename /etc/llama.cpp/config.ini and \
-                 /home/user/.config/llama.cpp/config.ini, then run `ai-ctl up` again"
+                 /home/user/.config/llama.cpp/config.ini, then run this `up` again"
             ),
             "{both}"
         );
@@ -2696,6 +2696,32 @@ mod tests {
             *world.gateway.hold.borrow_mut() = Some(hold());
             assert!(world.up_lifting_the_hold().0.is_err());
             assert_eq!(world.gateway.hold.borrow().as_ref(), Some(&hold()));
+        }
+    }
+
+    #[test]
+    fn a_failed_up_that_lifts_the_hold_names_no_command_the_hold_refuses() {
+        let beside_a_leftover = left_behind();
+        let mut on_a_llama_cpp_config = World::new();
+        on_a_llama_cpp_config.gateway.llama_cpp_config_files = vec![SYSTEM_CONFIG.into()];
+        let mut without_systemd = World::new();
+        without_systemd.protection.user_systemd = Probed::Missing;
+        let on_another_configuration = serving(0);
+        *on_another_configuration.gateway.config.borrow_mut() = Some("models: {}\n".into());
+        let mut silent = serving(0);
+        silent.api = FakeApi::silent();
+        *silent.gateway.config.borrow_mut() = Some(silent.config());
+        for (world, refusal) in [
+            (beside_a_leftover, "an earlier gateway left"),
+            (on_a_llama_cpp_config, "llama-server applies"),
+            (without_systemd, "the user's systemd does not answer"),
+            (on_another_configuration, "runs on another configuration"),
+            (silent, "runs but does not answer"),
+        ] {
+            *world.gateway.hold.borrow_mut() = Some(hold());
+            let error = message(world.up_lifting_the_hold().0);
+            assert!(error.contains(refusal), "{error}");
+            assert!(!error.contains("`ai-ctl up`"), "{error}");
         }
     }
 
@@ -3954,7 +3980,7 @@ mod tests {
              PID 5100 (llama-server, 21094 MiB); another gateway runs PID 5000 (llama-server, \
              21094 MiB) under llama-swap PID 7000; a model started now would not find the memory \
              the inventory gives it, or its port, and ai-ctl never stops a backend itself: end \
-             them with `kill 5100`, and wait until the other gateway stops, then run `ai-ctl up` \
+             them with `kill 5100`, and wait until the other gateway stops, then run this `up` \
              again"
         );
         assert_eq!(world.gateway.started.get(), 0);
@@ -3966,7 +3992,7 @@ mod tests {
             "another gateway runs PID 5000 (llama-server, 21094 MiB) under llama-swap PID 7000; a \
              model started now would not find the memory the inventory gives it, or its port, and \
              ai-ctl stops no other gateway than its own: wait until the other gateway stops, then \
-             run `ai-ctl up` again"
+             run this `up` again"
         );
         assert_eq!(world.gateway.started.get(), 0);
     }
@@ -4113,7 +4139,7 @@ mod tests {
              PID 5000 (llama-server, 21094 MiB), PID 6000 (llama-server, 21094 MiB); a model \
              started now would not find the memory the inventory gives it, or its port, and \
              ai-ctl never stops a backend itself: end them with `kill 5000 6000`, then run \
-             `ai-ctl up` again"
+             this `up` again"
         );
         assert_eq!(world.gateway.started.get(), 0);
     }
