@@ -95,6 +95,12 @@ pub fn read_link_if_present(link: &Path) -> Result<Option<PathBuf>> {
     }
 }
 
+/// Whether `program`, as the kernel names a running one, lies under `root`:
+/// by its real path, and `<path> (deleted)` once it is removed.
+pub fn program_lies_under(program: &Path, root: &Path) -> bool {
+    program.starts_with(fs::canonicalize(root).unwrap_or_else(|_| root.to_owned()))
+}
+
 /// Creates `dir` and its missing parents for the user only, mode 0700; a
 /// directory already there keeps its mode.
 pub fn create_private_dir(dir: &Path) -> Result<()> {

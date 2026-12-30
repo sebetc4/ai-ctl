@@ -28,8 +28,9 @@ use super::build::{
 };
 use super::gateway_config::{Configurator, INIT_REMEDY, other_backend_remedy, version_remedy};
 use super::lifecycle::{
-    self, Configuration, Event, Inspection, Inspector, SWAP_REMEDY, Serving, kill_command,
-    models_list, named, off_the_pin, refused_llama_cpp_config,
+    self, Configuration, Event, Inspection, Inspector, SWAP_REMEDY, Serving, abandoned,
+    kill_command, models_list, named, off_the_pin, refused_llama_cpp_config,
+    run_by_another_gateway,
 };
 use super::ports::{
     BuildStore, CdiProbe, Containers, FileDigests, GatewayApi, GatewayProcess, GatewayStore,
@@ -108,7 +109,8 @@ impl Doctor<'_> {
             Ok(inspection) => {
                 let status = &inspection.status;
                 let held = status.gateway.iter().flat_map(|gateway| &gateway.held);
-                held.chain(&status.leftovers).cloned().collect()
+                let left = status.leftovers.iter().map(|left| &left.process);
+                held.chain(left).cloned().collect()
             }
             Err(_) => Vec::new(),
         };
@@ -1028,8 +1030,8 @@ fn gateway_check(inspection: &Inspection) -> Check {
     }
 }
 
-/// The processes earlier gateways left, which `up` refuses to
-/// start beside.
+/// The servers earlier gateways left and those another gateway runs, which
+/// `up` refuses to start beside.
 fn leftovers_check(inspection: &Inspection) -> Check {
     const NAME: &str = "Leftovers";
     let status = &inspection.status;
@@ -1039,15 +1041,23 @@ fn leftovers_check(inspection: &Inspection) -> Check {
             None => Check::skip(NAME, "the GPU could not be read"),
         };
     }
+    let left = abandoned(&status.leftovers);
+    let run = run_by_another_gateway(&status.leftovers)
+        .map(|run| format!("run by another gateway: {run}; "))
+        .unwrap_or_default();
+    let refusal = "`ai-ctl up` refuses to start until they are gone";
+    if left.is_empty() {
+        return Check::warn(NAME, format!("{run}{refusal}"), None);
+    }
     Check::fail(
         NAME,
         format!(
-            "left by an earlier gateway: {}; `ai-ctl up` refuses to start until they are gone",
-            named(&status.leftovers)
+            "left by an earlier gateway: {}; {run}{refusal}",
+            named(&left)
         ),
         fix(format!(
             "{}   # ai-ctl never stops a backend itself",
-            kill_command(&status.leftovers)
+            kill_command(&left)
         )),
     )
 }
@@ -4533,6 +4543,42 @@ mod tests {
             )
         );
         assert_eq!(check(&report, "Idle VRAM").status, Status::Ok);
+    }
+
+    #[test]
+    fn a_server_another_gateway_runs_is_a_warning_without_a_kill() {
+        let mut side = GatewaySide::new();
+        side.processes
+            .spawned(&[(7000, "llama-swap", 1), (5000, "llama-server", 7000)]);
+        side.processes.programs = [
+            (7000, crate::application::fakes::SWAP_BINARY.into()),
+            (5000, "/data/builds/llama.cpp/b11538/llama-server".into()),
+            (5100, "/data/builds/llama.cpp/b11538/llama-server".into()),
+        ]
+        .into();
+        side.gpu = with(&[(5000, "llama-server", 21094)]);
+        assert_eq!(
+            outcome(&side.check("Leftovers")),
+            (
+                Status::Warn,
+                "run by another gateway: PID 5000 (llama-server, 21094 MiB) under llama-swap PID \
+                 7000; `ai-ctl up` refuses to start until they are gone",
+                None
+            )
+        );
+        assert_eq!(side.check("Idle VRAM").status, Status::Ok);
+
+        side.gpu = with(&[(5000, "llama-server", 21094), (5100, "llama-server", 906)]);
+        assert_eq!(
+            outcome(&side.check("Leftovers")),
+            (
+                Status::Fail,
+                "left by an earlier gateway: PID 5100 (llama-server, 906 MiB); run by another \
+                 gateway: PID 5000 (llama-server, 21094 MiB) under llama-swap PID 7000; \
+                 `ai-ctl up` refuses to start until they are gone",
+                Some("kill 5100   # ai-ctl never stops a backend itself")
+            )
+        );
     }
 
     #[test]

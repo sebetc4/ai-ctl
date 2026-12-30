@@ -1,6 +1,6 @@
 //! The gateway's lifecycle end to end: `up`, a chat request the gateway
-//! proxies to a model, and `down`, with the installed llama-swap and this
-//! binary as the model's llama-server.
+//! proxies to a model, `down` with a hold, and the `up` that lifts it, with
+//! the installed llama-swap and this binary as the model's llama-server.
 //!
 //! The binary runs without libtest's harness. Started by llama-swap with a
 //! llama-server's arguments (`--alias`), it is a fake llama-server that
@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use ai_ctl::application::gateway_config::Configurator;
 use ai_ctl::application::lifecycle::{Configuration, Down, Event, Lifecycle, Up};
 use ai_ctl::application::ports::{
-    BuildStore, Compiled, Containers, Contents, GatewayProcess, GatewayStore, GpuProbe,
+    BuildStore, Compiled, Containers, Contents, GatewayProcess, GatewayStore, GpuProbe, Hold,
     RunningModel, Staged, Unreadable,
 };
 use ai_ctl::domain::build::{Build, BuildId, CUDA_ARCHITECTURES, CommitId};
@@ -331,7 +331,11 @@ fn scenario() -> Result<Option<String>> {
         "the gateway's log lacks the model's output:\n{log}"
     );
 
-    let down = lifecycle.down(None, &mut record)?;
+    let hold = Hold {
+        reason: "trial of an engine".into(),
+        since: Timestamp::parse("2026-10-11T00:00:00Z").context("not a timestamp")?,
+    };
+    let down = lifecycle.down(Some(&hold), &mut record)?;
     guard.0 = None;
     let released: Vec<u32> = match &down {
         Down::Stopped {
@@ -350,6 +354,29 @@ fn scenario() -> Result<Option<String>> {
         "`status` after `down` reported {:?}",
         status.gateway
     );
+    ensure!(
+        status.hold.as_ref() == Some(&hold),
+        "`status` after `down --hold` reported {:?}",
+        status.hold
+    );
+    let refused = lifecycle.up(false, &mut record);
+    ensure!(
+        refused
+            .as_ref()
+            .is_err_and(|err| err.to_string().contains(&hold.reason)),
+        "`up` while the hold stands gave {refused:?}"
+    );
+    let Up::Started { pid, .. } = lifecycle.up(true, &mut record)? else {
+        bail!("`up --lift-hold` found a gateway running after `down`");
+    };
+    guard.0 = Some(pid);
+    let status = lifecycle.status(&mut record)?;
+    ensure!(
+        status.gateway.is_some() && status.hold.is_none(),
+        "`status` after `up --lift-hold` reported {status:?}"
+    );
+    lifecycle.down(None, &mut record)?;
+    guard.0 = None;
     let warnings: Vec<String> = events
         .borrow()
         .iter()

@@ -336,6 +336,9 @@ Before starting, `up` pulls the images the models run on, and refuses when:
 - processes an earlier gateway left still run, on the GPU or, for a model that embeds, on the CPU: a
   model started now would not find its memory, or its port; `status` names them, with the `kill`
   command that ends them;
+- another gateway of ai-ctl's runs a server, such as one started with an `XDG_STATE_HOME` of its own,
+  for the same reason: the error names that gateway's PID and gives no `kill`, the server being in use.
+  `ai-ctl down` under the same `XDG_STATE_HOME` stops it;
 - a model runs natively and the user's systemd does not answer, as from cron or a session without
   `$XDG_RUNTIME_DIR`: each native server runs in a scope the guard makes through it
   ([gpu/ram.md](gpu/ram.md)), and the error says to run `up` from a login session;
@@ -388,7 +391,8 @@ Asks llama-swap to unload every model, which cuts short a generation in flight, 
 SIGTERM, then SIGKILL after 40 s, and returns once the gateway's processes have ended: those on the
 GPU, the servers the guard started, on the CPU too, and those a request started while llama-swap
 stopped. It prints the PID stopped and the GPU memory released, or `No gateway running`, which is
-not an error; the processes an earlier gateway left are then named in a warning. A process still
+not an error; the processes an earlier gateway left are then named in a warning, and those another
+gateway runs in one of their own, with no `kill`. `down` never waits for the latter. A process still
 there after 30 s is an error that names it, with the `kill` command that ends it: ai-ctl never stops
 a backend itself. While the GPU cannot be read, a container left on it is not seen, which `down`
 warns of. A server run by hand is neither waited for nor named. `down` stops only the recorded
@@ -413,7 +417,11 @@ model on Basalt whose server refused to load it again after its start
 ([llm/basalt.md §1](llm/basalt.md#1-the-engine)). `status` asks each ready model's own server, on
 its port and without the key. It also says when the inventory, a build, a file of a model that embeds
 or llama-swap changed since the gateway started, or another ai-ctl started it, and lists the
-processes an earlier gateway left running, with the `kill` command that ends them. A hold that keeps
+processes an earlier gateway left running, with the `kill` command that ends them, then those another
+gateway runs, each with that gateway's PID and no `kill`. A native server is another gateway's while
+one of its parent processes is a llama-swap `gateway install` installed, other than the gateway
+`status` reads; one in a container, whose parent is podman's `conmon`, cannot be told so, and reads as
+the running gateway's, or as left when none runs. A hold that keeps
 the gateway stopped is shown with its date, its reason and the command that lifts it; one that cannot
 be read is an error. Its last lines
 tell the machine's RAM ([gpu/ram.md](gpu/ram.md)): what is available, what the guard keeps for the rest of the machine, what
@@ -466,7 +474,7 @@ The JSON document, with the gateway running:
 | `gateway.configuration` | Its `state`: `current`; `outdated` when the inventory, a build, a file of a model that embeds or llama-swap changed since the gateway started, or another ai-ctl started it, such as a release beside a development build, the configuration naming that ai-ctl as each model's guard; `unknown` when that cannot be worked out, with why in `reason`, `null` otherwise |
 | `gateway.gpu_mib` | The GPU memory the gateway's processes hold, `0` when they hold none; `null` when the GPU or the driver does not tell |
 | `gpu` | `used_mib` and `usable_mib`; `null` when the GPU cannot be read |
-| `leftovers` | The processes an earlier gateway left running, each with its `pid`, its `name` and its `mib` of GPU memory, `null` when the driver does not tell and for a server on the CPU |
+| `leftovers` | The processes an earlier gateway left running and those another gateway runs, `up` starting beside neither: each with its `pid`, its `name`, its `mib` of GPU memory, `null` when the driver does not tell and for a server on the CPU, and `gateway_pid`, the PID of the gateway that runs it, `null` once that gateway is gone |
 | `hold` | What keeps the gateway stopped: the `reason` given to `down --hold`, and `since`, its date in UTC, such as `2026-10-09T18:02:11Z`; `null` when no hold stands. While one does, `up` refuses to start |
 | `ram` | The machine's RAM; `null` when it cannot be read, with a warning on stderr |
 | `ram.available_mib` | What programs can still take without swapping |

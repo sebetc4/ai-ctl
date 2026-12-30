@@ -16,7 +16,7 @@
 use std::any::Any;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -27,7 +27,8 @@ use crate::domain::gateway::{BINARY, Release, Sha256};
 
 use super::command::run_on_file;
 use super::files::{
-    lock, read_link_if_present, remove_dir_if_present, remove_hidden, replace_link,
+    lock, program_lies_under, read_link_if_present, remove_dir_if_present, remove_hidden,
+    replace_link,
 };
 
 /// The file of a release's directory that records the digest its archive
@@ -95,6 +96,10 @@ impl GatewayStore for FsGatewayStore {
 
     fn binary(&self, release: Release) -> PathBuf {
         self.release_dir(release).join(BINARY)
+    }
+
+    fn contains(&self, program: &Path) -> bool {
+        program_lies_under(program, &self.root)
     }
 
     fn stage(&self, release: Release) -> Result<StagedRelease> {
@@ -191,6 +196,16 @@ mod tests {
 
     fn release(text: &str) -> Release {
         Release::parse(text).unwrap()
+    }
+
+    #[test]
+    fn the_store_contains_its_releases_binaries_removed_or_not() {
+        let f = fixture();
+        let binary = f.store.binary(release("v263"));
+        assert!(f.store.contains(&binary));
+        let removed = format!("{} (deleted)", binary.display());
+        assert!(f.store.contains(Path::new(&removed)));
+        assert!(!f.store.contains(Path::new("/usr/bin/llama-swap")));
     }
 
     /// The digest a test's archive is taken as checked against.

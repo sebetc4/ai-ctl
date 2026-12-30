@@ -9,13 +9,12 @@ use anyhow::Result;
 use serde_json::{Value, json};
 
 use crate::application::lifecycle::{
-    Configuration, Down, Event, Lifecycle, LogEnd, Serving, Status, Up, kill_command, mib,
-    models_list, named,
+    Configuration, Down, Event, Leftover, Lifecycle, LogEnd, Serving, Status, Up, abandoned,
+    kill_command, mib, models_list, named, run_by_another_gateway,
 };
 use crate::application::ports::Hold;
 use crate::application::ram::{self, Ram, Reserve};
 use crate::domain::earlyoom::Earlyoom;
-use crate::domain::machine::GpuProcess;
 
 use super::Services;
 
@@ -269,13 +268,19 @@ pub fn render_status_json(status: &Status) -> Value {
     let leftovers: Vec<Value> = status
         .leftovers
         .iter()
-        .map(|process| {
-            json!({
-                "pid": process.pid,
-                "name": process.name,
-                "mib": process.memory.map(|bytes| bytes >> 20),
-            })
-        })
+        .map(
+            |Leftover {
+                 process,
+                 other_gateway,
+             }| {
+                json!({
+                    "pid": process.pid,
+                    "name": process.name,
+                    "mib": process.memory.map(|bytes| bytes >> 20),
+                    "gateway_pid": other_gateway,
+                })
+            },
+        )
         .collect();
     json!({
         "running": status.gateway.is_some(),
@@ -380,18 +385,25 @@ pub fn ram_json(ram: Option<&Ram>) -> Value {
     })
 }
 
-/// The processes an earlier gateway left, with how to end them.
-fn render_leftovers(out: &mut String, leftovers: &[GpuProcess]) {
-    if leftovers.is_empty() {
-        return;
+/// The servers an earlier gateway left, with how to end them, then those
+/// another gateway runs.
+fn render_leftovers(out: &mut String, leftovers: &[Leftover]) {
+    let left = abandoned(leftovers);
+    if !left.is_empty() {
+        let _ = writeln!(
+            out,
+            "Left by an earlier gateway: {}; `ai-ctl up` refuses to start until they \
+             are gone, and ai-ctl never stops a backend itself: end them with `{}`",
+            named(&left),
+            kill_command(&left)
+        );
     }
-    let _ = writeln!(
-        out,
-        "Left by an earlier gateway: {}; `ai-ctl up` refuses to start until they \
-         are gone, and ai-ctl never stops a backend itself: end them with `{}`",
-        named(leftovers),
-        kill_command(leftovers)
-    );
+    if let Some(run) = run_by_another_gateway(leftovers) {
+        let _ = writeln!(
+            out,
+            "Run by another gateway: {run}; `ai-ctl up` refuses to start until they are gone"
+        );
+    }
 }
 
 pub fn render_down(down: &Down) -> String {
@@ -414,6 +426,7 @@ mod tests {
     use crate::application::ports::{Liveness, RunningModel};
     use crate::domain::earlyoom::Threshold;
     use crate::domain::gateway::Release;
+    use crate::domain::machine::GpuProcess;
 
     fn listen() -> std::net::SocketAddr {
         "127.0.0.1:8080".parse().unwrap()
@@ -444,6 +457,46 @@ mod tests {
             "Gateway stopped (PID 4242)\n"
         );
         assert_eq!(render_down(&Down::NotRunning), "No gateway running\n");
+    }
+
+    #[test]
+    fn status_gives_a_kill_only_for_what_no_gateway_runs() {
+        let status = |leftovers| Status {
+            gateway: None,
+            gpu: None,
+            leftovers,
+            hold: None,
+        };
+        let run = Leftover {
+            process: process(5000, Some(19876)),
+            other_gateway: Some(7000),
+        };
+        let other = "Run by another gateway: PID 5000 (llama-server, 19876 MiB) under llama-swap \
+                     PID 7000; `ai-ctl up` refuses to start until they are gone\n";
+        assert_eq!(
+            render_status(&status(vec![run.clone()])),
+            format!("Gateway     stopped\n{other}")
+        );
+        let left = "Left by an earlier gateway: PID 6000 (llama-server); `ai-ctl up` refuses to \
+                    start until they are gone, and ai-ctl never stops a backend itself: end them \
+                    with `kill 6000`\n";
+        assert_eq!(
+            render_status(&status(vec![run.clone(), left_behind(6000, None)])),
+            format!("Gateway     stopped\n{left}{other}")
+        );
+        assert_eq!(
+            render_status_json(&status(vec![run]))["leftovers"],
+            json!([
+                { "pid": 5000, "name": "llama-server", "mib": 19876, "gateway_pid": 7000 }
+            ])
+        );
+    }
+
+    fn left_behind(pid: u32, mib: Option<u64>) -> Leftover {
+        Leftover {
+            process: process(pid, mib),
+            other_gateway: None,
+        }
     }
 
     fn hold() -> Hold {
@@ -667,7 +720,7 @@ mod tests {
         let status = Status {
             gateway: None,
             gpu: GPU,
-            leftovers: vec![process(5000, Some(19876)), process(6000, None)],
+            leftovers: vec![left_behind(5000, Some(19876)), left_behind(6000, None)],
             hold: None,
         };
         assert_eq!(
@@ -693,7 +746,7 @@ mod tests {
                 vec![process(5000, Some(19876)), process(6000, Some(2001))],
             )),
             gpu: GPU,
-            leftovers: vec![process(991, Some(21000))],
+            leftovers: vec![left_behind(991, Some(21000))],
             hold: None,
         };
         assert_eq!(
@@ -709,7 +762,7 @@ mod tests {
                     "gpu_mib": 21877,
                 },
                 "gpu": { "used_mib": 19891, "usable_mib": 24075 },
-                "leftovers": [{ "pid": 991, "name": "llama-server", "mib": 21000 }],
+                "leftovers": [{ "pid": 991, "name": "llama-server", "mib": 21000, "gateway_pid": null }],
                 "hold": null,
             })
         );
@@ -730,7 +783,7 @@ mod tests {
         let status = Status {
             gateway: None,
             gpu: GPU,
-            leftovers: vec![process(5000, Some(19876)), process(6000, None)],
+            leftovers: vec![left_behind(5000, Some(19876)), left_behind(6000, None)],
             hold: None,
         };
         assert_eq!(
@@ -740,8 +793,8 @@ mod tests {
                 "gateway": null,
                 "gpu": { "used_mib": 19891, "usable_mib": 24075 },
                 "leftovers": [
-                    { "pid": 5000, "name": "llama-server", "mib": 19876 },
-                    { "pid": 6000, "name": "llama-server", "mib": null },
+                    { "pid": 5000, "name": "llama-server", "mib": 19876, "gateway_pid": null },
+                    { "pid": 6000, "name": "llama-server", "mib": null, "gateway_pid": null },
                 ],
                 "hold": null,
             })

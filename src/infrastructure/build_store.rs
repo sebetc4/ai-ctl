@@ -30,8 +30,8 @@ use crate::domain::machine::{HostCompiler, Version};
 use crate::domain::timestamp::Timestamp;
 
 use super::files::{
-    copy_tree, json_format, lock, read_link_if_present, remove_dir_if_present, remove_hidden,
-    replace_link,
+    copy_tree, json_format, lock, program_lies_under, read_link_if_present, remove_dir_if_present,
+    remove_hidden, replace_link,
 };
 
 /// The metadata file in each build's directory.
@@ -355,10 +355,7 @@ impl BuildStore for FsBuildStore {
     }
 
     fn contains(&self, program: &Path) -> bool {
-        // The kernel names a program by its real path, and a removed binary
-        // as `<path> (deleted)`, still under the root.
-        let root = fs::canonicalize(&self.root).unwrap_or_else(|_| self.root.clone());
-        program.starts_with(root)
+        program_lies_under(program, &self.root)
     }
 }
 

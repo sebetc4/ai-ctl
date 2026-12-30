@@ -746,6 +746,9 @@ impl GatewayStore for FakeReleases {
     fn binary(&self, release: Release) -> PathBuf {
         PathBuf::from(format!("/data/llama-swap/{release}/llama-swap"))
     }
+    fn contains(&self, program: &Path) -> bool {
+        program.starts_with("/data/llama-swap")
+    }
     fn stage(&self, _: Release) -> Result<StagedRelease> {
         unreachable!("read-only")
     }

@@ -244,6 +244,9 @@ mod tests {
         fn binary(&self, release: Release) -> PathBuf {
             PathBuf::from(format!("/data/llama-swap/{release}/llama-swap"))
         }
+        fn contains(&self, _: &Path) -> bool {
+            unreachable!("no process is placed")
+        }
         fn stage(&self, release: Release) -> Result<StagedRelease> {
             self.staged.borrow_mut().push(release);
             Ok(StagedRelease {

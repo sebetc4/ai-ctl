@@ -325,6 +325,9 @@ pub trait GatewayStore {
     fn current(&self) -> Result<Option<Release>>;
     /// The installed binary of a release.
     fn binary(&self, release: Release) -> PathBuf;
+    /// Whether `program` lies in the store: the binary of a release,
+    /// installed or removed since.
+    fn contains(&self, program: &Path) -> bool;
     /// An empty directory for the release, out of sight.
     fn stage(&self, release: Release) -> Result<StagedRelease>;
     /// Extracts the binary from the staged archive and removes the archive;

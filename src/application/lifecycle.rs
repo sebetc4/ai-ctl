@@ -3,7 +3,7 @@
 //! `down` stops it, returning once the processes it ran have ended;
 //! `status` and `logs` read it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -11,7 +11,9 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 
-use crate::domain::gateway::{OLDEST, PINNED, Release, Sha256, SwapStanding, swap_standing};
+use crate::domain::gateway::{
+    BINARY, OLDEST, PINNED, Release, Sha256, SwapStanding, swap_standing,
+};
 use crate::domain::gateway_config::{CONTAINER_PREFIX, ModelEntry, llama_cpp_config_fault};
 use crate::domain::inventory::{Inventory, check_id, is_pinned};
 use crate::domain::machine::{Gpu, GpuProcess, Probed};
@@ -57,6 +59,8 @@ const TAIL: usize = 15;
 const ANOTHER_PROGRAM: &str = "stop it, or give the gateway another `listen` address in the \
      inventory. A program you do not know may have taken the API key from a client while the \
      gateway was down: change the key, as docs/security.md §3 says";
+/// Why no command gives a way to end what another gateway runs.
+const NO_OTHER_GATEWAY: &str = "ai-ctl stops no other gateway than its own";
 /// The most of the log read at once.
 const LOG_CHUNK: usize = 1 << 20;
 
@@ -175,6 +179,15 @@ pub fn models_list(models: &[RunningModel]) -> String {
         .join(", ")
 }
 
+/// A server that runs outside the recorded gateway.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Leftover {
+    pub process: GpuProcess,
+    /// The llama-swap that runs it, another gateway's, such as one with a
+    /// state directory of its own; `None` once its gateway is gone.
+    pub other_gateway: Option<u32>,
+}
+
 /// What `status` found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Status {
@@ -182,8 +195,9 @@ pub struct Status {
     pub gateway: Option<Serving>,
     /// `None` when the GPU cannot be read.
     pub gpu: Option<GpuMemory>,
-    /// The processes earlier gateways left, on the GPU or not.
-    pub leftovers: Vec<GpuProcess>,
+    /// The servers earlier gateways left and those another gateway runs, on
+    /// the GPU or not.
+    pub leftovers: Vec<Leftover>,
     /// What keeps the gateway stopped, if anything.
     pub hold: Option<Hold>,
 }
@@ -227,6 +241,18 @@ struct Owners {
     containers: BTreeSet<u32>,
     /// Those that run in another's, where a path is the container's own.
     other_containers: BTreeSet<u32>,
+    /// Those another gateway runs, each with that gateway's PID.
+    other_gateways: BTreeMap<u32, u32>,
+}
+
+impl Owners {
+    /// `process`, which the running gateway does not hold.
+    fn leftover(&self, process: &GpuProcess) -> Leftover {
+        Leftover {
+            process: process.clone(),
+            other_gateway: self.other_gateways.get(&process.pid).copied(),
+        }
+    }
 }
 
 /// The reading of the gateway that `status` and `doctor` share: whether it
@@ -328,16 +354,9 @@ impl Lifecycle<'_> {
         );
         let servers = self.inspector().servers(on_the_gpu(&reading), events);
         let owners = self.inspector().owners(&servers, None, events);
-        let left = self.inspector().leftovers(&servers, &owners, events);
-        if !left.is_empty() {
-            bail!(
-                "processes an earlier gateway left still run, and hold {} MiB of the GPU's \
-                 memory: {}; a model started now would not find the memory the inventory gives \
-                 it, or its port, and {}, then run `ai-ctl up` again",
-                mib(&left),
-                named(&left),
-                how_to_end(&left)
-            );
+        let leftovers = self.inspector().leftovers(&servers, &owners, events);
+        if !leftovers.is_empty() {
+            bail!("{}, then run `ai-ctl up` again", refused_beside(&leftovers));
         }
         let prepared = &target.prepared;
         if prepared
@@ -430,12 +449,18 @@ impl Lifecycle<'_> {
         let reading = self.configurator.gpu.gpu();
         let Some(record) = record else {
             warn_unseen(&reading, events);
-            let left = self.inspector().stranded(&reading, events);
+            let leftovers = self.inspector().stranded(&reading, events);
+            let left = abandoned(&leftovers);
             if !left.is_empty() {
                 events(Event::Warning(format!(
                     "processes an earlier gateway left still run: {}; {}",
                     named(&left),
                     how_to_end(&left)
+                )));
+            }
+            if let Some(run) = run_by_another_gateway(&leftovers) {
+                events(Event::Warning(format!(
+                    "another gateway runs {run}; {NO_OTHER_GATEWAY}"
                 )));
             }
             return Ok(Down::NotRunning);
@@ -631,7 +656,7 @@ impl Lifecycle<'_> {
                 .filter(|process| seen.insert(process.pid))
                 .cloned()
                 .collect();
-            let new = inspector.started_by_a_gateway(&new, &guarded, events);
+            let new = abandoned(&inspector.started_by_a_gateway(&new, &guarded, events));
             announce(&new, events);
             needs_the_gpu |= new
                 .iter()
@@ -761,7 +786,7 @@ impl Lifecycle<'_> {
         let deadline = (self.now)() + LATE_SERVER_WAIT;
         let (reading, left) = loop {
             let reading = self.configurator.gpu.gpu();
-            let left = self.inspector().stranded(&reading, events);
+            let left = abandoned(&self.inspector().stranded(&reading, events));
             match self.time_left(deadline).filter(|_| left.is_empty()) {
                 Some(time_left) => (self.pause)(POLL.min(time_left)),
                 None => break (reading, left),
@@ -1039,7 +1064,7 @@ impl Inspector<'_> {
     /// The processes that only a gateway starts, on the GPU of `reading` or
     /// not, while none runs. A server of a build that the user runs by hand
     /// is none of them: `up` starts beside none, and no stop waits for it.
-    fn stranded(&self, reading: &Probed<Gpu>, events: &mut dyn FnMut(Event)) -> Vec<GpuProcess> {
+    fn stranded(&self, reading: &Probed<Gpu>, events: &mut dyn FnMut(Event)) -> Vec<Leftover> {
         let guarded = self.guarded(events);
         let running = self.with_guarded(on_the_gpu(reading), &guarded, events);
         self.started_by_a_gateway(&running, &guarded, events)
@@ -1052,12 +1077,14 @@ impl Inspector<'_> {
         processes: &[GpuProcess],
         guarded: &[u32],
         events: &mut dyn FnMut(Event),
-    ) -> Vec<GpuProcess> {
-        let containers = self.owners(processes, None, events).containers;
+    ) -> Vec<Leftover> {
+        let owners = self.owners(processes, None, events);
         processes
             .iter()
-            .filter(|process| guarded.contains(&process.pid) || containers.contains(&process.pid))
-            .cloned()
+            .filter(|process| {
+                guarded.contains(&process.pid) || owners.containers.contains(&process.pid)
+            })
+            .map(|process| owners.leftover(process))
             .collect()
     }
 
@@ -1089,25 +1116,29 @@ impl Inspector<'_> {
         servers
     }
 
-    /// The program of the process `pid` when it lies in the build store;
-    /// none, with a warning, when it cannot be read.
+    /// The program of the process `pid` when it lies in the build store.
     fn program_of_a_build(&self, pid: u32, events: &mut dyn FnMut(Event)) -> Option<PathBuf> {
-        self.processes
-            .program(pid)
-            .unwrap_or_else(|err| {
-                events(Event::Warning(format!(
-                    "cannot read the program of PID {pid} ({err:#}); leaving it out"
-                )));
-                None
-            })
+        self.program(pid, events)
             .filter(|program| self.configurator.builds.contains(program))
     }
 
-    /// Which of `processes` the gateway `gateway` holds — its
-    /// descendants, and the processes of ai-ctl's containers, which run
-    /// under conmon — and which run in ai-ctl's containers. Each process is
-    /// placed by walking up its parents; podman is asked only when one may
-    /// run in a container. What cannot be read is left out, with a warning.
+    /// The program of the process `pid`; none, with a warning, when it cannot
+    /// be read.
+    fn program(&self, pid: u32, events: &mut dyn FnMut(Event)) -> Option<PathBuf> {
+        self.processes.program(pid).unwrap_or_else(|err| {
+            events(Event::Warning(format!(
+                "cannot read the program of PID {pid} ({err:#}); leaving it out"
+            )));
+            None
+        })
+    }
+
+    /// Which of `processes` the gateway `gateway` holds — its descendants, and
+    /// the processes of ai-ctl's containers, which run under conmon —, which
+    /// another gateway runs, a llama-swap ai-ctl installed being among their
+    /// parents, and which run in ai-ctl's containers. Each process is placed
+    /// by walking up its parents; podman is asked only when one may run in a
+    /// container. What cannot be read is left out, with a warning.
     fn owners(
         &self,
         processes: &[GpuProcess],
@@ -1121,6 +1152,16 @@ impl Inspector<'_> {
             let reaches = |pids: &[u32]| chain.iter().any(|(pid, _)| pids.contains(pid));
             if gateway.is_some_and(|gateway| reaches(&[gateway])) {
                 owners.gateway.insert(process.pid);
+                continue;
+            }
+            let other_gateway = chain.iter().find(|(pid, name)| {
+                name.as_deref() == Some(BINARY)
+                    && self
+                        .program(*pid, events)
+                        .is_some_and(|program| self.releases.contains(&program))
+            });
+            if let Some((other_gateway, _)) = other_gateway {
+                owners.other_gateways.insert(process.pid, *other_gateway);
                 continue;
             }
             let candidate = chain
@@ -1194,15 +1235,15 @@ impl Inspector<'_> {
         })
     }
 
-    /// Those of `processes` that a gateway left behind: the programs of the
-    /// build store the running gateway does not own, and, while no gateway
-    /// runs, the processes of ai-ctl's containers.
+    /// Those of `processes` that a gateway left behind or that another one runs:
+    /// the programs of the build store the running gateway does not own, and,
+    /// while no gateway runs, the processes of ai-ctl's containers.
     fn leftovers(
         &self,
         processes: &[GpuProcess],
         owners: &Owners,
         events: &mut dyn FnMut(Event),
-    ) -> Vec<GpuProcess> {
+    ) -> Vec<Leftover> {
         processes
             .iter()
             .filter(|process| {
@@ -1211,7 +1252,7 @@ impl Inspector<'_> {
                     && (owners.containers.contains(&process.pid)
                         || self.program_of_a_build(process.pid, events).is_some())
             })
-            .cloned()
+            .map(|process| owners.leftover(process))
             .collect()
     }
 }
@@ -1357,12 +1398,64 @@ pub fn named(processes: &[GpuProcess]) -> String {
         .join(", ")
 }
 
+/// Why `up` starts nothing beside `leftovers`, and what ends each.
+fn refused_beside(leftovers: &[Leftover]) -> String {
+    const CONSEQUENCE: &str = "a model started now would not find the memory the inventory gives \
+         it, or its port";
+    const WAIT: &str = "wait until the other gateway stops";
+    let left = abandoned(leftovers);
+    let left_running = format!(
+        "processes an earlier gateway left still run, and hold {} MiB of the GPU's memory: {}",
+        mib(&left),
+        named(&left)
+    );
+    match run_by_another_gateway(leftovers) {
+        None => format!("{left_running}; {CONSEQUENCE}, and {}", how_to_end(&left)),
+        Some(run) if left.is_empty() => {
+            format!("another gateway runs {run}; {CONSEQUENCE}, and {NO_OTHER_GATEWAY}: {WAIT}")
+        }
+        Some(run) => format!(
+            "{left_running}; another gateway runs {run}; {CONSEQUENCE}, and {}, and {WAIT}",
+            how_to_end(&left)
+        ),
+    }
+}
+
 /// What the user does about `processes`, which outlived their gateway.
 fn how_to_end(processes: &[GpuProcess]) -> String {
     format!(
         "ai-ctl never stops a backend itself: end them with `{}`",
         kill_command(processes)
     )
+}
+
+/// Those of `leftovers` whose gateway is gone.
+pub fn abandoned(leftovers: &[Leftover]) -> Vec<GpuProcess> {
+    leftovers
+        .iter()
+        .filter(|leftover| leftover.other_gateway.is_none())
+        .map(|leftover| leftover.process.clone())
+        .collect()
+}
+
+/// Those of `leftovers` another gateway runs, each with that gateway,
+/// `PID 5000 (llama-server, 21094 MiB) under llama-swap PID 7000, …`; `None`
+/// when there is none.
+pub fn run_by_another_gateway(leftovers: &[Leftover]) -> Option<String> {
+    let mut by_gateway: BTreeMap<u32, Vec<GpuProcess>> = BTreeMap::new();
+    for leftover in leftovers {
+        if let Some(gateway) = leftover.other_gateway {
+            by_gateway
+                .entry(gateway)
+                .or_default()
+                .push(leftover.process.clone());
+        }
+    }
+    let run: Vec<String> = by_gateway
+        .iter()
+        .map(|(gateway, processes)| format!("{} under llama-swap PID {gateway}", named(processes)))
+        .collect();
+    (!run.is_empty()).then(|| run.join(", "))
 }
 
 /// The command that ends `processes`, `kill 5000 6000`, which ai-ctl never
@@ -2931,7 +3024,10 @@ mod tests {
         let mut world = left_behind();
         world.containers.running = vec![7000];
         world.processes.programs.insert(6000, BUILD.into());
-        assert_eq!(world.status().0.unwrap().leftovers, [llama_server(5000)]);
+        assert_eq!(
+            abandoned(&world.status().0.unwrap().leftovers),
+            [llama_server(5000)]
+        );
     }
 
     #[test]
@@ -2942,7 +3038,7 @@ mod tests {
             .programs
             .insert(8000, format!("{BUILD}\u{1b}[2K").into());
         let status = world.status().0.unwrap();
-        assert_eq!(status.leftovers[0].name, "llama-server\\u001B[2K");
+        assert_eq!(status.leftovers[0].process.name, "llama-server\\u001B[2K");
     }
 
     #[test]
@@ -2968,7 +3064,10 @@ mod tests {
     fn a_server_left_on_the_cpu_is_seen_when_the_gpu_cannot_be_read() {
         let mut world = left_on_the_cpu();
         world.gpu = ScriptedGpu::new(vec![Probed::Failed("NVML: GPU is lost".into())]);
-        assert_eq!(world.status().0.unwrap().leftovers, [on_the_cpu(8000)]);
+        assert_eq!(
+            abandoned(&world.status().0.unwrap().leftovers),
+            [on_the_cpu(8000)]
+        );
     }
 
     #[test]
@@ -3292,7 +3391,7 @@ mod tests {
         let (result, events) = world.status();
         // The container's process is known by its conmon.
         assert_eq!(
-            result.unwrap().leftovers,
+            abandoned(&result.unwrap().leftovers),
             [llama_server(5000), llama_server(6000)]
         );
         let warning = |pid: u32| {
@@ -3331,7 +3430,10 @@ mod tests {
         world.processes.spawned(&[(6000, "llama-server", 1)]);
         world.processes.contained = vec![6000];
         let status = world.status().0.unwrap();
-        assert_eq!(status.leftovers, [llama_server(5000), llama_server(6000)]);
+        assert_eq!(
+            abandoned(&status.leftovers),
+            [llama_server(5000), llama_server(6000)]
+        );
     }
 
     #[test]
@@ -3339,7 +3441,7 @@ mod tests {
         let mut world = left_behind();
         world.containers.running = vec![7000];
         let status = world.status().0.unwrap();
-        assert_eq!(status.leftovers, [llama_server(5000)]);
+        assert_eq!(abandoned(&status.leftovers), [llama_server(5000)]);
         assert_eq!(world.containers.listed.get(), 1);
     }
 
@@ -3631,7 +3733,10 @@ mod tests {
         let world = left_behind();
         let status = world.status().0.unwrap();
         assert_eq!(status.gateway, None);
-        assert_eq!(status.leftovers, [llama_server(5000), llama_server(6000)]);
+        assert_eq!(
+            abandoned(&status.leftovers),
+            [llama_server(5000), llama_server(6000)]
+        );
     }
 
     /// A server of each kind on the GPU, beside Xorg, each run by `parent`
@@ -3695,7 +3800,7 @@ mod tests {
         let servers = servers_of_every_kind(&mut world, USER_SYSTEMD);
         let status = world.status().0.unwrap();
         assert_eq!(status.gateway, None);
-        assert_eq!(status.leftovers, servers);
+        assert_eq!(abandoned(&status.leftovers), servers);
     }
 
     #[test]
@@ -3704,7 +3809,7 @@ mod tests {
         world.processes.program_fails = Some(0);
         let (result, events) = world.status();
         // The container's process is known without its program.
-        assert_eq!(result.unwrap().leftovers, [llama_server(6000)]);
+        assert_eq!(abandoned(&result.unwrap().leftovers), [llama_server(6000)]);
         let warning = |pid: u32| {
             Event::Warning(format!(
                 "cannot read the program of PID {pid} (cannot read /proc/{pid}/exe: \
@@ -3731,7 +3836,7 @@ mod tests {
                 .0
                 .unwrap()
                 .leftovers
-                .contains(&llama_server(5000))
+                .contains(&leftover(5000, None))
         );
     }
 
@@ -3749,11 +3854,169 @@ mod tests {
             (6000, "llama-server", 21094),
         ])]);
         let status = world.status().0.unwrap();
-        assert_eq!(status.leftovers, [llama_server(5100)]);
+        assert_eq!(abandoned(&status.leftovers), [llama_server(5100)]);
         assert_eq!(
             status.gateway.unwrap().held,
             [llama_server(5000), llama_server(6000)]
         );
+    }
+
+    /// Another gateway, the llama-swap PID 7000 of `program`, whose model on
+    /// the GPU, PID 5000, the guard started; beside it, PID 5100, which a
+    /// killed gateway left.
+    fn beside_another_gateway(program: Option<&str>) -> World {
+        let mut world = World::new();
+        world.processes.spawned(&[
+            (7000, "llama-swap", USER_SYSTEMD),
+            (5000, "llama-server", 7000),
+            (5100, "llama-server", USER_SYSTEMD),
+        ]);
+        world.processes.programs = BTreeMap::from([(5000, BUILD.into()), (5100, BUILD.into())]);
+        if let Some(program) = program {
+            world.processes.programs.insert(7000, program.into());
+        }
+        world.processes.guarded = RefCell::new([vec![5000, 5100]].into());
+        world.gpu = ScriptedGpu::new(vec![gpu_running(&[
+            (5000, "llama-server", 21094),
+            (5100, "llama-server", 21094),
+        ])]);
+        world
+    }
+
+    fn leftover(pid: u32, other_gateway: Option<u32>) -> Leftover {
+        Leftover {
+            process: llama_server(pid),
+            other_gateway,
+        }
+    }
+
+    #[test]
+    fn a_server_another_gateway_runs_is_told_from_one_a_gateway_left() {
+        // The release it runs may have been removed since.
+        for program in [SWAP_BINARY, "/data/llama-swap/v285/llama-swap (deleted)"] {
+            let world = beside_another_gateway(Some(program));
+            assert_eq!(
+                world.status().0.unwrap().leftovers,
+                [leftover(5000, Some(7000)), leftover(5100, None)],
+                "{program}"
+            );
+            // Beside the recorded gateway too.
+            *world.gateway.record.borrow_mut() = Some(record(1234));
+            assert_eq!(
+                world.status().0.unwrap().leftovers,
+                [leftover(5000, Some(7000)), leftover(5100, None)],
+                "{program}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_living_llama_swap_ai_ctl_installed_is_another_gateway() {
+        // One installed by hand, then one that has exited.
+        for program in [Some("/usr/bin/llama-swap"), None] {
+            let world = beside_another_gateway(program);
+            assert_eq!(
+                world.status().0.unwrap().leftovers,
+                [leftover(5000, None), leftover(5100, None)],
+                "{program:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn leftovers_are_named_by_what_became_of_their_gateway() {
+        let leftovers = [
+            leftover(5000, Some(7000)),
+            leftover(5100, None),
+            leftover(5200, Some(7001)),
+            leftover(5300, Some(7000)),
+        ];
+        assert_eq!(abandoned(&leftovers), [llama_server(5100)]);
+        assert_eq!(
+            run_by_another_gateway(&leftovers).as_deref(),
+            Some(
+                "PID 5000 (llama-server, 21094 MiB), PID 5300 (llama-server, 21094 MiB) under \
+                 llama-swap PID 7000, PID 5200 (llama-server, 21094 MiB) under llama-swap PID 7001"
+            )
+        );
+        assert_eq!(run_by_another_gateway(&leftovers[1..2]), None);
+    }
+
+    #[test]
+    fn up_refuses_to_start_beside_another_gateways_server_and_gives_no_kill_for_it() {
+        let mut world = beside_another_gateway(Some(SWAP_BINARY));
+        assert_eq!(
+            message(world.up().0),
+            "processes an earlier gateway left still run, and hold 21094 MiB of the GPU's memory: \
+             PID 5100 (llama-server, 21094 MiB); another gateway runs PID 5000 (llama-server, \
+             21094 MiB) under llama-swap PID 7000; a model started now would not find the memory \
+             the inventory gives it, or its port, and ai-ctl never stops a backend itself: end \
+             them with `kill 5100`, and wait until the other gateway stops, then run `ai-ctl up` \
+             again"
+        );
+        assert_eq!(world.gateway.started.get(), 0);
+
+        world.processes.guarded = RefCell::new([vec![5000]].into());
+        world.gpu = ScriptedGpu::new(vec![gpu_running(&[(5000, "llama-server", 21094)])]);
+        assert_eq!(
+            message(world.up().0),
+            "another gateway runs PID 5000 (llama-server, 21094 MiB) under llama-swap PID 7000; a \
+             model started now would not find the memory the inventory gives it, or its port, and \
+             ai-ctl stops no other gateway than its own: wait until the other gateway stops, then \
+             run `ai-ctl up` again"
+        );
+        assert_eq!(world.gateway.started.get(), 0);
+    }
+
+    #[test]
+    fn down_without_a_gateway_gives_no_kill_for_another_gateways_server() {
+        let world = beside_another_gateway(Some(SWAP_BINARY));
+        let (result, events) = world.down();
+        assert_eq!(result.unwrap(), Down::NotRunning);
+        assert_eq!(
+            events,
+            [
+                Event::Warning(
+                    "processes an earlier gateway left still run: PID 5100 (llama-server, 21094 \
+                     MiB); ai-ctl never stops a backend itself: end them with `kill 5100`"
+                        .into()
+                ),
+                Event::Warning(
+                    "another gateway runs PID 5000 (llama-server, 21094 MiB) under llama-swap PID \
+                     7000; ai-ctl stops no other gateway than its own"
+                        .into()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn down_waits_for_no_server_another_gateway_starts_meanwhile() {
+        let mut world = serving_on_the_cpu(&[&[8000], &[8001]]);
+        world.processes.spawned(&[
+            (7000, "llama-swap", USER_SYSTEMD),
+            (8001, "llama-server", 7000),
+        ]);
+        world.processes.programs.insert(7000, SWAP_BINARY.into());
+        world.processes.programs.insert(8001, BUILD.into());
+        let Down::Stopped { released, .. } = world.down().0.unwrap() else {
+            panic!("the gateway ran");
+        };
+        assert_eq!(released, [on_the_cpu(8000)]);
+    }
+
+    #[test]
+    fn a_failed_up_says_nothing_of_a_server_another_gateway_started_meanwhile() {
+        let mut world = left_on_the_cpu();
+        world.processes.guarded = RefCell::new([vec![], vec![8000]].into());
+        world.processes.spawned(&[
+            (7000, "llama-swap", USER_SYSTEMD),
+            (8000, "llama-server", 7000),
+        ]);
+        world.processes.programs.insert(7000, SWAP_BINARY.into());
+        world.api = FakeApi::silent();
+        let failed = message(world.up().0);
+        assert!(!failed.contains("PID 8000"), "{failed}");
     }
 
     /// A model on the CPU that a killed gateway left, PID 8000, which the
@@ -3780,7 +4043,10 @@ mod tests {
     #[test]
     fn a_server_a_killed_gateway_left_on_the_cpu_is_seen_and_keeps_up_from_starting() {
         let world = left_on_the_cpu();
-        assert_eq!(world.status().0.unwrap().leftovers, [on_the_cpu(8000)]);
+        assert_eq!(
+            abandoned(&world.status().0.unwrap().leftovers),
+            [on_the_cpu(8000)]
+        );
         let refused = message(world.up().0);
         assert!(
             refused.contains("PID 8000 (llama-server)") && refused.contains("`kill 8000`"),
@@ -3810,7 +4076,10 @@ mod tests {
         let mut world = left_behind();
         world.processes.guarded = RefCell::new([vec![5000]].into());
         let status = world.status().0.unwrap();
-        assert_eq!(status.leftovers, [llama_server(5000), llama_server(6000)]);
+        assert_eq!(
+            abandoned(&status.leftovers),
+            [llama_server(5000), llama_server(6000)]
+        );
     }
 
     #[test]
@@ -3819,7 +4088,7 @@ mod tests {
         world.processes.guarded_fails = Some(0);
         let (result, events) = world.status();
         assert_eq!(
-            result.unwrap().leftovers,
+            abandoned(&result.unwrap().leftovers),
             [llama_server(5000), llama_server(6000)]
         );
         assert_eq!(
