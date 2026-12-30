@@ -33,9 +33,8 @@ use super::lifecycle::{
     run_by_another_gateway, up_command,
 };
 use super::ports::{
-    BuildStore, CdiProbe, Containers, FileDigests, GatewayApi, GatewayProcess, GatewayStore,
-    GpuProbe, InventoryStore, MachineMemory, PortCheck, PowerProbe, ProcessTable, Programs,
-    RamProtection, ToolchainProbe,
+    CdiProbe, Containers, GatewayApi, GatewayProcess, GatewayStore, MachineMemory, PortCheck,
+    PowerProbe, ProcessTable, Programs, RamProtection, ToolchainProbe,
 };
 use super::ram;
 use super::toolchain::{self, fix};
@@ -74,15 +73,12 @@ const EARLYOOM_RESTART: &str = "sudo systemctl restart earlyoom";
 
 /// The doctor use case, with the probes it reads.
 pub struct Doctor<'a> {
-    pub gpu: &'a dyn GpuProbe,
+    pub configurator: Configurator<'a>,
     pub toolchain: &'a dyn ToolchainProbe,
     pub cdi: &'a dyn CdiProbe,
     pub power: &'a dyn PowerProbe,
     pub memory: &'a dyn MachineMemory,
     pub protection: &'a dyn RamProtection,
-    pub inventory: &'a dyn InventoryStore,
-    pub digests: &'a dyn FileDigests,
-    pub builds: &'a dyn BuildStore,
     pub programs: &'a dyn Programs,
     pub releases: &'a dyn GatewayStore,
     pub gateway: &'a dyn GatewayProcess,
@@ -95,8 +91,8 @@ pub struct Doctor<'a> {
 impl Doctor<'_> {
     pub fn run(&self) -> Report {
         // Read once: every check judges the same GPU.
-        let gpu = self.gpu.gpu();
-        let inventory = self.inventory.load();
+        let gpu = self.configurator.gpu.gpu();
+        let inventory = self.configurator.inventory.load();
         let loaded = inventory.as_ref().ok().and_then(Option::as_ref);
         // What the inspection could not read; the GPU check reports the GPU.
         let mut unread = Vec::new();
@@ -133,21 +129,10 @@ impl Doctor<'_> {
         }
     }
 
-    /// The generation use case on the doctor's ports.
-    fn configurator(&self) -> Configurator<'_> {
-        Configurator {
-            inventory: self.inventory,
-            builds: self.builds,
-            gpu: self.gpu,
-            digests: self.digests,
-            server_files: self.gateway.server_files(),
-        }
-    }
-
     /// The gateway's inspection on the doctor's ports.
     fn inspector(&self) -> Inspector<'_> {
         Inspector {
-            configurator: self.configurator(),
+            configurator: self.configurator,
             releases: self.releases,
             gateway: self.gateway,
             processes: self.processes,
@@ -266,7 +251,7 @@ impl Doctor<'_> {
         if gpu.found().and_then(Gpu::unsupported).is_some() {
             return Check::skip(NAME, UNSUPPORTED_CARD);
         }
-        match self.configurator().prepare_on(gpu) {
+        match self.configurator.prepare_on(gpu) {
             Ok(prepared) if !prepared.unidentified.is_empty() => {
                 Check::warn(NAME, prepared.unidentified.join("; "), None)
             }
@@ -285,7 +270,9 @@ impl Doctor<'_> {
                         let remedy = match error {
                             ConfigError::OwnPath { variable, .. } => own_path_remedy(variable),
                             ConfigError::Program(_) => PROGRAM_REMEDY.to_owned(),
-                            _ => format!("fix {}", self.inventory.location().display()),
+                            _ => {
+                                format!("fix {}", self.configurator.inventory.location().display())
+                            }
                         };
                         if !remedies.contains(&remedy) {
                             remedies.push(remedy);
@@ -470,7 +457,7 @@ impl Doctor<'_> {
     /// Whether the inventory gives the guard what it checks a start with.
     fn guard_check(&self, inventory: Option<&Inventory>) -> Check {
         const NAME: &str = "RAM guard";
-        let location = self.inventory.location().display();
+        let location = self.configurator.inventory.location().display();
         let Some(inventory) = inventory else {
             return Check::skip(NAME, "needs the inventory");
         };
@@ -562,7 +549,7 @@ impl Doctor<'_> {
         if u64::from(reserve_mib) <= then_acts_at_mib {
             steps.push(format!(
                 "raise `ram_reserve_mib` above {then_acts_at_mib} under [gateway] in {}",
-                self.inventory.location().display()
+                self.configurator.inventory.location().display()
             ));
         }
         Some(Check::warn(
@@ -663,7 +650,7 @@ impl Doctor<'_> {
         Check::fail(
             project,
             format!("{problem}: {} cannot run", models.join(", ")),
-            fix(other_backend_remedy(self.inventory.location())),
+            fix(other_backend_remedy(self.configurator.inventory.location())),
         )
     }
 
@@ -686,9 +673,10 @@ impl Doctor<'_> {
         };
         let unlike_card = |build: &Build| gpu.and_then(|gpu| unlike_card(build, gpu));
         let serves = |build: &Build| {
-            let binary = self
-                .builds
-                .binary(project, &build.id, recipe.installed_path());
+            let binary =
+                self.configurator
+                    .builds
+                    .binary(project, &build.id, recipe.installed_path());
             unlike_card(build).is_none()
                 && self
                     .programs
@@ -696,10 +684,10 @@ impl Doctor<'_> {
                     .is_ok_and(|output| smoke_test_failure(recipe, &output).is_none())
         };
         let use_first = |current: Option<&BuildId>, remedy: String| {
-            use_first(self.builds, recipe, current, &serves, remedy)
+            use_first(self.configurator.builds, recipe, current, &serves, remedy)
         };
         let build_remedy = format!("`ai-ctl build {project}`");
-        let build = match build::current(self.builds, project) {
+        let build = match build::current(self.configurator.builds, project) {
             Ok(Current::Installed(build)) => build,
             Ok(Current::Missing(current)) => {
                 return problem(
@@ -738,6 +726,7 @@ impl Doctor<'_> {
             return problem(unlike, rebuild());
         }
         let binary = self
+            .configurator
             .builds
             .binary(project, current, recipe.installed_path());
         let failure = match self.programs.run(&binary, recipe.smoke_test.args) {
@@ -761,7 +750,7 @@ impl Doctor<'_> {
 
     fn inventory_checks(&self, inventory: Result<Option<Inventory>>) -> Vec<Check> {
         const NAME: &str = "Inventory";
-        let location = self.inventory.location().display();
+        let location = self.configurator.inventory.location().display();
         match inventory {
             Ok(Some(inventory)) => {
                 let summary = format!(
@@ -785,9 +774,10 @@ impl Doctor<'_> {
                 fix(INIT_REMEDY),
             )],
             Err(err) => {
-                let remedy = version_remedy(&err, self.inventory.location()).unwrap_or_else(|| {
-                    format!("fix {location}, or move it away and run `{INIT_REMEDY}`")
-                });
+                let remedy = version_remedy(&err, self.configurator.inventory.location())
+                    .unwrap_or_else(|| {
+                        format!("fix {location}, or move it away and run `{INIT_REMEDY}`")
+                    });
                 vec![Check::fail(NAME, format!("{err:#}"), fix(remedy))]
             }
         }
@@ -1313,7 +1303,7 @@ mod tests {
         inventory_parts, made_for, model, now, on_basalt, printed, record, toolkit, v1_0_0,
     };
     use crate::application::lifecycle::Lifecycle;
-    use crate::application::ports::{Liveness, RunningModel};
+    use crate::application::ports::{FileDigests, GpuProbe, Liveness, RunningModel};
     use crate::domain::build::Build;
     use crate::domain::diagnostics::Status;
     use crate::domain::inventory::{
@@ -1369,15 +1359,18 @@ mod tests {
         programs: &FakePrograms,
     ) -> Report {
         Doctor {
-            gpu: &FakeGpu(gpu),
+            configurator: Configurator {
+                inventory: &store,
+                builds,
+                gpu: &FakeGpu(gpu),
+                digests: &FakeDigests,
+                server_files: crate::application::fakes::server_files(),
+            },
             toolchain: &host.toolchain,
             cdi: &host.cdi,
             power: &host.power,
             memory: &host.memory,
             protection: &host.protection,
-            inventory: &store,
-            digests: &FakeDigests,
-            builds,
             programs,
             releases: &FakeReleases::current("v287"),
             gateway: &FakeGateway::default(),
@@ -1449,15 +1442,18 @@ mod tests {
         fn report_on(&self, gpu: &dyn GpuProbe) -> Report {
             let host = healthy_host();
             Doctor {
-                gpu,
+                configurator: Configurator {
+                    inventory: &self.inventory,
+                    builds: &self.builds,
+                    gpu,
+                    digests: self.digests,
+                    server_files: self.gateway.server_files(),
+                },
                 toolchain: &host.toolchain,
                 cdi: &host.cdi,
                 power: &host.power,
                 memory: &host.memory,
                 protection: &host.protection,
-                inventory: &self.inventory,
-                builds: &self.builds,
-                digests: self.digests,
                 programs: &FakePrograms::default(),
                 releases: &self.releases,
                 gateway: &self.gateway,
@@ -3770,28 +3766,24 @@ mod tests {
         *side.gateway.record.borrow_mut() = Some(record(1234));
         side.processes.spawned(&[(5000, "llama-server", 1234)]);
         side.gpu = with(&[(5000, "llama-server", 21094)]);
-        let config = Configurator {
+        let gpu = FakeGpu(side.gpu.clone());
+        let configurator = Configurator {
             inventory: &store,
             builds: &builds,
-            gpu: &FakeGpu(side.gpu.clone()),
+            gpu: &gpu,
             digests: &FakeDigests,
             server_files: crate::application::fakes::server_files(),
-        }
-        .generate()
-        .unwrap()
-        .to_yaml();
+        };
+        let config = configurator.generate().unwrap().to_yaml();
         *side.gateway.config.borrow_mut() = Some(config);
         let host = healthy_host();
         let report = Doctor {
-            gpu: &FakeGpu(side.gpu.clone()),
+            configurator,
             toolchain: &host.toolchain,
             cdi: &host.cdi,
             power: &host.power,
             memory: &host.memory,
             protection: &host.protection,
-            inventory: &store,
-            builds: &builds,
-            digests: &FakeDigests,
             programs: &FakePrograms::default(),
             releases: &side.releases,
             gateway: &side.gateway,

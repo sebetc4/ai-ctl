@@ -38,7 +38,7 @@ use clap::Parser;
 fn main() -> ExitCode {
     let cli = Cli::parse();
 
-    match presentation::run(cli, services) {
+    match presentation::run(cli, || services(&Paths::from_env()?)) {
         Ok(code) => code,
         Err(err) => {
             eprintln!("error: {err:#}");
@@ -47,8 +47,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn services() -> Result<Services> {
-    let paths = Paths::from_env()?;
+fn services(paths: &Paths) -> Result<Services> {
     Ok(Services {
         gpu: Box::new(NvmlProbe),
         toolchain: Box::new(SystemHost::new()),
@@ -94,10 +93,21 @@ mod tests {
 
     #[test]
     fn the_models_commands_start_with_this_very_program() {
-        let services = services().unwrap();
+        let services = services(&Paths::from_env().unwrap()).unwrap();
         assert_eq!(
             services.gateway.server_files().guard,
             std::env::current_exe().unwrap()
         );
+    }
+
+    #[test]
+    fn the_models_digests_are_kept_in_the_state_directory() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = Paths::resolve(|name| (name == "HOME").then(|| home.path().into())).unwrap();
+        let file = home.path().join("model.gguf");
+        std::fs::write(&file, "abc").unwrap();
+        let services = services(&paths).unwrap();
+        services.configurator().digests.sha256(&file).unwrap();
+        assert!(paths.digests_file().exists());
     }
 }

@@ -110,15 +110,12 @@ pub fn run(cli: Cli, services: impl FnOnce() -> Result<Services>) -> Result<Exit
         Command::Doctor { json } => {
             let services = services()?;
             let report = Doctor {
-                gpu: services.gpu.as_ref(),
+                configurator: services.configurator(),
                 toolchain: services.toolchain.as_ref(),
                 cdi: services.cdi.as_ref(),
                 power: services.power.as_ref(),
                 memory: services.memory.as_ref(),
                 protection: services.protection.as_ref(),
-                inventory: services.inventory.as_ref(),
-                digests: services.model_digests.as_ref(),
-                builds: services.builds.as_ref(),
                 programs: services.programs.as_ref(),
                 releases: services.releases.as_ref(),
                 gateway: services.gateway.as_ref(),
