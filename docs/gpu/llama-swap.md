@@ -4,7 +4,7 @@ One NVIDIA card serves every local AI workload, and llama-swap is the only compo
 stops a model's server on it. This document says how the card is shared,
 what each model declares it can do, and what llama-swap does that ai-ctl relies on. The RAM's
 guard is in [ram.md](ram.md), who can reach the gateway in [security.md](../security.md). What it
-says of llama-swap is read at v286, the release ai-ctl pins.
+says of llama-swap is read at v287, the release ai-ctl pins.
 
 ---
 
@@ -173,10 +173,11 @@ what each model can do, and never chooses one for a client.
   `/v1/audio/transcriptions`, `/v1/audio/voices`, `/v1/images/generations`, `/v1/images/edits`,
   llama-server's `/completion`, `/infill`, `/props` and rerank routes, `/sdapi/v1/txt2img`,
   `/sdapi/v1/img2img` and `/sdapi/v1/loras` for stable-diffusion.cpp, and `/audioapi/v1/tasks/run`,
-  which reaches audio.cpp as `/v1/tasks/run`. `/v1/models` lists the models. `POST /v1/videos`
-  forwards OpenAI's video API and follows the job it creates, its model kept loaded until the job
-  ends; none of ai-ctl's backends serves that API, and `sd-server` makes a video by its own jobs
-  ([image/stable-diffusion-cpp.md §2](../image/stable-diffusion-cpp.md#2-serving)).
+  which reaches audio.cpp as `/v1/tasks/run`. `/v1/models` lists the models. `sd-server`'s own jobs,
+  `POST /sdcpp/v1/img_gen` and `/sdcpp/v1/vid_gen`, are followed, their model kept loaded until the
+  job ends and its result is read
+  ([image/stable-diffusion-cpp.md §2](../image/stable-diffusion-cpp.md#2-serving)). So are those of
+  `POST /v1/videos`, OpenAI's video API, which none of ai-ctl's backends serves.
 - **The request's `model`** is read from a JSON body, a multipart or URL-encoded form, or the
   query of a `GET` such as `/v1/audio/voices?model=…`. A routed request that names none gets a 404,
   `no model id could be identified`, or a 400 for a form without it or an empty body; a
@@ -274,7 +275,7 @@ memory and go when it stops.
 
 ## Sources
 
-- [llama-swap](https://github.com/mostlygeek/llama-swap), its [configuration reference](https://github.com/mostlygeek/llama-swap/blob/v286/docs/config.example.yaml), [routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/server.go), [video route, `internal/server/videos.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/videos.go), [a model's stop, `internal/process/process_command.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/process/process_command.go) and [`capacity` router, `internal/router/capacity.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/router/capacity.go), [the limit of requests, `internal/router/scheduler/fifo.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/router/scheduler/fifo.go), [its 429, `internal/swaputil/httperror.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/swaputil/httperror.go) and [`/v1/models`, `internal/server/api.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/api.go)
+- [llama-swap](https://github.com/mostlygeek/llama-swap), its [configuration reference](https://github.com/mostlygeek/llama-swap/blob/v287/docs/config.example.yaml), [routes, `internal/server/server.go`](https://github.com/mostlygeek/llama-swap/blob/v287/internal/server/server.go), [video route, `internal/server/videos.go`](https://github.com/mostlygeek/llama-swap/blob/v287/internal/server/videos.go), [a model's stop, `internal/process/process_command.go`](https://github.com/mostlygeek/llama-swap/blob/v287/internal/process/process_command.go) and [`capacity` router, `internal/router/capacity.go`](https://github.com/mostlygeek/llama-swap/blob/v287/internal/router/capacity.go), [the limit of requests, `internal/router/scheduler/fifo.go`](https://github.com/mostlygeek/llama-swap/blob/v287/internal/router/scheduler/fifo.go), [its 429, `internal/swaputil/httperror.go`](https://github.com/mostlygeek/llama-swap/blob/v287/internal/swaputil/httperror.go) and [`/v1/models`, `internal/server/api.go`](https://github.com/mostlygeek/llama-swap/blob/v287/internal/server/api.go)
 - [llama-swap #1242 — the `capacity` router](https://github.com/mostlygeek/llama-swap/pull/1242)
 - [llama.cpp — a slot's context, `tools/server/server-context.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-context.cpp), and [its listener, `tools/server/server-http.cpp`](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/tools/server/server-http.cpp)
 - [audio.cpp — its listener, `app/server/http.cpp`](https://github.com/0xShug0/audio.cpp/blob/v0.9.9/app/server/http.cpp)

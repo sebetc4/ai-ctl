@@ -228,7 +228,7 @@ left, which `doctor` reports.
 ### Install the gateway
 
 ```bash
-ai-ctl gateway install                    # the llama-swap release this ai-ctl pins, v286
+ai-ctl gateway install                    # the llama-swap release this ai-ctl pins, v287
 ```
 
 llama-swap is the gateway every client talks to, and the only process that starts or stops a
@@ -243,8 +243,8 @@ downloaded and checked again otherwise; one installation runs at a time.
 
 ```text
 ~/.local/share/ai-ctl/
-  llama-swap/v286/llama-swap
-  llama-swap/current -> v286
+  llama-swap/v287/llama-swap
+  llama-swap/current -> v287
 ```
 
 ### See the gateway's configuration

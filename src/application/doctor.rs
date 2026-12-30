@@ -1378,7 +1378,7 @@ mod tests {
             digests: &FakeDigests,
             builds,
             programs,
-            releases: &FakeReleases::current("v286"),
+            releases: &FakeReleases::current("v287"),
             gateway: &FakeGateway::default(),
             processes: &FakeProcesses::default(),
             ports: &FakePorts::default(),
@@ -1388,7 +1388,7 @@ mod tests {
         .run()
     }
 
-    /// The gateway's side of the machine: llama-swap v286 installed, and no
+    /// The gateway's side of the machine: llama-swap v287 installed, and no
     /// gateway recorded until a test records one.
     struct GatewaySide {
         gpu: Probed<Gpu>,
@@ -1410,7 +1410,7 @@ mod tests {
                 inventory: installed(),
                 digests: &FakeDigests,
                 builds: FakeBuilds::current_b11538(),
-                releases: FakeReleases::current("v286"),
+                releases: FakeReleases::current("v287"),
                 gateway: FakeGateway::default(),
                 processes: FakeProcesses::default(),
                 ports: FakePorts::default(),
@@ -3939,7 +3939,7 @@ mod tests {
                 (
                     "llama-swap",
                     Status::Ok,
-                    "v286, the release this ai-ctl pins"
+                    "v287, the release this ai-ctl pins"
                 ),
                 (
                     "Gateway configuration",
@@ -3971,20 +3971,20 @@ mod tests {
                 Some("ai-ctl gateway install")
             )
         );
-        for release in ["v267", "v285"] {
+        for release in ["v267", "v286"] {
             side.releases = FakeReleases::current(release);
             let swap = side.check("llama-swap");
             assert_eq!(
                 (swap.status, swap.detail.as_str(), swap.remedy.as_deref()),
                 (
                     Status::Warn,
-                    format!("{release} is current, behind v286, the release this ai-ctl pins")
+                    format!("{release} is current, behind v287, the release this ai-ctl pins")
                         .as_str(),
                     Some("ai-ctl gateway install")
                 )
             );
         }
-        for release in ["v287", "v300"] {
+        for release in ["v288", "v300"] {
             side.releases = FakeReleases::current(release);
             let swap = side.check("llama-swap");
             assert_eq!(
@@ -3992,13 +3992,13 @@ mod tests {
                 (
                     Status::Warn,
                     format!(
-                        "{release} is current, ahead of v286, the release this ai-ctl pins \
+                        "{release} is current, ahead of v287, the release this ai-ctl pins \
                          and was tested with"
                     )
                     .as_str(),
                     Some(
                         format!(
-                            "ai-ctl gateway install   # back to v286; or run an ai-ctl that \
+                            "ai-ctl gateway install   # back to v287; or run an ai-ctl that \
                              pins {release}"
                         )
                         .as_str()
@@ -4029,7 +4029,7 @@ mod tests {
     #[test]
     fn a_llama_swap_off_the_pin_that_no_ai_ctl_checked_fails() {
         let mut side = GatewaySide::new();
-        for release in ["v267", "v285", "v287", "v300"] {
+        for release in ["v267", "v286", "v288", "v300"] {
             side.releases = FakeReleases::current(release);
             side.releases.record = None;
             let swap = side.check("llama-swap");
@@ -4051,7 +4051,7 @@ mod tests {
     #[test]
     fn a_llama_swap_whose_record_cannot_be_read_fails() {
         let mut side = GatewaySide::new();
-        for release in ["v285", "v286", "v287"] {
+        for release in ["v286", "v287", "v288"] {
             side.releases = FakeReleases::current(release);
             side.releases.digest_fails = true;
             let swap = side.check("llama-swap");
@@ -4082,7 +4082,7 @@ mod tests {
                 (swap.status, swap.detail.as_str(), swap.remedy.as_deref()),
                 (
                     Status::Fail,
-                    "v286 is current, but was never checked against the digest this ai-ctl \
+                    "v287 is current, but was never checked against the digest this ai-ctl \
                      pins for it",
                     Some("ai-ctl gateway install")
                 ),
@@ -4504,7 +4504,7 @@ mod tests {
             outcome(&side.check("llama-swap")),
             (
                 Status::Fail,
-                "cannot read /data/llama-swap/v286: Permission denied (os error 13)",
+                "cannot read /data/llama-swap/v287: Permission denied (os error 13)",
                 install
             )
         );

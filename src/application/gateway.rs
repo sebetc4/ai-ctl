@@ -383,12 +383,12 @@ mod tests {
             installation,
             Installation {
                 release: PINNED.release,
-                binary: "/data/llama-swap/v286/llama-swap".into(),
+                binary: "/data/llama-swap/v287/llama-swap".into(),
                 outcome: Outcome::Downloaded,
                 previous: None,
             }
         );
-        let url = "https://github.com/mostlygeek/llama-swap/releases/download/v286/llama-swap_286_linux_amd64.tar.gz";
+        let url = "https://github.com/mostlygeek/llama-swap/releases/download/v287/llama-swap_287_linux_amd64.tar.gz";
         assert_eq!(
             events,
             [
@@ -403,7 +403,7 @@ mod tests {
             *world.downloads.downloads.borrow(),
             [(
                 url.to_owned(),
-                "/data/llama-swap/.staging/llama-swap_286_linux_amd64.tar.gz".into()
+                "/data/llama-swap/.staging/llama-swap_287_linux_amd64.tar.gz".into()
             )]
         );
         assert_eq!(*world.store.current.borrow(), Some(PINNED.release));
@@ -411,7 +411,7 @@ mod tests {
 
     #[test]
     fn the_pinned_release_replaces_any_other_current_one() {
-        for other in ["v262", "v287"] {
+        for other in ["v262", "v288"] {
             let world = World::new();
             *world.store.installed.borrow_mut() = vec![release_of(other)];
             *world.store.current.borrow_mut() = Some(release_of(other));
@@ -480,7 +480,7 @@ mod tests {
         let (result, events) = world.install();
         assert_eq!(
             message(result),
-            "cannot install /data/llama-swap/v286: Permission denied (os error 13)"
+            "cannot install /data/llama-swap/v287: Permission denied (os error 13)"
         );
         assert_eq!(
             events.last(),
@@ -499,7 +499,7 @@ mod tests {
         *world.store.installed.borrow_mut() = vec![release_of("v262")];
         *world.store.current.borrow_mut() = Some(release_of("v262"));
         world.store.set_current_fails = true;
-        let refusal = "llama-swap v286 is installed but not current: cannot update \
+        let refusal = "llama-swap v287 is installed but not current: cannot update \
                        /data/llama-swap/current: Permission denied (os error 13)";
         // Downloaded, then installed already.
         for installed in [
@@ -533,7 +533,7 @@ mod tests {
         let message = message(world.install().0);
         assert!(
             message.starts_with(
-                "the new llama-swap is not v286: `llama-swap -version` printed version: v262"
+                "the new llama-swap is not v287: `llama-swap -version` printed version: v262"
             ),
             "{message}"
         );

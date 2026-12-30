@@ -99,7 +99,7 @@ recipe's glob, git 2.56.0: one `<hash><TAB>refs/tags/<tag>` per tag, sorted by n
 | `stable-diffusion.cpp-git-ls-remote.txt` | `https://github.com/leejet/stable-diffusion.cpp.git`, `master-[0-9]*`: 733 tags, 603 releases `master-<N>-<hash>` beside the older `master-<hash>` |
 | `audio.cpp-git-ls-remote.txt` | `https://github.com/0xShug0/audio.cpp.git`, `v[0-9]*`: 18 tags, 13 releases `vX.Y.Z` beside suffixed ones |
 
-## llama-swap v286
+## llama-swap v287
 
 The release's archive, found to have the SHA-256 its checksums file gives, that file the one the
 release's API gives the digest of. Read by `src/domain/gateway.rs`, the checksums file to tie the
@@ -107,10 +107,10 @@ pinned digest to the release's.
 
 | Fixture | Captured from |
 |---|---|
-| `llama-swap-286-version.txt` | `llama-swap -version` |
-| `llama-swap-286-checksums.txt` | `llama-swap_286_checksums.txt` of the v286 GitHub release |
+| `llama-swap-287-version.txt` | `llama-swap -version` |
+| `llama-swap-287-checksums.txt` | `llama-swap_287_checksums.txt` of the v287 GitHub release |
 
-The routes ai-ctl calls answer at v286 as at v270, with the same statuses, headers and bodies but for
+The routes ai-ctl calls answer at v287 as at v270, with the same statuses, headers and bodies but for
 the values of a configuration in `/running`: their captures below are v270's.
 
 ## llama-swap v285 in Front of Qwen3-4B

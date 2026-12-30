@@ -3,7 +3,7 @@
 The models share the GPU's memory through llama-swap's `capacity` router, and the machine's RAM with
 everything else: the desktop, the editor, the virtual machines. llama-swap reports the machine's RAM
 among its performance metrics, `llamaswap_memory_available_bytes` for one, and decides no start on it:
-its router reads none of them (v286). This document says how ai-ctl keeps a model from taking the RAM
+its router reads none of them (v287). This document says how ai-ctl keeps a model from taking the RAM
 the rest of the machine needs, and why that way.
 
 ---
@@ -71,7 +71,7 @@ counted for the starts that follow: podman puts its server in a group of its own
 
 ## When a Start Is Refused
 
-The client gets llama-swap's HTTP 500, `upstream command exited prematurely` (v286), which does not
+The client gets llama-swap's HTTP 500, `upstream command exited prematurely` (v287), which does not
 give the reason. The gateway's log does (`ai-ctl logs`):
 
 ```text
@@ -153,6 +153,6 @@ For a native model that declares its `ram_mib` already, under an inventory that 
 - [systemd-run(1)](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html)
 - [systemd.resource-control(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html),
   `MemoryMax=` and `MemorySwapMax=`
-- [llama-swap — its performance metrics, `internal/server/perf.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/server/perf.go), and [`capacity` router, `internal/router/capacity.go`](https://github.com/mostlygeek/llama-swap/blob/v286/internal/router/capacity.go)
+- [llama-swap — its performance metrics, `internal/server/perf.go`](https://github.com/mostlygeek/llama-swap/blob/v287/internal/server/perf.go), and [`capacity` router, `internal/router/capacity.go`](https://github.com/mostlygeek/llama-swap/blob/v287/internal/router/capacity.go)
 - [earlyoom](https://github.com/rfjakob/earlyoom)
 - [The kernel's control groups](https://docs.kernel.org/admin-guide/cgroup-v2.html), `memory.stat`

@@ -141,7 +141,7 @@ llama.cpp             v0.9.0               newest v1.0.0               behind
 whisper.cpp           v1.9.5               newest v1.9.5               current
 stable-diffusion.cpp  master-1024-77b72a2  newest master-1068-fc350be  behind
 audio.cpp             v0.9.3               newest v0.9.4               behind
-llama-swap            v286                 pinned v286                 current
+llama-swap            v287                 pinned v287                 current
 ```
 
 | Argument | Default | Meaning |

@@ -1508,7 +1508,7 @@ mod tests {
                 inventory: FakeInventory(Ok(Some(inventory("/models")))),
                 builds: FakeBuilds::current_b11538(),
                 gpu: ScriptedGpu::new(vec![Probed::Found(gpu())]),
-                releases: FakeReleases::current("v286"),
+                releases: FakeReleases::current("v287"),
                 gateway: FakeGateway::default(),
                 processes: FakeProcesses::default(),
                 ports: FakePorts::default(),
@@ -1594,7 +1594,7 @@ mod tests {
     }
 
     fn release() -> Release {
-        Release::parse("v286").unwrap()
+        Release::parse("v287").unwrap()
     }
 
     fn message<T: std::fmt::Debug>(result: Result<T>) -> String {
@@ -1718,15 +1718,15 @@ mod tests {
     fn up_warns_of_a_release_off_the_pin_before_it_starts_it() {
         for (release, warning) in [
             (
-                "v285",
-                "llama-swap v285 is current, behind v286, the release this ai-ctl pins; run \
+                "v286",
+                "llama-swap v286 is current, behind v287, the release this ai-ctl pins; run \
                  `ai-ctl gateway install`, then `ai-ctl down` and `ai-ctl up`",
             ),
             (
-                "v287",
-                "llama-swap v287 is current, ahead of v286, the release this ai-ctl pins and was \
-                 tested with; run `ai-ctl gateway install   # back to v286; or run an ai-ctl \
-                 that pins v287`, then `ai-ctl down` and `ai-ctl up`",
+                "v288",
+                "llama-swap v288 is current, ahead of v287, the release this ai-ctl pins and was \
+                 tested with; run `ai-ctl gateway install   # back to v287; or run an ai-ctl \
+                 that pins v288`, then `ai-ctl down` and `ai-ctl up`",
             ),
         ] {
             let mut world = World::new();
@@ -1750,7 +1750,7 @@ mod tests {
     fn up_refuses_a_release_off_the_pin_that_no_ai_ctl_checked_against_its_pin() {
         // An older ai-ctl's `--version` installed it against its release's
         // own checksums, or a digest the user gave, and recorded nothing.
-        for release in ["v267", "v285", "v287", "v300"] {
+        for release in ["v267", "v286", "v288", "v300"] {
             let mut world = World::new();
             world.releases = FakeReleases::current(release);
             world.releases.record = None;
@@ -1765,7 +1765,7 @@ mod tests {
         }
         // Installed by an ai-ctl that pins it, which recorded its check.
         let mut world = World::new();
-        world.releases = FakeReleases::current("v287");
+        world.releases = FakeReleases::current("v288");
         world.releases.record = Some(OTHER_DIGEST);
         world.up().0.unwrap();
         assert_eq!(world.gateway.started.get(), 1);
@@ -1773,7 +1773,7 @@ mod tests {
 
     #[test]
     fn up_refuses_a_release_whose_record_cannot_be_read() {
-        for release in ["v285", "v286", "v287"] {
+        for release in ["v286", "v287", "v288"] {
             let mut world = World::new();
             world.releases = FakeReleases::current(release);
             world.releases.digest_fails = true;
@@ -1795,7 +1795,7 @@ mod tests {
             world.releases.record = record;
             assert_eq!(
                 message(world.up().0),
-                "llama-swap v286 was never checked against the digest this ai-ctl pins for it; \
+                "llama-swap v287 was never checked against the digest this ai-ctl pins for it; \
                  run `ai-ctl gateway install`",
                 "{record:?}"
             );
@@ -3922,7 +3922,7 @@ mod tests {
     #[test]
     fn a_server_another_gateway_runs_is_told_from_one_a_gateway_left() {
         // The release it runs may have been removed since.
-        for program in [SWAP_BINARY, "/data/llama-swap/v285/llama-swap (deleted)"] {
+        for program in [SWAP_BINARY, "/data/llama-swap/v286/llama-swap (deleted)"] {
             let world = beside_another_gateway(Some(program));
             assert_eq!(
                 world.status().0.unwrap().leftovers,

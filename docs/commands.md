@@ -196,7 +196,7 @@ ai-ctl gateway <install|config>
 ai-ctl gateway install
 ```
 
-Installs the llama-swap release this ai-ctl pins, `v286`, and no other: llama-swap is updated only
+Installs the llama-swap release this ai-ctl pins, `v287`, and no other: llama-swap is updated only
 through ai-ctl's pin, whatever release is current, behind or ahead of it. Downloads the release's
 Linux x86_64 archive from GitHub with `curl`, HTTPS only, checks its SHA-256 against the digest
 ai-ctl carries for it, the only source of trust, unpacks the `llama-swap` binary, runs it
