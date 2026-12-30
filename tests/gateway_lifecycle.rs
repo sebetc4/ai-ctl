@@ -27,6 +27,7 @@ use ai_ctl::application::ports::{
     RunningModel, Staged, Unreadable,
 };
 use ai_ctl::domain::build::{Build, BuildId, CUDA_ARCHITECTURES, CommitId};
+use ai_ctl::domain::gateway::PINNED;
 use ai_ctl::domain::machine::{Gpu, GpuProcess, HostCompiler, Probed, Version};
 use ai_ctl::domain::recipe::LLAMA_CPP;
 use ai_ctl::domain::timestamp::Timestamp;
@@ -179,6 +180,12 @@ fn scenario() -> Result<Option<String>> {
             "llama-swap is not installed; run `ai-ctl gateway install`".into(),
         ));
     };
+    if release != PINNED.release {
+        return Ok(Some(format!(
+            "llama-swap {release} is not the pinned {}; run `ai-ctl gateway install`",
+            PINNED.release
+        )));
+    }
     if releases.digest(release)?.is_none() {
         return Ok(Some(format!(
             "llama-swap {release} records no checked digest; run `ai-ctl gateway install`"

@@ -196,6 +196,14 @@ pub fn replace_file(path: &Path, text: &str) -> Result<()> {
     replaced.with_context(|| format!("cannot write {}", path.display()))
 }
 
+/// [`replace_file`], in a directory for the user only, created when missing.
+pub fn replace_private_file(path: &Path, text: &str) -> Result<()> {
+    if let Some(dir) = path.parent() {
+        create_private_dir(dir)?;
+    }
+    replace_file(path, text)
+}
+
 /// The hidden file beside `path` that [`write_new`] and [`replace_file`]
 /// write first, named after this process.
 pub fn temporary_for(path: &Path) -> Result<PathBuf> {

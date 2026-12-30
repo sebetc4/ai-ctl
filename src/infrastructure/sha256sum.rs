@@ -13,7 +13,7 @@ use crate::application::ports::FileDigests;
 use crate::domain::gateway::Sha256;
 
 use super::command::run_on_file;
-use super::files::{create_private_dir, replace_file};
+use super::files::replace_private_file;
 
 pub struct Sha256sum;
 
@@ -51,10 +51,7 @@ impl KeptDigests {
     }
 
     fn keep(&self, record: &Record) -> Result<()> {
-        if let Some(dir) = self.record.parent() {
-            create_private_dir(dir)?;
-        }
-        replace_file(&self.record, &serde_json::to_string(record)?)
+        replace_private_file(&self.record, &serde_json::to_string(record)?)
     }
 }
 

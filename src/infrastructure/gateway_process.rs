@@ -17,7 +17,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::application::ports::{
@@ -30,7 +30,7 @@ use crate::domain::timestamp::Timestamp;
 
 use super::api_key::KeyFile;
 use super::command;
-use super::files::{self, create_private_dir, lock, replace_file};
+use super::files::{self, create_private_dir, lock, replace_private_file};
 use super::memory::group;
 
 const RECORD: &str = "gateway.json";
@@ -113,18 +113,13 @@ impl LocalGateway {
         }
     }
 
-    fn record_file(&self) -> PathBuf {
-        self.dir.join(RECORD)
-    }
-
     fn config_file(&self) -> PathBuf {
         self.dir.join(CONFIG)
     }
 
     /// Writes `text` to `name` in the gateway's directory, by a rename.
     fn write(&self, name: &str, text: &str) -> Result<()> {
-        create_private_dir(&self.dir)?;
-        replace_file(&self.dir.join(name), text)
+        replace_private_file(&self.dir.join(name), text)
     }
 
     /// Removes `name` from the gateway's directory; none is not an error.
@@ -141,12 +136,7 @@ impl LocalGateway {
     /// Writes a file a model reads, by a rename, creating its directory; the
     /// configuration puts each such file under [`GatewayProcess::server_files`].
     fn write_file(&self, file: &ConfigFile) -> Result<()> {
-        let path = &file.path;
-        let parent = path
-            .parent()
-            .ok_or_else(|| anyhow!("{} has no directory", path.display()))?;
-        create_private_dir(parent)?;
-        replace_file(path, &file.content)
+        replace_private_file(&file.path, &file.content)
     }
 
     /// Opens a new log, keeping the previous one as `gateway.log.1`.
@@ -241,7 +231,7 @@ impl GatewayProcess for LocalGateway {
     }
 
     fn record(&self) -> Result<Option<GatewayRecord>> {
-        let path = self.record_file();
+        let path = self.dir.join(RECORD);
         let Some(text) = files::read_if_present(&path)? else {
             return Ok(None);
         };
