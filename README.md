@@ -279,6 +279,7 @@ ai-ctl logs                 # the gateway's log, every model's output included
 ai-ctl logs -f              # follow it until the gateway stops
 ai-ctl logs qwen3-4b        # one model's output, then live, until Ctrl-C or the gateway stops
 ai-ctl down                 # unload the models and stop llama-swap; returns once their processes have ended
+ai-ctl down --hold "<why>"  # the same, and `up` refuses to start it again until `ai-ctl up --lift-hold`
 ```
 
 `up` writes the generated configuration and starts llama-swap on the inventory's `listen` address,
@@ -312,6 +313,7 @@ runs, which `logs <model>` streams.
 ~/.local/state/ai-ctl/
   api-key                        the API key every client of the gateway sends
   gateway/gateway.json           the running gateway: PID, binary, address
+  gateway/hold.json              what keeps it stopped, set by `down --hold`: its reason and its date
   gateway/llama-swap.yaml        the configuration it runs
   gateway/starts.json            the models the guard checked and started, beside starts.lock
   gateway/audiocpp/<model>.json  the configuration an audiocpp_server model's server reads

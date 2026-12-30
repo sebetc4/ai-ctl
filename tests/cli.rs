@@ -479,6 +479,60 @@ fn status_json_prints_nothing_on_an_error() {
     assert!(output.stdout.is_empty(), "{output:?}");
 }
 
+#[test]
+fn up_and_down_take_a_hold() {
+    let command = |args: &[&str]| {
+        let argv = ["ai-ctl"].iter().chain(args).copied();
+        Cli::try_parse_from(argv).map(|cli| cli.command)
+    };
+    assert!(matches!(
+        command(&["down"]).unwrap(),
+        Command::Down { hold: None }
+    ));
+    assert!(matches!(
+        command(&["down", "--hold", "trial of an engine"]).unwrap(),
+        Command::Down { hold: Some(reason) } if reason == "trial of an engine"
+    ));
+    assert!(command(&["down", "--hold"]).is_err());
+    assert!(command(&["down", "--hold", ""]).is_err());
+    assert!(matches!(
+        command(&["up"]).unwrap(),
+        Command::Up { lift_hold: false }
+    ));
+    assert!(matches!(
+        command(&["up", "--lift-hold"]).unwrap(),
+        Command::Up { lift_hold: true }
+    ));
+}
+
+#[test]
+fn a_gateway_stopped_with_a_hold_is_refused_by_up_until_it_is_lifted() {
+    let root = tempfile::tempdir().unwrap();
+    let config = root.path().join("config");
+    let down = ai_ctl(&config, &["down", "--hold", "trial of an engine"]);
+    assert_eq!(down.status.code(), Some(0), "{down:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&down.stdout),
+        "No gateway running\nHeld stopped until `ai-ctl up --lift-hold`\n"
+    );
+
+    let up = ai_ctl(&config, &["up"]);
+    assert_eq!(up.status.code(), Some(1), "{up:?}");
+    let refusal = String::from_utf8_lossy(&up.stderr);
+    assert!(refusal.contains("UTC: trial of an engine;"), "{refusal}");
+
+    // No inventory: this start fails, and leaves the hold.
+    let lifting = ai_ctl(&config, &["up", "--lift-hold"]);
+    assert_eq!(lifting.status.code(), Some(1), "{lifting:?}");
+    let cause = String::from_utf8_lossy(&lifting.stderr);
+    assert!(!cause.contains("trial of an engine"), "{cause}");
+
+    let status = ai_ctl(&config, &["status", "--json"]);
+    assert_eq!(status.status.code(), Some(3), "{status:?}");
+    let document: Value = serde_json::from_slice(&status.stdout).unwrap();
+    assert_eq!(document["hold"]["reason"], "trial of an engine");
+}
+
 /// A process the test started, killed and waited for when the test ends,
 /// by a panic too.
 struct Running(process::Child);

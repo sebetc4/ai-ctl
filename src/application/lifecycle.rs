@@ -20,7 +20,7 @@ use crate::domain::text::escape_controls;
 
 use super::gateway_config::{Configurator, Prepared};
 use super::ports::{
-    Containers, GatewayApi, GatewayProcess, GatewayRecord, GatewayStore, Liveness, PortCheck,
+    Containers, GatewayApi, GatewayProcess, GatewayRecord, GatewayStore, Hold, Liveness, PortCheck,
     ProcessTable, RamProtection, RunningModel, Signal, StartedGateway, found_gpu,
 };
 
@@ -184,6 +184,8 @@ pub struct Status {
     pub gpu: Option<GpuMemory>,
     /// The processes earlier gateways left, on the GPU or not.
     pub leftovers: Vec<GpuProcess>,
+    /// What keeps the gateway stopped, if anything.
+    pub hold: Option<Hold>,
 }
 
 /// What `doctor` reads of the gateway, changing nothing.
@@ -258,12 +260,33 @@ pub struct Lifecycle<'a> {
 }
 
 impl Lifecycle<'_> {
+    /// Starts the gateway as [`Self::start`] does, or refuses while a hold
+    /// stands; with `lift_hold`, starts it whatever the hold, which goes only
+    /// once the gateway answers.
+    pub fn up(&self, lift_hold: bool, events: &mut dyn FnMut(Event)) -> Result<Up> {
+        let _lock = self.gateway.lock("starting the gateway")?;
+        if !lift_hold && let Some(hold) = self.gateway.hold()? {
+            bail!(
+                "the gateway is held stopped, {}; once it may run again, start it with \
+                 `ai-ctl up --lift-hold`",
+                hold.describe()
+            );
+        }
+        let up = self.start(events)?;
+        if lift_hold && let Err(err) = self.gateway.lift_hold() {
+            events(Event::Warning(format!(
+                "the gateway runs, but its hold cannot be lifted, and the next `ai-ctl up` will \
+                 refuse to start ({err:#})"
+            )));
+        }
+        Ok(up)
+    }
+
     /// Starts the gateway, unless it runs already on the same configuration,
     /// address and release, and answers. A gateway that does not answer is
     /// stopped and its record removed; one that outlives the stop stays
     /// recorded.
-    pub fn up(&self, events: &mut dyn FnMut(Event)) -> Result<Up> {
-        let _lock = self.gateway.lock("starting the gateway")?;
+    fn start(&self, events: &mut dyn FnMut(Event)) -> Result<Up> {
         let reading = self.configurator.gpu.gpu();
         let target = self.inspector().target(&reading)?;
         let listen = target.prepared.listen;
@@ -388,9 +411,21 @@ impl Lifecycle<'_> {
     /// Stops the gateway: its models first, through its API, then the
     /// gateway itself, SIGTERM then SIGKILL; and returns once the processes
     /// it ran are gone. ai-ctl never stops a backend itself: one still there
-    /// after that is an error naming it.
-    pub fn down(&self, events: &mut dyn FnMut(Event)) -> Result<Down> {
+    /// after that is an error naming it. `hold` is recorded before the stop,
+    /// so that no client's `up` slips in between, nor after an interruption.
+    pub fn down(&self, hold: Option<&Hold>, events: &mut dyn FnMut(Event)) -> Result<Down> {
         let _lock = self.gateway.lock("stopping the gateway")?;
+        if let Some(hold) = hold {
+            if let Some(standing) = self.gateway.hold()? {
+                bail!(
+                    "the gateway is held stopped already, {}; `ai-ctl down` stops what still \
+                     runs under that hold, and `ai-ctl up --lift-hold` ends it by starting the \
+                     gateway",
+                    standing.describe()
+                );
+            }
+            self.gateway.set_hold(hold)?;
+        }
         let record = self.running(events)?;
         let reading = self.configurator.gpu.gpu();
         let Some(record) = record else {
@@ -476,7 +511,7 @@ impl Lifecycle<'_> {
         };
         let reading = self.configurator.gpu.gpu();
         warn_unread(&reading, "the GPU's memory is left out", events);
-        Ok(self.inspector().observe(record, &reading, events))
+        self.inspector().observe(record, &reading, events)
     }
 
     /// Copies the gateway's log to `out`; with `follow`, then copies what
@@ -834,7 +869,7 @@ impl Inspector<'_> {
             None => (None, None),
         };
         Ok(Inspection {
-            status: self.observe(record, reading, events),
+            status: self.observe(record, reading, events)?,
             stale,
         })
     }
@@ -846,7 +881,8 @@ impl Inspector<'_> {
         record: Option<GatewayRecord>,
         reading: &Probed<Gpu>,
         events: &mut dyn FnMut(Event),
-    ) -> Status {
+    ) -> Result<Status> {
+        let hold = self.gateway.hold()?;
         let gpu = reading.found();
         let servers = self.servers(on_the_gpu(reading), events);
         // An `up` this reading does not wait for may have recorded its
@@ -891,14 +927,15 @@ impl Inspector<'_> {
                 held,
             }
         });
-        Status {
+        Ok(Status {
             gateway,
             gpu: gpu.map(|gpu| GpuMemory {
                 used_mib: gpu.memory_used >> 20,
                 usable_mib: gpu.usable_mib(),
             }),
             leftovers,
-        }
+            hold,
+        })
     }
 
     /// `models`, each ready one with what its server says of its model: a
@@ -1348,7 +1385,7 @@ mod tests {
         ClosedPipe, FakeApi, FakeBuilds, FakeContainers, FakeDigests, FakeGateway, FakeInventory,
         FakePorts, FakeProcesses, FakeProtection, FakeReleases, Logged, OTHER_DIGEST, SWAP_BINARY,
         ScriptedGpu, UNIDENTIFIED, UnreadableFiles, advance, broken_pipe, embedding_model, gpu,
-        gpu_running, inventory, inventory_parts, listen, now, on_basalt, record,
+        gpu_running, hold, inventory, inventory_parts, listen, now, on_basalt, record,
     };
     use crate::application::ports::GpuProbe;
     use crate::domain::build::{Build, BuildId};
@@ -1408,13 +1445,27 @@ mod tests {
 
         fn up(&self) -> (Result<Up>, Vec<Event>) {
             let mut events = Vec::new();
-            let result = self.lifecycle().up(&mut |event| events.push(event));
+            let result = self.lifecycle().up(false, &mut |event| events.push(event));
+            (result, events)
+        }
+
+        fn up_lifting_the_hold(&self) -> (Result<Up>, Vec<Event>) {
+            let mut events = Vec::new();
+            let result = self.lifecycle().up(true, &mut |event| events.push(event));
             (result, events)
         }
 
         fn down(&self) -> (Result<Down>, Vec<Event>) {
             let mut events = Vec::new();
-            let result = self.lifecycle().down(&mut |event| events.push(event));
+            let result = self.lifecycle().down(None, &mut |event| events.push(event));
+            (result, events)
+        }
+
+        fn down_holding(&self, hold: &Hold) -> (Result<Down>, Vec<Event>) {
+            let mut events = Vec::new();
+            let result = self
+                .lifecycle()
+                .down(Some(hold), &mut |event| events.push(event));
             (result, events)
         }
 
@@ -2027,7 +2078,9 @@ mod tests {
         };
         let mut lifecycle = world.lifecycle();
         lifecycle.configurator.digests = &UnreadableFiles;
-        let up = lifecycle.up(&mut |event| events.push(event)).unwrap();
+        let up = lifecycle
+            .up(false, &mut |event| events.push(event))
+            .unwrap();
         assert!(matches!(up, Up::Started { .. }));
         assert_eq!(events[0], Event::Warning(UNIDENTIFIED.into()));
     }
@@ -2408,6 +2461,181 @@ mod tests {
         assert_eq!(world.gpu.reads.get(), 4);
     }
 
+    #[test]
+    fn down_with_a_hold_stops_the_gateway_and_keeps_it_stopped() {
+        let world = serving(0);
+        assert!(matches!(
+            world.down_holding(&hold()).0.unwrap(),
+            Down::Stopped { pid: 1234, .. }
+        ));
+        assert_eq!(world.gateway.hold.borrow().as_ref(), Some(&hold()));
+
+        let already_stopped = World::new();
+        assert_eq!(
+            already_stopped.down_holding(&hold()).0.unwrap(),
+            Down::NotRunning
+        );
+        assert_eq!(
+            already_stopped.gateway.hold.borrow().as_ref(),
+            Some(&hold())
+        );
+    }
+
+    #[test]
+    fn a_hold_stands_before_the_gateway_is_asked_to_stop() {
+        let mut interrupted = serving(0);
+        interrupted.gateway.signal_fails = true;
+        assert!(interrupted.down_holding(&hold()).0.is_err());
+        assert_eq!(interrupted.gateway.hold.borrow().as_ref(), Some(&hold()));
+
+        let mut unwritable = serving(0);
+        unwritable.gateway.set_hold_fails = true;
+        assert_eq!(
+            message(unwritable.down_holding(&hold()).0),
+            "cannot write /state/gateway/hold.json: Read-only file system (os error 30)"
+        );
+        assert_eq!(unwritable.api.unloads.get(), 0);
+        assert!(unwritable.gateway.signals.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_hold_is_set_only_by_the_holder_of_the_lock() {
+        let mut world = serving(0);
+        world.gateway.locked = true;
+        assert!(world.down_holding(&hold()).0.is_err());
+        assert_eq!(world.gateway.hold.borrow().as_ref(), None);
+    }
+
+    #[test]
+    fn a_second_hold_is_refused_and_the_first_one_stands() {
+        let world = serving(0);
+        *world.gateway.hold.borrow_mut() = Some(hold());
+        let second = Hold {
+            reason: "another trial".into(),
+            ..hold()
+        };
+        assert_eq!(
+            message(world.down_holding(&second).0),
+            "the gateway is held stopped already, since 2026-10-09 18:02 UTC: trial of an engine; \
+             `ai-ctl down` stops what still runs under that hold, and `ai-ctl up --lift-hold` \
+             ends it by starting the gateway"
+        );
+        assert_eq!(world.gateway.hold.borrow().as_ref(), Some(&hold()));
+        assert!(world.gateway.signals.borrow().is_empty());
+
+        let mut unreadable = serving(0);
+        unreadable.gateway.hold_fails = true;
+        assert_eq!(
+            message(unreadable.down_holding(&second).0),
+            "cannot read /state/gateway/hold.json: Permission denied (os error 13)"
+        );
+        assert_eq!(unreadable.gateway.hold.borrow().as_ref(), None);
+        assert!(unreadable.gateway.signals.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_plain_down_stops_a_held_gateway_and_leaves_its_hold() {
+        let world = serving(0);
+        *world.gateway.hold.borrow_mut() = Some(hold());
+        assert!(matches!(world.down().0.unwrap(), Down::Stopped { .. }));
+        assert_eq!(world.gateway.hold.borrow().as_ref(), Some(&hold()));
+    }
+
+    #[test]
+    fn up_starts_nothing_while_a_hold_stands() {
+        let refusal = "the gateway is held stopped, since 2026-10-09 18:02 UTC: trial of an \
+                       engine; once it may run again, start it with `ai-ctl up --lift-hold`";
+        for world in [World::new(), serving(0)] {
+            *world.gateway.hold.borrow_mut() = Some(hold());
+            assert_eq!(message(world.up().0), refusal);
+            assert_eq!(world.gateway.started.get(), 0);
+            assert_eq!(world.gateway.hold.borrow().as_ref(), Some(&hold()));
+        }
+
+        let mut unreadable = World::new();
+        unreadable.gateway.hold_fails = true;
+        assert_eq!(
+            message(unreadable.up().0),
+            "cannot read /state/gateway/hold.json: Permission denied (os error 13)"
+        );
+        assert_eq!(unreadable.gateway.started.get(), 0);
+    }
+
+    #[test]
+    fn up_lifts_the_hold_once_the_gateway_answers() {
+        let stopped = World::new();
+        *stopped.gateway.hold.borrow_mut() = Some(hold());
+        assert!(matches!(
+            stopped.up_lifting_the_hold().0.unwrap(),
+            Up::Started { .. }
+        ));
+        assert_eq!(stopped.gateway.hold.borrow().as_ref(), None);
+
+        // What a `down --hold` interrupted before its stop leaves.
+        let mut still_running = serving(1);
+        still_running.api = FakeApi::answering_after(0);
+        *still_running.gateway.config.borrow_mut() = Some(still_running.config());
+        *still_running.gateway.hold.borrow_mut() = Some(hold());
+        assert!(matches!(
+            still_running.up_lifting_the_hold().0.unwrap(),
+            Up::Running { pid: 1234, .. }
+        ));
+        assert_eq!(still_running.gateway.hold.borrow().as_ref(), None);
+
+        // A hold that cannot be read is lifted all the same.
+        let mut unreadable = World::new();
+        *unreadable.gateway.hold.borrow_mut() = Some(hold());
+        unreadable.gateway.hold_fails = true;
+        assert!(unreadable.up_lifting_the_hold().0.is_ok());
+        assert_eq!(unreadable.gateway.hold.borrow().as_ref(), None);
+    }
+
+    #[test]
+    fn a_start_that_fails_leaves_the_hold() {
+        let mut never_answers = World::new();
+        never_answers.api = FakeApi::silent();
+        let mut refused = World::new();
+        refused.ports.taken = true;
+        for world in [never_answers, refused] {
+            *world.gateway.hold.borrow_mut() = Some(hold());
+            assert!(world.up_lifting_the_hold().0.is_err());
+            assert_eq!(world.gateway.hold.borrow().as_ref(), Some(&hold()));
+        }
+    }
+
+    #[test]
+    fn a_hold_that_cannot_be_lifted_is_a_warning_once_the_gateway_runs() {
+        let mut world = World::new();
+        *world.gateway.hold.borrow_mut() = Some(hold());
+        world.gateway.lift_hold_fails = true;
+        let (result, events) = world.up_lifting_the_hold();
+        assert!(matches!(result.unwrap(), Up::Started { .. }));
+        assert_eq!(
+            events.last(),
+            Some(&Event::Warning(
+                "the gateway runs, but its hold cannot be lifted, and the next `ai-ctl up` will \
+                 refuse to start (cannot remove /state/gateway/hold.json: Read-only file system \
+                 (os error 30))"
+                    .into()
+            ))
+        );
+    }
+
+    #[test]
+    fn status_reads_the_hold_and_fails_on_one_it_cannot_read() {
+        let world = World::new();
+        assert_eq!(world.status().0.unwrap().hold, None);
+        *world.gateway.hold.borrow_mut() = Some(hold());
+        assert_eq!(world.status().0.unwrap().hold, Some(hold()));
+
+        let mut unreadable = World::new();
+        unreadable.gateway.hold_fails = true;
+        assert_eq!(
+            message(unreadable.status().0),
+            "cannot read /state/gateway/hold.json: Permission denied (os error 13)"
+        );
+    }
+
     /// A gateway whose one model runs on the CPU, PID 8000, the servers the
     /// guard started read as `guarded` lists them, call after call.
     fn serving_on_the_cpu(guarded: &[&[u32]]) -> World {
@@ -2690,7 +2918,7 @@ mod tests {
         let mut lifecycle = world.lifecycle();
         lifecycle.configurator.digests = &UnreadableFiles;
         let mut events = Vec::new();
-        let refused = message(lifecycle.up(&mut |event| events.push(event)));
+        let refused = message(lifecycle.up(false, &mut |event| events.push(event)));
         assert_eq!(events, [Event::Warning(UNIDENTIFIED.into())]);
         assert!(
             refused.contains("the inventory, the files of the models that embed,"),
@@ -3173,6 +3401,7 @@ mod tests {
                     usable_mib: 24075,
                 }),
                 leftovers: vec![],
+                hold: None,
             }
         );
         assert!(events.is_empty());

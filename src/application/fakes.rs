@@ -34,7 +34,7 @@ use crate::domain::timestamp::Timestamp;
 
 use super::ports::{
     BuildStore, CdiProbe, ChatClient, ChatRequest, Compiled, Containers, Contents, FileDigests,
-    GatewayApi, GatewayProcess, GatewayRecord, GatewayStore, GpuMonitor, GpuProbe, Installed,
+    GatewayApi, GatewayProcess, GatewayRecord, GatewayStore, GpuMonitor, GpuProbe, Hold, Installed,
     InventoryStore, Launcher, Liveness, MachineMemory, ModelServer, Monitoring, PortCheck,
     PowerProbe, ProcessStat, ProcessTable, ProgramOutput, Programs, PythonEnvironment,
     RamProtection, Readings, Reply, RunStore, RunningModel, Signal, Staged, StagedRelease, Start,
@@ -780,6 +780,14 @@ pub fn record(pid: u32) -> GatewayRecord {
     }
 }
 
+/// The hold a trial sets.
+pub fn hold() -> Hold {
+    Hold {
+        reason: "trial of an engine".into(),
+        since: Timestamp::parse("2026-10-09T18:02:11Z").unwrap(),
+    }
+}
+
 /// A change a running gateway makes to its log.
 pub enum Logged {
     Appends(&'static str),
@@ -823,6 +831,10 @@ pub struct FakeGateway {
     pub record_fails: Option<usize>,
     pub record_reads: Cell<usize>,
     pub signal_fails: bool,
+    pub hold: RefCell<Option<Hold>>,
+    pub hold_fails: bool,
+    pub set_hold_fails: bool,
+    pub lift_hold_fails: bool,
     /// The gateway's directory, [`GATEWAY_DIR`] when unset.
     pub dir: Option<&'static str>,
     /// ai-ctl's program, [`server_files`]' when unset.
@@ -922,6 +934,29 @@ impl GatewayProcess for FakeGateway {
             "cannot remove /state/gateway/gateway.json: Read-only file system (os error 30)"
         );
         *self.record.borrow_mut() = None;
+        Ok(())
+    }
+    fn hold(&self) -> Result<Option<Hold>> {
+        ensure!(
+            !self.hold_fails,
+            "cannot read /state/gateway/hold.json: Permission denied (os error 13)"
+        );
+        Ok(self.hold.borrow().clone())
+    }
+    fn set_hold(&self, hold: &Hold) -> Result<()> {
+        ensure!(
+            !self.set_hold_fails,
+            "cannot write /state/gateway/hold.json: Read-only file system (os error 30)"
+        );
+        *self.hold.borrow_mut() = Some(hold.clone());
+        Ok(())
+    }
+    fn lift_hold(&self) -> Result<()> {
+        ensure!(
+            !self.lift_hold_fails,
+            "cannot remove /state/gateway/hold.json: Read-only file system (os error 30)"
+        );
+        *self.hold.borrow_mut() = None;
         Ok(())
     }
     fn config(&self) -> Result<Option<String>> {

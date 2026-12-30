@@ -20,6 +20,8 @@ use crate::domain::machine::{
 };
 use crate::domain::memory::Scope;
 use crate::domain::recipe::{Artifact, Patch, Recipe};
+use crate::domain::text::escape_controls;
+use crate::domain::timestamp::Timestamp;
 
 /// Reads the NVIDIA GPU and its driver.
 pub trait GpuProbe {
@@ -348,6 +350,24 @@ pub struct GatewayRecord {
     pub listen: SocketAddr,
 }
 
+/// A stop of the gateway meant to last: `up` starts nothing while it stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hold {
+    pub reason: String,
+    pub since: Timestamp,
+}
+
+impl Hold {
+    /// `since 2026-12-30 17:02 UTC: <reason>`, for a message.
+    pub fn describe(&self) -> String {
+        format!(
+            "since {}: {}",
+            self.since.minutes(),
+            escape_controls(&self.reason)
+        )
+    }
+}
+
 /// What runs under a recorded gateway's PID now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Liveness {
@@ -403,7 +423,7 @@ pub struct ProcessStat {
 }
 
 /// The gateway ai-ctl runs on this machine: its process, and the files it
-/// keeps, its record, its configuration and its log.
+/// keeps, its record, its hold, its configuration and its log.
 pub trait GatewayProcess {
     /// Takes the lock that starting and stopping the gateway hold, released
     /// when the returned guard is dropped, saying the holder is `doing` it;
@@ -415,6 +435,11 @@ pub trait GatewayProcess {
     fn liveness(&self, record: &GatewayRecord) -> Result<Liveness>;
     /// Removes the record.
     fn forget(&self) -> Result<()>;
+    /// The hold that keeps the gateway stopped, if any.
+    fn hold(&self) -> Result<Option<Hold>>;
+    fn set_hold(&self, hold: &Hold) -> Result<()>;
+    /// Removes the hold; none is not an error.
+    fn lift_hold(&self) -> Result<()>;
     /// The configuration the gateway was last started with.
     fn config(&self) -> Result<Option<String>>;
     /// Where the files its models' servers read are.

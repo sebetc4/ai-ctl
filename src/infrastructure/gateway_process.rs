@@ -1,9 +1,9 @@
 //! The gateway as a process: llama-swap started detached from the terminal,
-//! and the files it leaves in the state directory — its record, the
-//! configuration it runs, and its log. Beside it, the `/proc` table that
+//! and the files it leaves in the state directory — its record, its hold,
+//! the configuration it runs, and its log. Beside it, the `/proc` table that
 //! places the GPU's processes, and the check that its address is free.
 //!
-//! The record and the configuration are written to a hidden file first and
+//! The record, the hold and the configuration are written to a hidden file first and
 //! renamed into place, so a reader never finds half of one. Whether a
 //! recorded gateway still runs is read from `/proc/<pid>/exe`: a PID the
 //! kernel gave to another program since is not the gateway.
@@ -21,11 +21,12 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::application::ports::{
-    GatewayProcess, GatewayRecord, Liveness, PortCheck, ProcessStat, ProcessTable, Signal,
+    GatewayProcess, GatewayRecord, Hold, Liveness, PortCheck, ProcessStat, ProcessTable, Signal,
     StartedGateway,
 };
 use crate::domain::gateway_config::{API_KEY_VARIABLE, ConfigFile, ServerFiles};
 use crate::domain::memory::is_scope_of;
+use crate::domain::timestamp::Timestamp;
 
 use super::api_key::KeyFile;
 use super::command;
@@ -33,6 +34,7 @@ use super::files::{self, create_private_dir, lock, replace_file};
 use super::memory::group;
 
 const RECORD: &str = "gateway.json";
+const HOLD: &str = "hold.json";
 const CONFIG: &str = "llama-swap.yaml";
 const LOG: &str = "gateway.log";
 /// The log of the previous start, kept beside the new one.
@@ -125,6 +127,17 @@ impl LocalGateway {
         replace_file(&self.dir.join(name), text)
     }
 
+    /// Removes `name` from the gateway's directory; none is not an error.
+    fn remove(&self, name: &str) -> Result<()> {
+        let path = self.dir.join(name);
+        match fs::remove_file(&path) {
+            Err(err) if err.kind() != io::ErrorKind::NotFound => {
+                Err(err).with_context(|| format!("cannot remove {}", path.display()))
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Writes a file a model reads, by a rename, creating its directory; the
     /// configuration puts each such file under [`GatewayProcess::server_files`].
     fn write_file(&self, file: &ConfigFile) -> Result<()> {
@@ -156,6 +169,22 @@ struct RecordFile {
     pid: u32,
     binary: PathBuf,
     listen: SocketAddr,
+}
+
+/// The hold as `hold.json` holds it.
+#[derive(Serialize, Deserialize)]
+struct HoldFile {
+    reason: String,
+    since: String,
+}
+
+/// The hold `text` describes; `None` when it is malformed.
+fn parse_hold(text: &str) -> Option<Hold> {
+    let file: HoldFile = serde_json::from_str(text).ok()?;
+    Some(Hold {
+        reason: file.reason,
+        since: Timestamp::parse(&file.since)?,
+    })
 }
 
 /// Reads the program a process runs from its `/proc/<pid>/exe` link, which
@@ -234,13 +263,34 @@ impl GatewayProcess for LocalGateway {
     }
 
     fn forget(&self) -> Result<()> {
-        let path = self.record_file();
-        match fs::remove_file(&path) {
-            Err(err) if err.kind() != io::ErrorKind::NotFound => {
-                Err(err).with_context(|| format!("cannot remove {}", path.display()))
-            }
-            _ => Ok(()),
-        }
+        self.remove(RECORD)
+    }
+
+    fn hold(&self) -> Result<Option<Hold>> {
+        let path = self.dir.join(HOLD);
+        files::read_if_present(&path)?
+            .map(|text| {
+                parse_hold(&text).with_context(|| {
+                    format!(
+                        "{} is malformed; `ai-ctl up --lift-hold` removes it once the gateway runs",
+                        path.display()
+                    )
+                })
+            })
+            .transpose()
+    }
+
+    fn set_hold(&self, hold: &Hold) -> Result<()> {
+        let file = HoldFile {
+            reason: hold.reason.clone(),
+            since: hold.since.to_string(),
+        };
+        let text = serde_json::to_string_pretty(&file).context("cannot serialize the hold")?;
+        self.write(HOLD, &format!("{text}\n"))
+    }
+
+    fn lift_hold(&self) -> Result<()> {
+        self.remove(HOLD)
     }
 
     fn config(&self) -> Result<Option<String>> {
@@ -702,6 +752,65 @@ mod tests {
         );
         assert_eq!(paths(&[("HOME", "")]), [SYSTEM]);
         assert_eq!(paths(&[]), [SYSTEM]);
+    }
+
+    #[test]
+    fn a_hold_is_kept_until_it_is_lifted() {
+        let dir = tempfile::tempdir().unwrap();
+        let gateway = gateway(dir.path());
+        assert_eq!(gateway.hold().unwrap(), None);
+        gateway.lift_hold().unwrap();
+
+        let hold = Hold {
+            reason: "trial of \"an engine\"\nuntil tonight".into(),
+            since: Timestamp::parse("2026-10-09T18:02:11Z").unwrap(),
+        };
+        gateway.set_hold(&hold).unwrap();
+        assert_eq!(gateway.hold().unwrap(), Some(hold));
+        assert_eq!(
+            fs::read_to_string(dir.path().join("gateway/hold.json")).unwrap(),
+            "{\n  \"reason\": \"trial of \\\"an engine\\\"\\nuntil tonight\",\n  \
+             \"since\": \"2026-10-09T18:02:11Z\"\n}\n"
+        );
+
+        gateway.lift_hold().unwrap();
+        assert_eq!(gateway.hold().unwrap(), None);
+    }
+
+    #[test]
+    fn a_hold_that_cannot_be_removed_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let gateway = gateway(dir.path());
+        let directory = dir.path().join("gateway/hold.json");
+        fs::create_dir_all(&directory).unwrap();
+        let message = format!("{:#}", gateway.lift_hold().unwrap_err());
+        assert!(
+            message.starts_with(&format!("cannot remove {}", directory.display())),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_malformed_hold_is_an_error_naming_what_removes_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let gateway = gateway(dir.path());
+        let file = dir.path().join("gateway/hold.json");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        for text in [
+            "not json",
+            r#"{"reason": "trial"}"#,
+            r#"{"reason": "trial", "since": "yesterday"}"#,
+        ] {
+            fs::write(&file, text).unwrap();
+            let message = format!("{:#}", gateway.hold().unwrap_err());
+            assert!(
+                message.starts_with(&format!(
+                    "{} is malformed; `ai-ctl up --lift-hold` removes it once the gateway runs",
+                    file.display()
+                )),
+                "{text}: {message}"
+            );
+        }
     }
 
     #[test]

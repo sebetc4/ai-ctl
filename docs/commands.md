@@ -85,6 +85,7 @@ path.
 | `~/.local/state/ai-ctl/api-key` | `up` | The API key every client of the gateway sends, readable by the user only |
 | `~/.local/state/ai-ctl/digests.json` | `up`, `status`, `doctor`, `gateway config`, `bench run` | The SHA-256 of each file of a model that embeds, with the inode, the size and the time of change it was read at; removed, it is written again |
 | `~/.local/state/ai-ctl/gateway/gateway.json` | `up` | The running gateway's record: PID, binary, address |
+| `~/.local/state/ai-ctl/gateway/hold.json` | `down --hold` | What keeps the gateway stopped: its reason and its date; removed by `up --lift-hold` |
 | `~/.local/state/ai-ctl/gateway/llama-swap.yaml` | `up` | The configuration the gateway runs |
 | `~/.local/state/ai-ctl/gateway/starts.json` | `guard` | The models the guard checked and started in a scope, each with its PID, its start time and its `ram_mib`; `starts.lock` beside it is the lock a check holds |
 | `~/.local/state/ai-ctl/gateway/audiocpp/<model>.json` | `up` | The configuration an `audiocpp_server` model's server reads |
@@ -294,7 +295,7 @@ AI_CTL_API_KEY=x ~/.local/share/ai-ctl/llama-swap/current/llama-swap -validate -
 ## up
 
 ```text
-ai-ctl up
+ai-ctl up [--lift-hold]
 ```
 
 Writes the generated configuration and starts the current llama-swap on the inventory's `listen`
@@ -308,8 +309,14 @@ comes back paused, its store keeping the pause: the models `up` names do not loa
 model paused alone, and every request answers 503 until `POST /api/models/resume` or the UI's
 resume. The first `up` creates the API key.
 
+| Option | Default | Meaning |
+|---|---|---|
+| `--lift-hold` | off | Start a gateway that [`down --hold`](#down) keeps stopped, and remove its hold once the gateway answers, or at once when it already runs and answers. A start that fails leaves the hold; without a hold, the option changes nothing |
+
 Before starting, `up` pulls the images the models run on, and refuses when:
 
+- a hold stands, a gateway still running or not, unless `--lift-hold` is given: the error gives its
+  reason, its date and the command that lifts it;
 - the inventory, a build or llama-swap is missing, or the current llama-swap is older than v267,
   the first to read the `capacity` router the configuration runs the models on;
 - the current llama-swap is the pinned release but its directory records no check against the
@@ -370,8 +377,12 @@ it; the key needs no change for it, since that llama-swap is the gateway the key
 ## down
 
 ```text
-ai-ctl down
+ai-ctl down [--hold <reason>]
 ```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--hold <reason>` | none | Keep the gateway stopped, for this reason, until `ai-ctl up --lift-hold`: `up` refuses meanwhile |
 
 Asks llama-swap to unload every model, which cuts short a generation in flight, stops it with
 SIGTERM, then SIGKILL after 40 s, and returns once the gateway's processes have ended: those on the
@@ -382,6 +393,12 @@ there after 30 s is an error that names it, with the `kill` command that ends it
 a backend itself. While the GPU cannot be read, a container left on it is not seen, which `down`
 warns of. A server run by hand is neither waited for nor named. `down` stops only the recorded
 gateway: one an interrupted `up` left without its record is ended by hand, as the `up` section says.
+
+A hold tells a stop meant to last, such as for a program that needs the whole card, from any other: a
+client that starts the gateway when it finds it stopped is refused. `down --hold` records it before
+it stops anything, on a gateway already stopped too, so that no `up` slips in between and an
+interrupted `down` leaves it. It never expires. A second `down --hold` is refused while one stands,
+with its reason, and stops nothing; `down` alone stops what still runs and leaves the hold.
 
 ## status
 
@@ -396,7 +413,9 @@ model on Basalt whose server refused to load it again after its start
 ([llm/basalt.md §1](llm/basalt.md#1-the-engine)). `status` asks each ready model's own server, on
 its port and without the key. It also says when the inventory, a build, a file of a model that embeds
 or llama-swap changed since the gateway started, or another ai-ctl started it, and lists the
-processes an earlier gateway left running, with the `kill` command that ends them. Its last lines
+processes an earlier gateway left running, with the `kill` command that ends them. A hold that keeps
+the gateway stopped is shown with its date, its reason and the command that lifts it; one that cannot
+be read is an error. Its last lines
 tell the machine's RAM ([gpu/ram.md](gpu/ram.md)): what is available, what the guard keeps for the rest of the machine, what
 each model the guard checked and started in a scope holds of the RAM it declares, and what
 protection is missing, the inventory's reserve or `earlyoom`. A model is checked only when it
@@ -425,6 +444,7 @@ The JSON document, with the gateway running:
   },
   "gpu": { "used_mib": 5640, "usable_mib": 24043 },
   "leftovers": [],
+  "hold": null,
   "ram": {
     "available_mib": 43738,
     "reserve_mib": 8192,
@@ -447,6 +467,7 @@ The JSON document, with the gateway running:
 | `gateway.gpu_mib` | The GPU memory the gateway's processes hold, `0` when they hold none; `null` when the GPU or the driver does not tell |
 | `gpu` | `used_mib` and `usable_mib`; `null` when the GPU cannot be read |
 | `leftovers` | The processes an earlier gateway left running, each with its `pid`, its `name` and its `mib` of GPU memory, `null` when the driver does not tell and for a server on the CPU |
+| `hold` | What keeps the gateway stopped: the `reason` given to `down --hold`, and `since`, its date in UTC, such as `2026-10-09T18:02:11Z`; `null` when no hold stands. While one does, `up` refuses to start |
 | `ram` | The machine's RAM; `null` when it cannot be read, with a warning on stderr |
 | `ram.available_mib` | What programs can still take without swapping |
 | `ram.reserve_mib` | The inventory's `ram_reserve_mib`; `null` when it sets none, no start then being checked, or when it cannot be read |

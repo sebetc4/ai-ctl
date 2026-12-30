@@ -12,6 +12,7 @@ use crate::application::lifecycle::{
     Configuration, Down, Event, Lifecycle, LogEnd, Serving, Status, Up, kill_command, mib,
     models_list, named,
 };
+use crate::application::ports::Hold;
 use crate::application::ram::{self, Ram, Reserve};
 use crate::domain::earlyoom::Earlyoom;
 use crate::domain::machine::GpuProcess;
@@ -38,9 +39,9 @@ fn lifecycle(services: &Services) -> Lifecycle<'_> {
 }
 
 /// Runs `ai-ctl up`.
-pub fn up(services: &Services) -> Result<ExitCode> {
+pub fn up(services: &Services, lift_hold: bool) -> Result<ExitCode> {
     let mut stderr = io::stderr();
-    let up = lifecycle(services).up(&mut |event| {
+    let up = lifecycle(services).up(lift_hold, &mut |event| {
         // A write error is ignored: starting goes on.
         let _ = writeln!(stderr, "{}", render_event(&event));
     })?;
@@ -49,13 +50,22 @@ pub fn up(services: &Services) -> Result<ExitCode> {
 }
 
 /// Runs `ai-ctl down`.
-pub fn down(services: &Services) -> Result<ExitCode> {
+pub fn down(services: &Services, reason: Option<String>) -> Result<ExitCode> {
+    let hold = reason.map(|reason| Hold {
+        reason,
+        since: (services.clock)(),
+    });
     let mut stderr = io::stderr();
-    let down = lifecycle(services).down(&mut |event| {
+    let down = lifecycle(services).down(hold.as_ref(), &mut |event| {
         // A write error is ignored: stopping goes on.
         let _ = writeln!(stderr, "{}", render_event(&event));
     })?;
-    super::print(&render_down(&down))?;
+    let held = if hold.is_some() {
+        "Held stopped until `ai-ctl up --lift-hold`\n"
+    } else {
+        ""
+    };
+    super::print(&(render_down(&down) + held))?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -182,6 +192,7 @@ pub fn render_status(status: &Status) -> String {
     let mut out = String::new();
     let Some(gateway) = &status.gateway else {
         line(&mut out, "Gateway", "stopped");
+        render_hold(&mut out, status.hold.as_ref());
         if let Some(gpu) = status.gpu {
             line(
                 &mut out,
@@ -193,6 +204,7 @@ pub fn render_status(status: &Status) -> String {
         return out;
     };
     line(&mut out, "Gateway", &gateway.running_on());
+    render_hold(&mut out, status.hold.as_ref());
     match gateway.models.as_deref() {
         Some([]) => line(&mut out, "Models", "none loaded"),
         Some(models) => line(&mut out, "Models", &models_list(models)),
@@ -229,6 +241,21 @@ pub fn render_status(status: &Status) -> String {
     out
 }
 
+/// What keeps the gateway stopped, which a `down --hold` interrupted before
+/// its stop leaves beside a gateway that runs.
+fn render_hold(out: &mut String, hold: Option<&Hold>) {
+    if let Some(hold) = hold {
+        line(
+            out,
+            "Hold",
+            &format!(
+                "{}; `ai-ctl up` refuses to start, `ai-ctl up --lift-hold` starts the gateway",
+                hold.describe()
+            ),
+        );
+    }
+}
+
 /// The document `status --json` prints, for scripts and clients: a field is
 /// added, never renamed or removed without a version that says so.
 pub fn render_status_json(status: &Status) -> Value {
@@ -255,6 +282,9 @@ pub fn render_status_json(status: &Status) -> Value {
         "gateway": gateway,
         "gpu": gpu,
         "leftovers": leftovers,
+        "hold": status.hold.as_ref().map(|hold| {
+            json!({ "reason": hold.reason, "since": hold.since.to_string() })
+        }),
     })
 }
 
@@ -416,6 +446,57 @@ mod tests {
         assert_eq!(render_down(&Down::NotRunning), "No gateway running\n");
     }
 
+    fn hold() -> Hold {
+        Hold {
+            reason: "trial \u{1b}[31mof an engine".into(),
+            since: crate::domain::timestamp::Timestamp::parse("2026-10-09T18:02:11Z").unwrap(),
+        }
+    }
+
+    #[test]
+    fn status_names_the_hold_whether_the_gateway_still_runs_or_not() {
+        let line = "Hold        since 2026-10-09 18:02 UTC: trial \\u001B[31mof an engine; \
+                    `ai-ctl up` refuses to start, `ai-ctl up --lift-hold` starts the gateway\n";
+        let stopped = Status {
+            gateway: None,
+            gpu: None,
+            leftovers: vec![],
+            hold: Some(hold()),
+        };
+        assert_eq!(
+            render_status(&stopped),
+            format!("Gateway     stopped\n{line}")
+        );
+        let running = Status {
+            gateway: Some(serving(Some(vec![]), vec![])),
+            ..stopped
+        };
+        assert_eq!(
+            render_status(&running),
+            format!(
+                "Gateway     running on http://127.0.0.1:8080 (PID 4242)\n{line}\
+                 Models      none loaded\n"
+            )
+        );
+    }
+
+    #[test]
+    fn status_json_gives_the_hold_as_it_was_set_or_null() {
+        let mut status = Status {
+            gateway: None,
+            gpu: None,
+            leftovers: vec![],
+            hold: Some(hold()),
+        };
+        assert_eq!(
+            render_status_json(&status)["hold"],
+            json!({ "reason": "trial \u{1b}[31mof an engine", "since": "2026-10-09T18:02:11Z" })
+        );
+        status.hold = None;
+        let document = render_status_json(&status);
+        assert_eq!(document.get("hold"), Some(&Value::Null));
+    }
+
     #[test]
     fn a_started_gateway_names_its_address_its_models_and_its_log() {
         let up = Up::Started {
@@ -521,6 +602,7 @@ mod tests {
             )),
             gpu: GPU,
             leftovers: vec![],
+            hold: None,
         };
         assert_eq!(
             render_status(&status),
@@ -537,6 +619,7 @@ mod tests {
             gateway: Some(gateway.clone()),
             gpu: None,
             leftovers: vec![],
+            hold: None,
         };
         assert_eq!(
             render_status(&status),
@@ -549,6 +632,7 @@ mod tests {
             gateway: Some(gateway),
             gpu: None,
             leftovers: vec![],
+            hold: None,
         };
         assert_eq!(
             render_status(&status),
@@ -566,6 +650,7 @@ mod tests {
             gateway: Some(gateway),
             gpu: None,
             leftovers: vec![],
+            hold: None,
         };
         assert_eq!(
             render_status(&status),
@@ -583,6 +668,7 @@ mod tests {
             gateway: None,
             gpu: GPU,
             leftovers: vec![process(5000, Some(19876)), process(6000, None)],
+            hold: None,
         };
         assert_eq!(
             render_status(&status),
@@ -608,6 +694,7 @@ mod tests {
             )),
             gpu: GPU,
             leftovers: vec![process(991, Some(21000))],
+            hold: None,
         };
         assert_eq!(
             render_status_json(&status),
@@ -623,6 +710,7 @@ mod tests {
                 },
                 "gpu": { "used_mib": 19891, "usable_mib": 24075 },
                 "leftovers": [{ "pid": 991, "name": "llama-server", "mib": 21000 }],
+                "hold": null,
             })
         );
         // What a model's server says of its model.
@@ -643,6 +731,7 @@ mod tests {
             gateway: None,
             gpu: GPU,
             leftovers: vec![process(5000, Some(19876)), process(6000, None)],
+            hold: None,
         };
         assert_eq!(
             render_status_json(&status),
@@ -654,16 +743,18 @@ mod tests {
                     { "pid": 5000, "name": "llama-server", "mib": 19876 },
                     { "pid": 6000, "name": "llama-server", "mib": null },
                 ],
+                "hold": null,
             })
         );
         let unread = Status {
             gateway: None,
             gpu: None,
             leftovers: vec![],
+            hold: None,
         };
         assert_eq!(
             render_status_json(&unread),
-            json!({ "running": false, "gateway": null, "gpu": null, "leftovers": [] })
+            json!({ "running": false, "gateway": null, "gpu": null, "leftovers": [], "hold": null })
         );
     }
 
@@ -673,6 +764,7 @@ mod tests {
             gateway: Some(gateway),
             gpu,
             leftovers: vec![],
+            hold: None,
         })["gateway"]
             .clone()
     }

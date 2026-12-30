@@ -972,7 +972,16 @@ fn gateway_check(inspection: &Inspection) -> Check {
                 ),
                 fix("ai-ctl status   # removes the record"),
             ),
-            None => Check::ok(NAME, "stopped; `ai-ctl up` starts it"),
+            None => match &inspection.status.hold {
+                Some(hold) => Check::ok(
+                    NAME,
+                    format!(
+                        "stopped and held, {}; `ai-ctl up --lift-hold` starts it",
+                        hold.describe()
+                    ),
+                ),
+                None => Check::ok(NAME, "stopped; `ai-ctl up` starts it"),
+            },
         };
     };
     let at = gateway.running_on();
@@ -4242,7 +4251,7 @@ mod tests {
             pause: advance,
             now,
         }
-        .up(&mut |_| {});
+        .up(false, &mut |_| {});
         let refusal = format!("{:#}", up.err().unwrap());
         assert!(refusal.contains("contains `${`"), "{refusal}");
 
@@ -4435,6 +4444,21 @@ mod tests {
             )
         );
         assert_eq!(side.gateway.record.borrow().as_ref(), Some(&record(1234)));
+    }
+
+    #[test]
+    fn a_held_gateway_names_its_hold_and_the_command_that_lifts_it() {
+        let side = GatewaySide::new();
+        *side.gateway.hold.borrow_mut() = Some(crate::application::fakes::hold());
+        assert_eq!(
+            outcome(&side.check("Gateway")),
+            (
+                Status::Ok,
+                "stopped and held, since 2026-10-09 18:02 UTC: trial of an engine; \
+                 `ai-ctl up --lift-hold` starts it",
+                None
+            )
+        );
     }
 
     #[test]

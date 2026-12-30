@@ -29,7 +29,9 @@ ai-ctl ────────────────────────�
    of the llama-swap configuration from it — each model's budget included, which llama-swap's
    `capacity` router counts —, `up` and `down` of the gateway, and benchmarks. It also stands at
    the head of each model's command, to check the machine's RAM before it gives its place to the
-   server ([ram.md](ram.md)). Nothing runs between `down` and `up`.
+   server ([ram.md](ram.md)). Nothing runs between `down` and `up`, and `down --hold` keeps it so:
+   `up` then refuses a client that would start the gateway, until `up --lift-hold`
+   ([commands.md](../commands.md#down)).
 3. **A client** knows tasks, not VRAM: OpenCode, OpenWebUI or a program of your own only calls the
    gateway, naming the model it wants, and `/v1/models` says what each can do
    ([stack.md §4](../stack.md#4-client-configuration)).

@@ -237,7 +237,7 @@ fn scenario() -> Result<Option<String>> {
     let events = RefCell::new(Vec::new());
     let mut record = |event: Event| events.borrow_mut().push(event);
 
-    let Up::Started { pid, .. } = lifecycle.up(&mut record)? else {
+    let Up::Started { pid, .. } = lifecycle.up(false, &mut record)? else {
         bail!("`up` found a gateway running in a fresh state directory");
     };
     // Stops the gateway should the scenario fail before `down`.
@@ -331,7 +331,7 @@ fn scenario() -> Result<Option<String>> {
         "the gateway's log lacks the model's output:\n{log}"
     );
 
-    let down = lifecycle.down(&mut record)?;
+    let down = lifecycle.down(None, &mut record)?;
     guard.0 = None;
     let released: Vec<u32> = match &down {
         Down::Stopped {

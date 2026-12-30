@@ -4,6 +4,7 @@ use std::ffi::OsString;
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
 
+use clap::builder::NonEmptyStringValueParser;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use clap_complete::Shell;
 
@@ -40,9 +41,17 @@ pub enum Command {
         action: GatewayAction,
     },
     /// Start the gateway on the inventory's address, and return once it answers
-    Up,
+    Up {
+        /// Start a gateway `down --hold` keeps stopped, and lift its hold once it answers
+        #[arg(long)]
+        lift_hold: bool,
+    },
     /// Stop the gateway and its models, and return once their processes have ended
-    Down,
+    Down {
+        /// Keep the gateway stopped, for this reason: `up` refuses to start it without `--lift-hold`
+        #[arg(long, value_name = "REASON", value_parser = NonEmptyStringValueParser::new())]
+        hold: Option<String>,
+    },
     /// Show whether the gateway runs, its models and the GPU memory in use; exit 3 when it does not run
     Status {
         /// Print the same reading as JSON

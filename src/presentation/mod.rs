@@ -142,8 +142,8 @@ pub fn run(cli: Cli, services: impl FnOnce() -> Result<Services>) -> Result<Exit
         }
         Command::Build(command) => build::run(command, &services()?),
         Command::Gateway { action } => gateway::run(action, &services()?),
-        Command::Up => lifecycle::up(&services()?),
-        Command::Down => lifecycle::down(&services()?),
+        Command::Up { lift_hold } => lifecycle::up(&services()?, lift_hold),
+        Command::Down { hold } => lifecycle::down(&services()?, hold),
         Command::Status { json } => lifecycle::status(&services()?, json),
         Command::Logs { follow, model } => lifecycle::logs(&services()?, follow, model.as_deref()),
         Command::Bench { action } => bench::run(action, &services()?),

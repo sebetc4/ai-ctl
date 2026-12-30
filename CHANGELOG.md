@@ -3,6 +3,7 @@
 ## 0.5.2 — unreleased
 
 - `status`, `doctor`, `up`, `gateway config` and `bench run` no longer read whole, at each run, the files of the models that embed: the digest of each, which tells a client when to build its index again, is kept in `~/.local/state/ai-ctl/digests.json` until the file changes. The first of these commands after the upgrade still reads them.
+- `ai-ctl down --hold <reason>` stops the gateway for good: `up` refuses to start it, with the reason and the date, until `ai-ctl up --lift-hold`, which removes the hold once the gateway answers. A client that starts the gateway when it finds it stopped is refused so, where nothing told it from any other stop. `status` and `doctor` show the hold, and `status --json` gives it as `hold`, its `reason` and its `since`, `null` when none stands.
 
 ## 0.5.1 — 2026-12-27
 

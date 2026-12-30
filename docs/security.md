@@ -663,6 +663,7 @@ runs no code of the repository, only `gh` on the build's artifact, its sum check
 | `~/.local/state/ai-ctl/api-key` | 0600 | The key |
 | `~/.local/state/ai-ctl/digests.json` | 0644 | The SHA-256 of each file of a model that embeds, with the file's path and what tells that it changed, no secret |
 | `~/.local/state/ai-ctl/gateway/gateway.json` | 0644 | The running gateway's record: PID, binary, address, no secret; removed when it stops |
+| `~/.local/state/ai-ctl/gateway/hold.json` | 0644 | The hold `down --hold` sets: the reason given, and its date; removed by `up --lift-hold` |
 | `~/.local/state/ai-ctl/gateway/.lock` | 0644 | The lock `up`, `down` and `build prune` take, as do `build --force` and `build update` while they install over a build and `status` while it removes a stale record ([commands.md](commands.md#concurrency)), and what its last holder did, no secret |
 | `~/.local/state/ai-ctl/gateway/starts.json`, `starts.lock` | 0644 | The models the guard let start, each with its PID, its start time and its `ram_mib`, and the lock a start holds, no secret |
 | `~/.local/state/ai-ctl/gateway/llama-swap.yaml` | 0644 | The configuration `up` wrote, no secret |
