@@ -1139,9 +1139,10 @@ impl Inspector<'_> {
     /// Which of `processes` the gateway `gateway` holds — its descendants, and
     /// the processes of ai-ctl's containers, which run under conmon —, which
     /// another gateway runs, a llama-swap ai-ctl installed being among their
-    /// parents, and which run in ai-ctl's containers. Each process is placed
-    /// by walking up its parents; podman is asked only when one may run in a
-    /// container. What cannot be read is left out, with a warning.
+    /// parents, outside any container, where a path is the container's own, and
+    /// which run in ai-ctl's containers. Each process is placed by walking up
+    /// its parents; podman is asked only when one may run in a container. What
+    /// cannot be read is left out, with a warning.
     fn owners(
         &self,
         processes: &[GpuProcess],
@@ -1157,21 +1158,20 @@ impl Inspector<'_> {
                 owners.gateway.insert(process.pid);
                 continue;
             }
-            let other_gateway = chain.iter().find(|(pid, name)| {
-                name.as_deref() == Some(BINARY)
-                    && self
-                        .program(*pid, events)
-                        .is_some_and(|program| self.releases.contains(&program))
-            });
-            if let Some((other_gateway, _)) = other_gateway {
-                owners.other_gateways.insert(process.pid, *other_gateway);
-                continue;
-            }
             let candidate = chain
                 .iter()
                 .any(|(_, name)| name.as_deref() == Some("conmon"))
                 || self.in_container(process.pid, events);
             if !candidate {
+                let other_gateway = chain.iter().find(|(pid, name)| {
+                    name.as_deref() == Some(BINARY)
+                        && self
+                            .program(*pid, events)
+                            .is_some_and(|program| self.releases.contains(&program))
+                });
+                if let Some((other_gateway, _)) = other_gateway {
+                    owners.other_gateways.insert(process.pid, *other_gateway);
+                }
                 continue;
             }
             let roots = roots.get_or_insert_with(|| {
@@ -3472,6 +3472,45 @@ mod tests {
         let status = world.status().0.unwrap();
         assert_eq!(abandoned(&status.leftovers), [llama_server(5000)]);
         assert_eq!(world.containers.listed.get(), 1);
+    }
+
+    /// A container's server on the GPU, PID 6000, under a llama-swap of its
+    /// own, PID 7000, each at a path of the container that names one of
+    /// ai-ctl's stores.
+    fn beside_a_containers_llama_swap() -> World {
+        let mut world = World::new();
+        world.processes.spawned(&[
+            (5990, "conmon", USER_SYSTEMD),
+            (7000, "llama-swap", 5990),
+            (6000, "llama-server", 7000),
+        ]);
+        world.processes.programs =
+            BTreeMap::from([(7000, SWAP_BINARY.into()), (6000, BUILD.into())]);
+        world.gpu = ScriptedGpu::new(vec![gpu_running(&[(6000, "llama-server", 21094)])]);
+        world
+    }
+
+    #[test]
+    fn a_llama_swap_in_anothers_container_is_no_other_gateway() {
+        // Its cgroup names the container, or not, as with `--cgroups=disabled`.
+        for contained in [vec![6000, 7000], vec![]] {
+            let mut world = beside_a_containers_llama_swap();
+            world.processes.contained = contained.clone();
+            assert_eq!(world.status().0.unwrap().leftovers, [], "{contained:?}");
+        }
+    }
+
+    #[test]
+    fn a_llama_swap_in_ai_ctls_container_hides_no_server_from_down() {
+        let mut world = beside_a_containers_llama_swap();
+        world.containers.running = vec![7000];
+        *world.gateway.record.borrow_mut() = Some(record(1234));
+        assert_eq!(
+            message(world.down().0),
+            "the gateway stopped, but its processes still run or hold GPU memory after 30 s: PID \
+             6000 (llama-server, 21094 MiB); ai-ctl never stops a backend itself: end them with \
+             `kill 6000`"
+        );
     }
 
     #[test]
