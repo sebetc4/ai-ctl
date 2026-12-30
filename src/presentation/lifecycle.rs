@@ -484,6 +484,11 @@ mod tests {
             render_status(&status(vec![run.clone(), left_behind(6000, None)])),
             format!("Gateway     stopped\n{left}{other}")
         );
+        let beside_a_gateway = Status {
+            gateway: Some(serving(Some(vec![]), vec![])),
+            ..status(vec![run.clone(), left_behind(6000, None)])
+        };
+        assert!(render_status(&beside_a_gateway).ends_with(&format!("{left}{other}")));
         assert_eq!(
             render_status_json(&status(vec![run]))["leftovers"],
             json!([

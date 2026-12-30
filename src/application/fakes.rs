@@ -811,6 +811,8 @@ pub enum Logged {
 pub struct FakeGateway {
     pub locked: bool,
     pub locks: RefCell<Vec<String>>,
+    /// Shared with each lock taken until it is released.
+    pub lock: Rc<()>,
     pub record: RefCell<Option<GatewayRecord>>,
     pub liveness: Option<Liveness>,
     pub config: RefCell<Option<String>>,
@@ -858,6 +860,10 @@ pub fn server_files() -> ServerFiles<'static> {
 }
 
 impl FakeGateway {
+    fn assert_locked(&self) {
+        assert!(Rc::strong_count(&self.lock) > 1, "without the lock");
+    }
+
     /// Whether the signals sent so far ended the gateway.
     pub fn stopped(&self) -> bool {
         let signals = self.signals.borrow();
@@ -896,7 +902,7 @@ impl GatewayProcess for FakeGateway {
     fn lock(&self, doing: &str) -> Result<Box<dyn Any>> {
         ensure!(!self.locked, "another ai-ctl is stopping the gateway");
         self.locks.borrow_mut().push(doing.to_owned());
-        Ok(Box::new(()))
+        Ok(Box::new(self.lock.clone()))
     }
     fn record(&self) -> Result<Option<GatewayRecord>> {
         let read = self.record_reads.replace(self.record_reads.get() + 1);
@@ -932,6 +938,7 @@ impl GatewayProcess for FakeGateway {
         Ok(self.liveness.clone().unwrap_or(Liveness::Running))
     }
     fn forget(&self) -> Result<()> {
+        self.assert_locked();
         ensure!(
             !self.forget_fails,
             "cannot remove /state/gateway/gateway.json: Read-only file system (os error 30)"
@@ -947,6 +954,7 @@ impl GatewayProcess for FakeGateway {
         Ok(self.hold.borrow().clone())
     }
     fn set_hold(&self, hold: &Hold) -> Result<()> {
+        self.assert_locked();
         ensure!(
             !self.set_hold_fails,
             "cannot write /state/gateway/hold.json: Read-only file system (os error 30)"
@@ -955,6 +963,7 @@ impl GatewayProcess for FakeGateway {
         Ok(())
     }
     fn lift_hold(&self) -> Result<()> {
+        self.assert_locked();
         ensure!(
             !self.lift_hold_fails,
             "cannot remove /state/gateway/hold.json: Read-only file system (os error 30)"
@@ -988,6 +997,7 @@ impl GatewayProcess for FakeGateway {
         files: &[ConfigFile],
         listen: SocketAddr,
     ) -> Result<Box<dyn StartedGateway + '_>> {
+        self.assert_locked();
         self.started.set(self.started.get() + 1);
         *self.config.borrow_mut() = Some(config.to_owned());
         *self.files.borrow_mut() = files.to_vec();
@@ -1002,6 +1012,7 @@ impl GatewayProcess for FakeGateway {
         }))
     }
     fn signal(&self, pid: u32, signal: Signal) -> Result<()> {
+        self.assert_locked();
         let name = match signal {
             Signal::Terminate => "TERM",
             Signal::Kill => "KILL",

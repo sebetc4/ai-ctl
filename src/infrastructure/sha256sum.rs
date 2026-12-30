@@ -114,6 +114,9 @@ impl FileDigests for KeptDigests {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write;
+
+    use super::super::command::run;
     use super::*;
 
     /// A file holding "abc" whose digest was kept, then replaced in the
@@ -177,6 +180,28 @@ mod tests {
     }
 
     #[test]
+    fn a_stamp_is_not_set_back_with_the_modification_time() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        file.as_file().set_modified(std::time::UNIX_EPOCH).unwrap();
+        assert_ne!(Stamp::of(file.path()).unwrap().changed_s, 0);
+    }
+
+    #[test]
+    fn a_file_reached_through_a_link_is_hashed_again_once_it_is_replaced() {
+        let marked = Marked::new();
+        let link = marked.dir.path().join("link");
+        std::os::unix::fs::symlink(&marked.file, &link).unwrap();
+        assert_eq!(marked.digests.sha256(&link).unwrap().to_string(), ABC);
+        let other = marked.dir.path().join("other");
+        fs::write(&other, "abd").unwrap();
+        fs::rename(&other, &marked.file).unwrap();
+        assert_eq!(
+            marked.digests.sha256(&link).unwrap(),
+            Sha256sum.sha256(&link).unwrap()
+        );
+    }
+
+    #[test]
     fn a_file_replaced_by_another_of_its_size_is_hashed_again() {
         let marked = Marked::new();
         let other = marked.dir.path().join("other");
@@ -185,6 +210,29 @@ mod tests {
         assert_eq!(
             marked.digest(),
             "a52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9"
+        );
+    }
+
+    #[test]
+    fn a_file_replaced_while_it_is_read_is_hashed_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("model");
+        let other = dir.path().join("other");
+        fs::write(&other, "abd").unwrap();
+        assert!(run("mkfifo", &[file.to_str().unwrap()]).unwrap().success);
+        let digests = KeptDigests::new(dir.path().join("digests.json"));
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                // Opens once `sha256sum` reads the file.
+                let mut read = fs::File::options().write(true).open(&file).unwrap();
+                fs::rename(&other, &file).unwrap();
+                read.write_all(b"abc").unwrap();
+            });
+            assert_eq!(digests.sha256(&file).unwrap().to_string(), ABC);
+        });
+        assert_eq!(
+            digests.sha256(&file).unwrap(),
+            Sha256sum.sha256(&file).unwrap()
         );
     }
 

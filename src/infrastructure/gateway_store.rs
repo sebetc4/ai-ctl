@@ -208,6 +208,17 @@ mod tests {
         assert!(!f.store.contains(Path::new("/usr/bin/llama-swap")));
     }
 
+    #[test]
+    fn a_store_reached_through_a_link_contains_its_releases_by_their_real_path() {
+        let root = tempfile::tempdir().unwrap();
+        let real = fs::canonicalize(root.path()).unwrap().join("real");
+        fs::create_dir(&real).unwrap();
+        let link = root.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        // The kernel names a running program by its real path.
+        assert!(FsGatewayStore::new(link).contains(&real.join("v263/llama-swap")));
+    }
+
     /// The digest a test's archive is taken as checked against.
     fn checked() -> Sha256 {
         Sha256::parse("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad").unwrap()

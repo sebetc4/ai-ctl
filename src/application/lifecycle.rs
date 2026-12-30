@@ -2603,15 +2603,19 @@ mod tests {
     fn a_hold_stands_before_the_gateway_is_asked_to_stop() {
         let mut interrupted = serving(0);
         interrupted.gateway.signal_fails = true;
-        assert!(interrupted.down_holding(&hold()).0.is_err());
+        let (result, events) = interrupted.down_holding(&hold());
+        assert!(result.is_err());
+        assert_eq!(events[..2], [Event::Held, Event::Unloading]);
         assert_eq!(interrupted.gateway.hold.borrow().as_ref(), Some(&hold()));
 
         let mut unwritable = serving(0);
         unwritable.gateway.set_hold_fails = true;
+        let (result, events) = unwritable.down_holding(&hold());
         assert_eq!(
-            message(unwritable.down_holding(&hold()).0),
+            message(result),
             "cannot write /state/gateway/hold.json: Read-only file system (os error 30)"
         );
+        assert_eq!(events, []);
         assert_eq!(unwritable.api.unloads.get(), 0);
         assert!(unwritable.gateway.signals.borrow().is_empty());
     }
@@ -2632,8 +2636,10 @@ mod tests {
             reason: "another trial".into(),
             ..hold()
         };
+        let (result, events) = world.down_holding(&second);
+        assert_eq!(events, []);
         assert_eq!(
-            message(world.down_holding(&second).0),
+            message(result),
             "the gateway is held stopped already, since 2026-10-09 18:02 UTC: trial of an engine; \
              `ai-ctl down` stops what still runs under that hold, and `ai-ctl up --lift-hold` \
              ends it by starting the gateway"
@@ -3677,6 +3683,8 @@ mod tests {
     fn up_and_down_wait_for_no_one() {
         let mut world = World::new();
         world.gateway.locked = true;
+        // The one that holds the lock may set a hold: it is read after.
+        *world.gateway.hold.borrow_mut() = Some(hold());
         assert_eq!(
             message(world.up().0),
             "another ai-ctl is stopping the gateway"
