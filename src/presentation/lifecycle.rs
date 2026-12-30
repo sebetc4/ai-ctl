@@ -59,12 +59,7 @@ pub fn down(services: &Services, reason: Option<String>) -> Result<ExitCode> {
         // A write error is ignored: stopping goes on.
         let _ = writeln!(stderr, "{}", render_event(&event));
     })?;
-    let held = if hold.is_some() {
-        "Held stopped until `ai-ctl up --lift-hold`\n"
-    } else {
-        ""
-    };
-    super::print(&(render_down(&down) + held))?;
+    super::print(&render_down(&down))?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -130,6 +125,7 @@ pub fn render_event(event: &Event) -> String {
         ),
         Event::Pulling { image } => format!("Pulling {image}; an image takes several minutes"),
         Event::Starting { release, listen } => format!("Starting llama-swap {release} on {listen}"),
+        Event::Held => "Held stopped until `ai-ctl up --lift-hold`".to_owned(),
         Event::Unloading => "Unloading the models".to_owned(),
         Event::Stopping { pid } => format!("Stopping llama-swap (PID {pid})"),
         Event::Killing { pid } => {

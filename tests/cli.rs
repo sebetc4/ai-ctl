@@ -506,6 +506,23 @@ fn up_and_down_take_a_hold() {
 }
 
 #[test]
+fn a_down_that_fails_once_it_set_its_hold_says_that_the_hold_stands() {
+    let root = tempfile::tempdir().unwrap();
+    let state = root.path().join(".local/state/ai-ctl/gateway");
+    fs::create_dir_all(&state).unwrap();
+    fs::write(state.join("gateway.json"), "not json").unwrap();
+    let config = root.path().join("config");
+    let down = ai_ctl(&config, &["down", "--hold", "trial of an engine"]);
+    assert_eq!(down.status.code(), Some(1), "{down:?}");
+    assert!(state.join("hold.json").exists());
+    let stderr = String::from_utf8_lossy(&down.stderr);
+    assert!(
+        stderr.starts_with("Held stopped until `ai-ctl up --lift-hold`\nerror: "),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn a_gateway_stopped_with_a_hold_is_refused_by_up_until_it_is_lifted() {
     let root = tempfile::tempdir().unwrap();
     let config = root.path().join("config");
@@ -513,7 +530,12 @@ fn a_gateway_stopped_with_a_hold_is_refused_by_up_until_it_is_lifted() {
     assert_eq!(down.status.code(), Some(0), "{down:?}");
     assert_eq!(
         String::from_utf8_lossy(&down.stdout),
-        "No gateway running\nHeld stopped until `ai-ctl up --lift-hold`\n"
+        "No gateway running\n"
+    );
+    let steps = String::from_utf8_lossy(&down.stderr);
+    assert!(
+        steps.contains("Held stopped until `ai-ctl up --lift-hold`\n"),
+        "{steps}"
     );
 
     let up = ai_ctl(&config, &["up"]);

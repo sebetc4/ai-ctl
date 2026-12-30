@@ -79,6 +79,8 @@ pub enum Event {
         release: Release,
         listen: SocketAddr,
     },
+    /// The hold is recorded; the stop follows.
+    Held,
     /// Asking the gateway to stop its models.
     Unloading,
     /// SIGTERM sent to the gateway.
@@ -444,6 +446,7 @@ impl Lifecycle<'_> {
                 );
             }
             self.gateway.set_hold(hold)?;
+            events(Event::Held);
         }
         let record = self.running(events)?;
         let reading = self.configurator.gpu.gpu();
