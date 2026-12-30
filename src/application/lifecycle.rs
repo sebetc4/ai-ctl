@@ -378,7 +378,7 @@ impl Lifecycle<'_> {
         if target.release != PINNED.release {
             let (standing, remedy) = off_the_pin(target.release);
             events(Event::Warning(format!(
-                "llama-swap {standing}; run `{remedy}`, then `ai-ctl down` and `ai-ctl up`"
+                "llama-swap {standing}; run `{remedy}`, then `ai-ctl down` and this `up` again"
             )));
         }
         for image in &prepared.images {
@@ -547,8 +547,9 @@ impl Lifecycle<'_> {
     pub fn log(&self, follow: bool, out: &mut dyn Write) -> Result<LogEnd> {
         let Some(mut offset) = self.copy_log(0, out)? else {
             bail!(
-                "no gateway log at {}: the gateway has not run yet; start it with `ai-ctl up`",
-                self.gateway.log().display()
+                "no gateway log at {}: the gateway has not run yet; start it with {}",
+                self.gateway.log().display(),
+                how_to_start(self.gateway)
             );
         };
         if !follow {
@@ -1269,6 +1270,27 @@ pub fn live_record(gateway: &dyn GatewayProcess) -> Result<Option<GatewayRecord>
     })
 }
 
+/// The command that starts the gateway while `hold` stands, if any, for a
+/// reader told of that hold.
+pub fn up_command(hold: Option<&Hold>) -> &'static str {
+    match hold {
+        Some(_) => "ai-ctl up --lift-hold",
+        None => "ai-ctl up",
+    }
+}
+
+/// How to start the gateway, for a message that tells no hold: the command,
+/// with the hold that must end first when one stands, or why it cannot be
+/// read, which `up` refuses to start on too.
+pub fn how_to_start(gateway: &dyn GatewayProcess) -> String {
+    let held = match gateway.hold() {
+        Ok(None) => return "`ai-ctl up`".to_owned(),
+        Ok(Some(hold)) => hold.describe(),
+        Err(err) => format!("{err:#}"),
+    };
+    format!("`ai-ctl up --lift-hold` once its hold may end ({held})")
+}
+
 /// The command that installs the llama-swap release this ai-ctl pins.
 pub const SWAP_REMEDY: &str = "ai-ctl gateway install";
 
@@ -1720,13 +1742,13 @@ mod tests {
             (
                 "v286",
                 "llama-swap v286 is current, behind v287, the release this ai-ctl pins; run \
-                 `ai-ctl gateway install`, then `ai-ctl down` and `ai-ctl up`",
+                 `ai-ctl gateway install`, then `ai-ctl down` and this `up` again",
             ),
             (
                 "v288",
                 "llama-swap v288 is current, ahead of v287, the release this ai-ctl pins and was \
                  tested with; run `ai-ctl gateway install   # back to v287; or run an ai-ctl \
-                 that pins v288`, then `ai-ctl down` and `ai-ctl up`",
+                 that pins v288`, then `ai-ctl down` and this `up` again",
             ),
         ] {
             let mut world = World::new();
@@ -2711,17 +2733,23 @@ mod tests {
         let mut silent = serving(0);
         silent.api = FakeApi::silent();
         *silent.gateway.config.borrow_mut() = Some(silent.config());
+        let mut off_the_pin = World::new();
+        off_the_pin.releases = FakeReleases::current("v286");
+        off_the_pin.api = FakeApi::silent();
         for (world, refusal) in [
             (beside_a_leftover, "an earlier gateway left"),
             (on_a_llama_cpp_config, "llama-server applies"),
             (without_systemd, "the user's systemd does not answer"),
             (on_another_configuration, "runs on another configuration"),
             (silent, "runs but does not answer"),
+            (off_the_pin, "did not answer"),
         ] {
             *world.gateway.hold.borrow_mut() = Some(hold());
-            let error = message(world.up_lifting_the_hold().0);
+            let (result, events) = world.up_lifting_the_hold();
+            let error = message(result);
             assert!(error.contains(refusal), "{error}");
             assert!(!error.contains("`ai-ctl up`"), "{error}");
+            assert!(!format!("{events:?}").contains("`ai-ctl up`"), "{events:?}");
         }
     }
 
@@ -4204,10 +4232,25 @@ mod tests {
 
     #[test]
     fn no_log_is_an_error_naming_up() {
+        let mut world = World::new();
         assert_eq!(
-            message(World::new().log(false).0),
+            message(world.log(false).0),
             "no gateway log at /state/logs/gateway.log: the gateway has not run yet; \
              start it with `ai-ctl up`"
+        );
+        *world.gateway.hold.borrow_mut() = Some(hold());
+        assert_eq!(
+            message(world.log(false).0),
+            "no gateway log at /state/logs/gateway.log: the gateway has not run yet; \
+             start it with `ai-ctl up --lift-hold` once its hold may end (since 2026-10-09 18:02 \
+             UTC: trial of an engine)"
+        );
+        world.gateway.hold_fails = true;
+        assert_eq!(
+            message(world.log(false).0),
+            "no gateway log at /state/logs/gateway.log: the gateway has not run yet; \
+             start it with `ai-ctl up --lift-hold` once its hold may end (cannot read \
+             /state/gateway/hold.json: Permission denied (os error 13))"
         );
     }
 

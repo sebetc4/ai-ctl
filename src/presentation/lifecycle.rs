@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::application::lifecycle::{
     Configuration, Down, Event, Leftover, Lifecycle, LogEnd, Serving, Status, Up, abandoned,
-    kill_command, mib, models_list, named, run_by_another_gateway,
+    kill_command, mib, models_list, named, run_by_another_gateway, up_command,
 };
 use crate::application::ports::Hold;
 use crate::application::ram::{self, Ram, Reserve};
@@ -219,11 +219,15 @@ pub fn render_status(status: &Status) -> String {
     }
     match &gateway.configuration {
         Configuration::Current => {}
-        Configuration::Outdated => out.push_str(
-            "The inventory, a file of a model that embeds, a build or llama-swap changed since \
-             the gateway started, or another ai-ctl started it; run `ai-ctl down`, then \
-             `ai-ctl up`, to apply it\n",
-        ),
+        Configuration::Outdated => {
+            let _ = writeln!(
+                out,
+                "The inventory, a file of a model that embeds, a build or llama-swap changed \
+                 since the gateway started, or another ai-ctl started it; run `ai-ctl down`, then \
+                 `{}`, to apply it",
+                up_command(status.hold.as_ref())
+            );
+        }
         Configuration::Unknown(reason) => {
             let _ = writeln!(
                 out,
@@ -516,7 +520,7 @@ mod tests {
             render_status(&stopped),
             format!("Gateway     stopped\n{line}")
         );
-        let running = Status {
+        let mut running = Status {
             gateway: Some(serving(Some(vec![]), vec![])),
             ..stopped
         };
@@ -526,6 +530,12 @@ mod tests {
                 "Gateway     running on http://127.0.0.1:8080 (PID 4242)\n{line}\
                  Models      none loaded\n"
             )
+        );
+        running.gateway.as_mut().unwrap().configuration = Configuration::Outdated;
+        let outdated = render_status(&running);
+        assert!(
+            outdated.ends_with("run `ai-ctl down`, then `ai-ctl up --lift-hold`, to apply it\n"),
+            "{outdated}"
         );
     }
 

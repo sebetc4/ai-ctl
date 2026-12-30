@@ -30,7 +30,7 @@ use super::gateway_config::{Configurator, INIT_REMEDY, other_backend_remedy, ver
 use super::lifecycle::{
     self, Configuration, Event, Inspection, Inspector, SWAP_REMEDY, Serving, abandoned,
     kill_command, models_list, named, off_the_pin, refused_llama_cpp_config,
-    run_by_another_gateway,
+    run_by_another_gateway, up_command,
 };
 use super::ports::{
     BuildStore, CdiProbe, Containers, FileDigests, GatewayApi, GatewayProcess, GatewayStore,
@@ -961,8 +961,18 @@ fn download(model: &Model, dir: &Path, names: &[String]) -> String {
     }
 }
 
-/// Whether the gateway runs, and what it serves.
+/// Whether the gateway runs, what it serves, and the hold that stands.
 fn gateway_check(inspection: &Inspection) -> Check {
+    let hold = inspection.status.hold.as_ref();
+    let mut check = gateway_state(inspection, up_command(hold));
+    if let Some(hold) = hold {
+        let _ = write!(check.detail, "; a hold stands, {}", hold.describe());
+    }
+    check
+}
+
+/// Whether the gateway runs, which `up` starts, and what it serves.
+fn gateway_state(inspection: &Inspection, up: &str) -> Check {
     const NAME: &str = "Gateway";
     let Some(gateway) = &inspection.status.gateway else {
         return match &inspection.stale {
@@ -974,16 +984,7 @@ fn gateway_check(inspection: &Inspection) -> Check {
                 ),
                 fix("ai-ctl status   # removes the record"),
             ),
-            None => match &inspection.status.hold {
-                Some(hold) => Check::ok(
-                    NAME,
-                    format!(
-                        "stopped and held, {}; `ai-ctl up --lift-hold` starts it",
-                        hold.describe()
-                    ),
-                ),
-                None => Check::ok(NAME, "stopped; `ai-ctl up` starts it"),
-            },
+            None => Check::ok(NAME, format!("stopped; `{up}` starts it")),
         };
     };
     let at = gateway.running_on();
@@ -997,7 +998,7 @@ fn gateway_check(inspection: &Inspection) -> Check {
                      gives from the inventory, the files of the models that embed, the builds and \
                      llama-swap"
                 ),
-                fix("ai-ctl down && ai-ctl up"),
+                fix(format!("ai-ctl down && {up}")),
             );
         }
         Configuration::Unknown(reason) => {
@@ -4458,17 +4459,53 @@ mod tests {
 
     #[test]
     fn a_held_gateway_names_its_hold_and_the_command_that_lifts_it() {
-        let side = GatewaySide::new();
-        *side.gateway.hold.borrow_mut() = Some(crate::application::fakes::hold());
-        assert_eq!(
-            outcome(&side.check("Gateway")),
+        let stopped = GatewaySide::new();
+        let mut exited = GatewaySide::new();
+        *exited.gateway.record.borrow_mut() = Some(record(1234));
+        exited.gateway.liveness = Some(Liveness::Exited);
+        let outdated = GatewaySide::serving();
+        *outdated.gateway.config.borrow_mut() = Some("models: {}\n".into());
+        for (side, status, start, remedy) in [
             (
+                stopped,
                 Status::Ok,
-                "stopped and held, since 2026-10-09 18:02 UTC: trial of an engine; \
-                 `ai-ctl up --lift-hold` starts it",
-                None
-            )
-        );
+                "stopped; `ai-ctl up --lift-hold` starts it",
+                None,
+            ),
+            (
+                exited,
+                Status::Warn,
+                "stopped; the gateway recorded with PID 1234 has exited",
+                Some("ai-ctl status   # removes the record"),
+            ),
+            (
+                GatewaySide::serving(),
+                Status::Ok,
+                "running on http://127.0.0.1:8080 (PID 1234), no model loaded",
+                None,
+            ),
+            (
+                outdated,
+                Status::Warn,
+                "running on http://127.0.0.1:8080 (PID 1234), on another configuration, ",
+                Some("ai-ctl down && ai-ctl up --lift-hold"),
+            ),
+        ] {
+            *side.gateway.hold.borrow_mut() = Some(crate::application::fakes::hold());
+            let gateway = side.check("Gateway");
+            assert_eq!(
+                (gateway.status, gateway.remedy.as_deref()),
+                (status, remedy)
+            );
+            assert!(gateway.detail.starts_with(start), "{}", gateway.detail);
+            assert!(
+                gateway
+                    .detail
+                    .ends_with("; a hold stands, since 2026-10-09 18:02 UTC: trial of an engine"),
+                "{}",
+                gateway.detail
+            );
+        }
     }
 
     #[test]

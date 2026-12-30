@@ -59,8 +59,7 @@ impl KeyFile {
         Err(anyhow!(
             "{} holds no API key its servers read alike; write the key alone on its first \
              line, in printable ASCII without a space, a comma, a double quote at its start \
-             or `${{`, or remove the file, and the next `ai-ctl up` that starts the gateway \
-             creates a new one",
+             or `${{`, or remove the file, and the gateway's next start creates a new one",
             self.path.display()
         ))
     }
@@ -83,8 +82,8 @@ impl KeyFile {
         // such as a link to nothing, holds the place.
         self.read()?.ok_or_else(|| {
             anyhow!(
-                "{} is in the way of a new API key but holds none; remove it, and the next \
-                 `ai-ctl up` that starts the gateway creates a new one",
+                "{} is in the way of a new API key but holds none; remove it, and the gateway's \
+                 next start creates a new one",
                 self.path.display()
             )
         })
@@ -264,8 +263,8 @@ mod tests {
         assert_eq!(
             format!("{:#}", key_file(&dir).read_or_create().unwrap_err()),
             format!(
-                "{} is in the way of a new API key but holds none; remove it, and the next \
-                 `ai-ctl up` that starts the gateway creates a new one",
+                "{} is in the way of a new API key but holds none; remove it, and the gateway's \
+                 next start creates a new one",
                 path.display()
             )
         );
@@ -289,8 +288,8 @@ mod tests {
                     format!(
                         "{} holds no API key its servers read alike; write the key alone on \
                          its first line, in printable ASCII without a space, a comma, a double \
-                         quote at its start or `${{`, or remove the file, and the next `ai-ctl \
-                         up` that starts the gateway creates a new one",
+                         quote at its start or `${{`, or remove the file, and the gateway's \
+                         next start creates a new one",
                         path.display()
                     ),
                     "{text:?}"

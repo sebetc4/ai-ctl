@@ -15,7 +15,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 
 use crate::application::gateway_config::Configurator;
-use crate::application::lifecycle::live_record;
+use crate::application::lifecycle::{how_to_start, live_record};
 use crate::application::ports::{
     ChatClient, ChatRequest, Containers, GatewayApi, GatewayProcess, GpuMonitor, ModelServer,
     Monitoring, PowerProbe, Reply, RunStore,
@@ -338,8 +338,9 @@ impl Bench<'_> {
         ensure!(
             self.gateway.config()?.as_deref() == Some(prepared.config.to_yaml().as_str()),
             "the gateway runs another configuration than this ai-ctl gives from the inventory, the \
-             files of the models that embed and the builds; restart it with `ai-ctl down` and \
-             `ai-ctl up` so that the run records what it measures"
+             files of the models that embed and the builds; restart it with `ai-ctl down` and {} \
+             so that the run records what it measures",
+            how_to_start(self.gateway)
         );
         let backend = prepared
             .inventory
@@ -441,9 +442,13 @@ impl Bench<'_> {
 
     /// The address of the running gateway.
     fn listen(&self) -> Result<SocketAddr> {
-        let record =
-            live_record(self.gateway)?.context("no gateway runs; start it with `ai-ctl up`")?;
-        Ok(record.listen)
+        match live_record(self.gateway)? {
+            Some(record) => Ok(record.listen),
+            None => bail!(
+                "no gateway runs; start it with {}",
+                how_to_start(self.gateway)
+            ),
+        }
     }
 
     /// The address of `model`'s own server, which llama-swap gives.
@@ -914,7 +919,7 @@ mod tests {
     use crate::application::fakes::{
         FakeApi, FakeBuilds, FakeChat, FakeContainers, FakeDigests, FakeGateway, FakeInventory,
         FakeModelServer, FakeMonitor, FakePower, FakeRuns, ScriptedGpu, b11538, embedding_model,
-        gpu, inventory, inventory_parts, model, on_basalt, record,
+        gpu, hold, inventory, inventory_parts, model, on_basalt, record,
     };
     use crate::application::ports::{Liveness, RunningModel};
     use crate::domain::inventory::{Backend, Inventory};
@@ -1640,6 +1645,13 @@ mod tests {
         );
         world.gateway.record.replace(None);
         assert!(world.run(&Scenario::ALL).0.is_err());
+        world.gateway.hold.replace(Some(hold()));
+        let error = world.run(&Scenario::ALL).0.unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "no gateway runs; start it with `ai-ctl up --lift-hold` once its hold may end (since \
+             2026-10-09 18:02 UTC: trial of an engine)"
+        );
         assert!(world.chat.requests.borrow().is_empty());
         assert!(world.server.calls.borrow().is_empty());
     }
@@ -2102,6 +2114,15 @@ mod tests {
             "the gateway runs another configuration than this ai-ctl gives from the inventory, the \
              files of the models that embed and the builds; restart it with `ai-ctl down` and \
              `ai-ctl up` so that the run records what it measures"
+        );
+        world.gateway.hold.replace(Some(hold()));
+        let error = world.run(&Scenario::ALL).0.unwrap_err().to_string();
+        assert!(
+            error.contains(
+                "restart it with `ai-ctl down` and `ai-ctl up --lift-hold` once its hold may end \
+                 (since 2026-10-09 18:02 UTC: trial of an engine) so that"
+            ),
+            "{error}"
         );
         assert!(world.server.calls.borrow().is_empty());
         assert!(world.chat.requests.borrow().is_empty());

@@ -353,7 +353,7 @@ Before it starts llama-swap, `up` prints a warning, and starts all the same, for
 inventory that is none of those ai-ctl read in its server, as [`doctor`](#doctor)'s Flags check
 words it, for a current llama-swap behind the pinned release or ahead of it, as `doctor`'s
 llama-swap check words it, with the commands that replace it, `ai-ctl gateway install`, then
-`ai-ctl down` and `ai-ctl up` ([security.md §7](security.md#llama-swap-releases)), for each model
+`ai-ctl down` and the same `up` again ([security.md §7](security.md#llama-swap-releases)), for each model
 that embeds a file of which cannot be hashed, whose vectors then have no identity, as `doctor`'s
 configuration check words it, and for each image named by its tag only
 ([security.md §7](security.md#container-images)). A file that cannot be hashed is warned of on a
@@ -404,7 +404,9 @@ A hold tells a stop meant to last, such as for a program that needs the whole ca
 client that starts the gateway when it finds it stopped is refused. `down --hold` records it before
 it stops anything, on a gateway already stopped too, so that no `up` slips in between and an
 interrupted `down` leaves it. It never expires. A second `down --hold` is refused while one stands,
-with its reason, and stops nothing; `down` alone stops what still runs and leaves the hold.
+with its reason, and stops nothing; `down` alone stops what still runs and leaves the hold. While it
+stands, `status`, `doctor`, `bench run` and `logs` give `ai-ctl up --lift-hold` as the command that
+starts the gateway.
 
 ## status
 
