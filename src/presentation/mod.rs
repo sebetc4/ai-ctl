@@ -71,8 +71,7 @@ pub struct Services {
 }
 
 impl Services {
-    /// The configuration use case, which `up`, `down`, `status`, `logs`,
-    /// `bench run` and `gateway config` share.
+    /// The configuration use case the commands share.
     pub fn configurator(&self) -> Configurator<'_> {
         Configurator {
             inventory: self.inventory.as_ref(),
