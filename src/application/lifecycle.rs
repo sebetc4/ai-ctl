@@ -354,8 +354,8 @@ impl Lifecycle<'_> {
             self.ports.is_free(listen)?,
             "{listen} is taken by another program; {ANOTHER_PROGRAM}"
         );
-        let servers = self.inspector().servers(on_the_gpu(&reading), events);
-        let owners = self.inspector().owners(&servers, None, events);
+        let (servers, guarded) = self.inspector().servers(on_the_gpu(&reading), events);
+        let owners = self.inspector().owners(&servers, &guarded, None, events);
         let leftovers = self.inspector().leftovers(&servers, &owners, events);
         if !leftovers.is_empty() {
             bail!("{}, then run this `up` again", refused_beside(&leftovers));
@@ -468,8 +468,10 @@ impl Lifecycle<'_> {
             }
             return Ok(Down::NotRunning);
         };
-        let servers = self.inspector().servers(on_the_gpu(&reading), events);
-        let owners = self.inspector().owners(&servers, Some(record.pid), events);
+        let (servers, guarded) = self.inspector().servers(on_the_gpu(&reading), events);
+        let owners = self
+            .inspector()
+            .owners(&servers, &guarded, Some(record.pid), events);
         let of_the_gateway = Waited {
             needs_the_gpu: !held(on_the_gpu(&reading), &owners).is_empty(),
             processes: held(&servers, &owners),
@@ -913,7 +915,7 @@ impl Inspector<'_> {
     ) -> Result<Status> {
         let hold = self.gateway.hold()?;
         let gpu = reading.found();
-        let servers = self.servers(on_the_gpu(reading), events);
+        let (servers, guarded) = self.servers(on_the_gpu(reading), events);
         // An `up` this reading does not wait for may have recorded its
         // gateway since, whose servers are then no leftovers.
         let record = record.or_else(|| {
@@ -926,7 +928,7 @@ impl Inspector<'_> {
             })
         });
         let gateway = record.as_ref().map(|record| record.pid);
-        let owners = self.owners(&servers, gateway, events);
+        let owners = self.owners(&servers, &guarded, gateway, events);
         let held = held(on_the_gpu(reading), &owners);
         let leftovers = self.leftovers(&servers, &owners, events);
         let gateway = record.map(|record| {
@@ -1047,10 +1049,15 @@ impl Inspector<'_> {
     }
 
     /// The processes `on_the_gpu`, then the servers of a build that the
-    /// guard started and that are not among them.
-    fn servers(&self, on_the_gpu: &[GpuProcess], events: &mut dyn FnMut(Event)) -> Vec<GpuProcess> {
+    /// guard started and that are not among them; with the servers the guard
+    /// started.
+    fn servers(
+        &self,
+        on_the_gpu: &[GpuProcess],
+        events: &mut dyn FnMut(Event),
+    ) -> (Vec<GpuProcess>, Vec<u32>) {
         let guarded = self.guarded(events);
-        self.with_guarded(on_the_gpu, &guarded, events)
+        (self.with_guarded(on_the_gpu, &guarded, events), guarded)
     }
 
     /// The servers the guard started; none, with a warning, when they cannot
@@ -1069,8 +1076,7 @@ impl Inspector<'_> {
     /// not, while none runs. A server of a build that the user runs by hand
     /// is none of them: `up` starts beside none, and no stop waits for it.
     fn stranded(&self, reading: &Probed<Gpu>, events: &mut dyn FnMut(Event)) -> Vec<Leftover> {
-        let guarded = self.guarded(events);
-        let running = self.with_guarded(on_the_gpu(reading), &guarded, events);
+        let (running, guarded) = self.servers(on_the_gpu(reading), events);
         self.started_by_a_gateway(&running, &guarded, events)
     }
 
@@ -1082,7 +1088,7 @@ impl Inspector<'_> {
         guarded: &[u32],
         events: &mut dyn FnMut(Event),
     ) -> Vec<Leftover> {
-        let owners = self.owners(processes, None, events);
+        let owners = self.owners(processes, guarded, None, events);
         processes
             .iter()
             .filter(|process| {
@@ -1142,11 +1148,14 @@ impl Inspector<'_> {
     /// another gateway runs, a llama-swap ai-ctl installed being among their
     /// parents, outside any container, where a path is the container's own, and
     /// which run in ai-ctl's containers. Each process is placed by walking up
-    /// its parents; podman is asked only when one may run in a container. What
-    /// cannot be read is left out, with a warning.
+    /// its parents; podman is asked only when one may run in a container, which
+    /// none of `guarded` does, whatever its parents: only the user's systemd
+    /// makes the scope the guard starts a server in. What cannot be read is
+    /// left out, with a warning.
     fn owners(
         &self,
         processes: &[GpuProcess],
+        guarded: &[u32],
         gateway: Option<u32>,
         events: &mut dyn FnMut(Event),
     ) -> Owners {
@@ -1159,10 +1168,11 @@ impl Inspector<'_> {
                 owners.gateway.insert(process.pid);
                 continue;
             }
-            let candidate = chain
-                .iter()
-                .any(|(_, name)| name.as_deref() == Some("conmon"))
-                || self.in_container(process.pid, events);
+            let candidate = !guarded.contains(&process.pid)
+                && (chain
+                    .iter()
+                    .any(|(_, name)| name.as_deref() == Some("conmon"))
+                    || self.in_container(process.pid, events));
             if !candidate {
                 let other_gateway = chain.iter().find(|(pid, name)| {
                     name.as_deref() == Some(BINARY)
@@ -4025,6 +4035,88 @@ mod tests {
                 "{program:?}"
             );
         }
+    }
+
+    /// [`beside_another_gateway`], that gateway run from the shell of a
+    /// container that shares the host's processes and home: its llama-swap
+    /// and the model the guard started run under that shell's conmon.
+    fn beside_a_gateway_run_from_a_container(program: Option<&str>) -> World {
+        let mut world = beside_another_gateway(program);
+        world
+            .processes
+            .spawned(&[(5990, "conmon", USER_SYSTEMD), (7000, "llama-swap", 5990)]);
+        world.processes.guarded = RefCell::new([vec![5000]].into());
+        world.gpu = ScriptedGpu::new(vec![gpu_running(&[(5000, "llama-server", 21094)])]);
+        world
+    }
+
+    #[test]
+    fn status_names_the_gateway_of_a_server_the_guard_started_under_a_conmon() {
+        let world = beside_a_gateway_run_from_a_container(Some(SWAP_BINARY));
+        assert_eq!(
+            world.status().0.unwrap().leftovers,
+            [leftover(5000, Some(7000))]
+        );
+    }
+
+    #[test]
+    fn up_refuses_to_start_beside_a_gateway_run_under_a_conmon() {
+        let world = beside_a_gateway_run_from_a_container(Some(SWAP_BINARY));
+        let refused = world.up().0.map_err(|err| format!("{err:#}"));
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|refused| refused.starts_with("another gateway runs PID 5000 ")),
+            "{refused:?}"
+        );
+        assert_eq!(world.gateway.started.get(), 0);
+    }
+
+    #[test]
+    fn down_gives_no_kill_for_the_server_of_a_gateway_run_under_a_conmon() {
+        let world = beside_a_gateway_run_from_a_container(Some(SWAP_BINARY));
+        let (result, events) = world.down();
+        assert_eq!(result.unwrap(), Down::NotRunning);
+        assert_eq!(
+            events,
+            [Event::Warning(
+                "another gateway runs PID 5000 (llama-server, 21094 MiB) under llama-swap PID \
+                 7000; ai-ctl stops no other gateway than its own"
+                    .into()
+            )]
+        );
+    }
+
+    #[test]
+    fn a_server_the_guard_started_is_left_over_under_a_conmon_too() {
+        // Its gateway, run by hand or gone, is no llama-swap ai-ctl installed.
+        let world = beside_a_gateway_run_from_a_container(None);
+        assert_eq!(world.status().0.unwrap().leftovers, [leftover(5000, None)]);
+        let refused = world.up().0.map_err(|err| format!("{err:#}"));
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|refused| refused.contains("`kill 5000`")),
+            "{refused:?}"
+        );
+        assert_eq!(world.gateway.started.get(), 0);
+    }
+
+    #[test]
+    fn down_waits_for_no_server_a_gateway_under_a_conmon_starts_meanwhile() {
+        let mut world = serving_on_the_cpu(&[&[8000], &[8001]]);
+        world.processes.spawned(&[
+            (5990, "conmon", USER_SYSTEMD),
+            (7000, "llama-swap", 5990),
+            (8001, "llama-server", 7000),
+        ]);
+        world.processes.programs.insert(7000, SWAP_BINARY.into());
+        world.processes.programs.insert(8001, BUILD.into());
+        let down = world.down().0.map_err(|err| format!("{err:#}"));
+        let Ok(Down::Stopped { released, .. }) = down else {
+            panic!("{down:?}");
+        };
+        assert_eq!(released, [on_the_cpu(8000)]);
     }
 
     #[test]
