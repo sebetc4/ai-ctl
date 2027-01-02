@@ -101,6 +101,15 @@ mod tests {
     }
 
     #[test]
+    fn the_configuration_names_the_files_of_the_gateway_it_starts() {
+        let services = services(&Paths::from_env().unwrap()).unwrap();
+        assert_eq!(
+            services.configurator().server_files,
+            services.gateway.server_files()
+        );
+    }
+
+    #[test]
     fn the_models_digests_are_kept_in_the_state_directory() {
         let home = tempfile::tempdir().unwrap();
         let paths = Paths::resolve(|name| (name == "HOME").then(|| home.path().into())).unwrap();
